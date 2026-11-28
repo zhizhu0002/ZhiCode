@@ -47,7 +47,6 @@ import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ZhiAnchoredMenuHost
-import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 
 /** 悬浮层之上再留的余量。 */
@@ -61,11 +60,17 @@ private val M3eMinFloatingInset = 72.dp
  *
  * 外壳（任务进度卡、反馈条与它们的定位）是 M3E 自己的。
  *
- * ⚠️ 消息列表 [com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList] 与输入器
- * [com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer] 目前仍复用 Miuix 实现，
- * 是**跨 skin 的临时依赖**，属于 UI 翻新 P3 要替换掉的部分 ——
- * 它们内部直接用了 `MiuixTheme` / `Card` / `PressFeedbackType`，不受 M3E 的
- * `MaterialTheme` 影响，因此 M3E 下的观感是「M3E 外壳 + Miuix 内容」。
+ * ⚠️ 消息列表 [com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList] 仍是共享的
+ * **列表外壳**（分页、吸底、多选、拖动对选、下拉刷新、长按锚点），卡片层通过
+ * [com.zhizhu.zhicode.compose.ui.core.ChatCards] 注入 M3E 的实现
+ * （[M3eChatCards]）。这是有意的：外壳那 1200 行没有外观，复制它只会让两套 skin
+ * 的分页行为慢慢走偏。
+ *
+ * 输入器同理 **[M3eComposer] 是独立实现**（`M3eComposer.kt`，约 900 行），
+ * 不再复用 Miuix 的 `Composer`。两边共享的只有状态所有权
+ * （[com.zhizhu.zhicode.compose.ui.core.ComposerTextState]）与选择器逻辑
+ * （`ComposerPickers.kt` 本来就按 `LocalZhiPageSet` 分叉，M3E 分支用的是
+ * `DropdownMenuPopup` + `MenuDefaults`）。
  */
 @Composable
 internal fun M3eChatContent(
@@ -237,7 +242,7 @@ private fun M3eComposerHost(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> uris?.forEach { viewModel.attachDocument(it) } }
 
-    Composer(
+    M3eComposer(
         state = state,
         wide = wide,
         glass = glass,
