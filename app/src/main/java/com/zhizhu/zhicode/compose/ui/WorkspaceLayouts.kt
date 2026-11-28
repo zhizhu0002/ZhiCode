@@ -38,7 +38,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import com.zhizhu.zhicode.compose.ui.pages.miuix.ZhiAnchoredMenuHost
+import com.zhizhu.zhicode.compose.ui.skin.miuix.ZhiAnchoredMenuHost
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import kotlinx.coroutines.launch

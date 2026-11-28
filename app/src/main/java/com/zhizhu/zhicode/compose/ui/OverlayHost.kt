@@ -8,16 +8,16 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.AttachFileOverlay
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.ChoicePickerOverlay
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.CopySheetOverlay
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.EnvironmentOverlay
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.PermissionOverlay
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.PlanApprovalOverlay
-import com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.TaskListOverlay
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3ePermissionOverlay
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3ePlanApprovalOverlay
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3eOverlayHost
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.AttachFileOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ChoicePickerOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.CopySheetOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.EnvironmentOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.PermissionOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.PlanApprovalOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.TaskListOverlay
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePermissionOverlay
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePlanApprovalOverlay
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eOverlayHost
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 
 /** 弹窗挂载宿主：从 `ZhiCodeScreen` 原地拆出，内容逐字未改。 */
@@ -60,7 +60,7 @@ internal fun ZhiOverlayHost(
             onRevise = { viewModel.resolvePlan(false) },
             onReviseWithFeedback = viewModel::resolvePlanWithFeedback,
         )
-        com.zhizhu.zhicode.compose.ui.pages.miuix.overlays.ExportSheetOverlay(
+        com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ExportSheetOverlay(
             sheet = state.exportSheet,
             onDismiss = viewModel::dismissExportSheet,
             onIncludeReasoningChange = viewModel::setExportIncludeReasoning,

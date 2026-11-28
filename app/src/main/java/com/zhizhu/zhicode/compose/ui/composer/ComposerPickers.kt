@@ -71,7 +71,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiTextDropdownChip
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import com.zhizhu.zhicode.compose.ui.pages.m3e.Material3ExpressivePageSet
+import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
 import com.zhizhu.zhicode.compose.ui.settings.rememberLastNonNull
 import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.clampThinkingLevel

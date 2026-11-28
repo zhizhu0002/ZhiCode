@@ -1,5 +1,7 @@
 package com.zhizhu.zhicode.compose.ui.chat
 
+import com.zhizhu.zhicode.compose.ui.core.AutoFollowHandle
+import com.zhizhu.zhicode.compose.ui.core.rememberAutoFollowHandle
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource

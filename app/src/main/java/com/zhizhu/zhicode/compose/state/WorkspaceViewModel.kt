@@ -1830,7 +1830,7 @@ class WorkspaceViewModel(
     // ---------- 发送 / 停止 ----------
 
     /** 从输入框的**当前文字**发送。 */
-    fun sendFromComposerText(textState: com.zhizhu.zhicode.compose.ui.composer.ComposerTextState) {
+    fun sendFromComposerText(textState: com.zhizhu.zhicode.compose.ui.core.ComposerTextState) {
         if (restoringSession) return
         val text = textState.text()
         if (text.isBlank()) return
@@ -1884,7 +1884,7 @@ class WorkspaceViewModel(
 
     /** 长按发送键的入口：从界面持有的文字发送，**不**触发模型。 */
     fun sendWithoutReplyFromComposerText(
-        textState: com.zhizhu.zhicode.compose.ui.composer.ComposerTextState,
+        textState: com.zhizhu.zhicode.compose.ui.core.ComposerTextState,
     ) {
         if (restoringSession) return
         val text = textState.text()

@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.composer
 
+import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -87,7 +88,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiTextField
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import com.zhizhu.zhicode.compose.ui.pages.m3e.Material3ExpressivePageSet
+import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
 import com.zhizhu.zhicode.compose.model.formatTokenCountShort
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card

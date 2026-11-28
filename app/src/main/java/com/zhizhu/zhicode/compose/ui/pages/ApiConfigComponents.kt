@@ -57,11 +57,11 @@ import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiSectionLabel
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3eIconBadge
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3eSectionHeader
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3eSliderRow
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3eSubPageScaffold
-import com.zhizhu.zhicode.compose.ui.pages.m3e.Material3ExpressivePageSet
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eIconBadge
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSectionHeader
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSliderRow
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSubPageScaffold
+import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
 import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
