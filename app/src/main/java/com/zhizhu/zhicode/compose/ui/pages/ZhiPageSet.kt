@@ -298,6 +298,7 @@ interface ZhiPageSet {
             onDownload = viewModel::downloadUpdate,
             onCancelDownload = viewModel::cancelUpdateDownload,
             onInstall = viewModel::installDownloadedUpdate,
+            onNotice = viewModel::showMessage,
         )
     }
 

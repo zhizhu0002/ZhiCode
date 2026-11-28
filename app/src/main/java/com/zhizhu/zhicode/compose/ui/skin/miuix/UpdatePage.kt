@@ -1,6 +1,5 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
@@ -24,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,9 +38,11 @@ import com.zhizhu.zhicode.compose.model.toMarkdown
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.ZhiSpacing
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
+import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.updateNotesMarkdown
+import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.effects.PageBlurBar
@@ -68,9 +68,17 @@ fun UpdatePage(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
+    /**
+     * 一次性提示的出口。
+     *
+     * 以前这里直接 `Toast.makeText(...).show()` —— UI-SPEC.md 明确禁止：
+     * Toast 不受应用主题控制、会被系统排在应用之上、还会遮住正在看的界面。
+     * 现在走 `viewModel::showMessage`，由整页底部的 [PageFeedbackSlot] 画
+     * （与设置页、OOBE 同一个通道）。
+     */
+    onNotice: (String) -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
@@ -79,7 +87,7 @@ fun UpdatePage(
     val checking = rememberActionBusy("update.check")
     val downloading = state.phase == UpdatePhase.Downloading
 
-    /* 吐司：只在**阶段真的变了**那一刻弹一次。 */
+    /* 只在**阶段真的变了**那一刻提示一次。 */
     LaunchedEffect(state.phase) {
         val text = when (state.phase) {
             UpdatePhase.UpToDate -> "已经是最新版本"
@@ -87,9 +95,7 @@ fun UpdatePage(
             UpdatePhase.Available -> state.release?.let { "发现新版本 ${it.tag}" }
             else -> null
         }
-        if (text != null) {
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-        }
+        if (text != null) onNotice(text)
     }
 
     Scaffold(
@@ -211,6 +217,14 @@ fun UpdatePage(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = insets.calculateBottomPadding()),
+            )
+
+            // 整页底部反馈条：与设置页 / OOBE 同一个通道（见 onNotice 的说明）。
+            // 放在悬浮条**之上**，否则会被它盖住。
+            PageFeedbackSlot(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = insets.calculateBottomPadding() + 80.dp),
             )
         }
     }

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +64,6 @@ import com.zhizhu.zhicode.compose.ui.panes.TerminalQuickActionsDialog
 import com.zhizhu.zhicode.compose.ui.panes.TerminalRenameDialog
 import com.zhizhu.zhicode.compose.ui.panes.TerminalRuntimeNotice
 import com.zhizhu.zhicode.compose.ui.panes.rememberTerminalState
-import com.zhizhu.zhicode.compose.ui.panes.toast
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -124,7 +126,15 @@ private fun RealTerminalPane(
     terminalHolder: TerminalHolder,
     modifier: Modifier = Modifier,
 ) {
+    // 一次性提示的本地通道（见下方 toast 的说明）。
     val context = LocalContext.current
+    var terminalNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(terminalNotice) {
+        if (terminalNotice != null) {
+            kotlinx.coroutines.delay(1600)
+            terminalNotice = null
+        }
+    }
     // remember 只是避免每次重组都调一次 obtain；真正的实例缓存由 holder 负责。
     val pane = remember(terminalHolder) { terminalHolder.obtain(context) }
     val state by rememberTerminalState(pane)
@@ -195,6 +205,24 @@ private fun RealTerminalPane(
                     )
                 },
             )
+
+            // 一次性提示（复制选区、唤醒锁开关）。以前走 `toast(...)` ——
+            // UI-SPEC.md 禁止 Toast：它不受主题控制、会被系统排在应用之上，
+            // 而终端是「键盘常驻」的场景，被遮住的就是正在看的那几行。
+            AnimatedVisibility(
+                visible = terminalNotice != null,
+                enter = fadeIn(ZhiMotion.fadeInSpec) + expandVertically(ZhiMotion.sizeSpec),
+                exit = fadeOut(ZhiMotion.fadeOutSpec) + shrinkVertically(ZhiMotion.sizeSpec),
+            ) {
+                Text(
+                    text = terminalNotice.orEmpty(),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             // 抽屉要盖住"终端 + 扩展键"这两段（和原实现一样，
             // 它当时是往面板的 FrameLayout 里加一层全高视图），所以这两段同处一个 Box。
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -278,7 +306,7 @@ private fun RealTerminalPane(
             // 下标顺序与 [QuickActions] 一一对应，两边都不能重排。
             when (index) {
                 0 -> pane.pasteFromClipboard()
-                1 -> toast(context, pane.copySelection())
+                1 -> terminalNotice = pane.copySelection()
                 2 -> pane.resetTerminal()
                 3 -> pane.newSession()
                 4 -> if (selectedIndex >= 0) renamingIndex = selectedIndex
@@ -287,7 +315,7 @@ private fun RealTerminalPane(
                 7 -> pane.changeFont(-1)
                 8 -> pane.changeFont(1)
                 9 -> pane.reloadProperties()
-                10 -> toast(context, pane.toggleWakeLock())
+                10 -> terminalNotice = pane.toggleWakeLock()
             }
         },
     )

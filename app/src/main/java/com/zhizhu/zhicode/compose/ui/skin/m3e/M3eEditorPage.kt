@@ -6,7 +6,6 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,9 +110,12 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
         soraScheme = withContext(Dispatchers.IO) { SoraEditorHost.colorScheme(context, dark) }
     }
 
+    var noticeText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.notice) {
-        state.notice?.let { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        noticeText = state.notice
+        if (state.notice != null) {
+            kotlinx.coroutines.delay(2000)
+            noticeText = null
         }
     }
 
@@ -368,6 +370,34 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
                     },
                     onClose = ::closeSearch,
                 )
+            }
+
+            // 保存结果的短提示。
+            //
+            // 以前这里是 `Toast.makeText(...)` —— UI-SPEC.md 禁止：Toast 不受主题
+            // 控制、会被系统排在应用之上、还会遮住正在看的代码。
+            // `EditorScreenState` 的 KDoc 说 notice 是「顶栏副标题里的短提示」，
+            // 但顶栏从未画过它 —— 于是这条信息实际只有 Toast 一个通道。
+            AnimatedVisibility(
+                visible = noticeText != null,
+                enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it } +
+                    fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { -it } +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                Surface(
+                    modifier = Modifier.padding(top = 8.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = scheme.surfaceContainerHigh,
+                    contentColor = scheme.onSurface,
+                ) {
+                    Text(
+                        text = noticeText.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }

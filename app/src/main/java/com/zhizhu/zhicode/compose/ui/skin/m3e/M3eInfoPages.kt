@@ -5,7 +5,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -230,19 +229,27 @@ fun M3eUpdatePage(
     state: UpdateUiState,
     onBack: () -> Unit,
     onCheck: () -> Unit,
-    onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
+    onDownload: () -> Unit,
     onInstall: () -> Unit,
+    /**
+     * 一次性提示的出口。
+     *
+     * 以前这里是 `Toast.makeText(...)` —— UI-SPEC.md 明确禁止：Toast 不受应用主题
+     * 控制、会被系统排在应用之上、还会遮住正在看的界面。改走
+     * `viewModel::showMessage`，由 [M3eSubPageScaffold] 内建的 `PageFeedbackSlot` 画，
+     * 与设置二级页同一个通道。
+     */
+    onNotice: (String) -> Unit = {},
 ) {
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scheme = MaterialTheme.colorScheme
     val checking = rememberActionBusy("update.check")
 
     LaunchedEffect(state.phase) {
         when (state.phase) {
-            UpdatePhase.UpToDate -> Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
-            UpdatePhase.NoReleases -> Toast.makeText(context, "上游还没有发布可下载的版本", Toast.LENGTH_SHORT).show()
+            UpdatePhase.UpToDate -> onNotice("已是最新版本")
+            UpdatePhase.NoReleases -> onNotice("上游还没有发布可下载的版本")
             else -> Unit
         }
     }

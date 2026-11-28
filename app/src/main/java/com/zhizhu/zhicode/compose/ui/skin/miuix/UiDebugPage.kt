@@ -3,7 +3,6 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix
 
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -68,6 +73,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
 import com.zhizhu.zhicode.compose.ui.ZhiIconButton
 import com.zhizhu.zhicode.compose.ui.ZhiIconDropdownMenu
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.effects.PageBlurBar
 import com.zhizhu.zhicode.compose.ui.effects.rememberPageBlurBackdrop
 import com.zhizhu.zhicode.compose.ui.ZhiIndeterminateBar
@@ -143,6 +149,16 @@ fun UiDebugPage(
     val topAppBarScrollBehavior = MiuixScrollBehavior()
     val pageBackdrop = rememberPageBlurBackdrop()
 
+    // 复制反馈：调试页里的复制动作分散在十几个 composable 里，用 CompositionLocal
+    // 下沉，避免给每个 Section 都加一个 notice 参数。
+    var noticeText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(noticeText) {
+        if (noticeText != null) {
+            kotlinx.coroutines.delay(1800)
+            noticeText = null
+        }
+    }
+
     Scaffold(
         topBar = {
             PageBlurBar(backdrop = pageBackdrop, blurActive = pageBackdrop != null) {
@@ -173,6 +189,7 @@ fun UiDebugPage(
                 if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier,
             ),
         ) {
+            CompositionLocalProvider(LocalDebugNotice provides { message -> noticeText = message }) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -204,6 +221,28 @@ fun UiDebugPage(
                 item(key = "appRows") { AppSettingsRowsSection() }
                 item(key = "chrome") { ChromeSection() }
                 item(key = "state") { StateSnapshotSection(state) }
+            }
+
+                // 复制反馈：贴在页面底部，不遮住刚点的那个 chip。
+                AnimatedVisibility(
+                    visible = noticeText != null,
+                    enter = slideInVertically(ZhiMotion.enterSpec) { it } + fadeIn(ZhiMotion.fadeInSpec),
+                    exit = slideOutVertically(ZhiMotion.exitSpec) { it } + fadeOut(ZhiMotion.fadeOutSpec),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    Surface(
+                        modifier = Modifier.padding(bottom = padding.calculateBottomPadding() + 16.dp),
+                        shape = ZhiSquircle(ZhiRadius.inner),
+                        color = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurface,
+                    ) {
+                        Text(
+                            text = noticeText.orEmpty(),
+                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -278,12 +317,28 @@ internal fun DebugSection(title: String, subtitle: String? = null, content: @Com
     }
 }
 
-// ------------------------------------------------------------------ 剪贴板 + 吐司
+// ------------------------------------------------------------------ 剪贴板 + 反馈
 
-private fun copyWithToast(context: android.content.Context, label: String, text: String, toast: String) {
+/**
+ * 调试页内的复制反馈通道。
+ *
+ * 以前是 `Toast.makeText(...)` —— UI-SPEC.md 禁止：Toast 不受应用主题控制、
+ * 会被系统排在应用之上，而调试页恰恰是「边看边点」的场景，被遮住就等于白点。
+ *
+ * 这里用 CompositionLocal 而不是层层传参：`copyWithToast` 的调用点分散在
+ * 十几个嵌套 composable 里，传参会污染一大片签名。
+ */
+internal val LocalDebugNotice = androidx.compose.runtime.compositionLocalOf { { _: String -> } }
+
+private fun copyWithNotice(
+    context: android.content.Context,
+    notice: (String) -> Unit,
+    label: String,
+    text: String,
+    done: String,
+) {
     val ok = Clipboard.copy(context, label, text)
-    val message = if (ok) toast else "复制失败：内容为空或剪贴板不可用"
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    notice(if (ok) done else "复制失败：内容为空或剪贴板不可用")
 }
 
 /** 一条消息的可见文本：与生产路径（`WorkspaceViewModel.copyMessage`）取同一份内容。 */
@@ -1129,6 +1184,7 @@ private fun RadiusAndIconSection() {
 /** Miuix 基础组件全家桶（本工程用到的那一档）。全部可点/可拖。 */
 @Composable
 private fun MiuixBasicsSection() {
+    val notice = LocalDebugNotice.current
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     var switchA by remember { mutableStateOf(true) }
@@ -1243,7 +1299,7 @@ private fun MiuixBasicsSection() {
                     Spacer(modifier = Modifier.weight(1f))
                     ZhiChip(
                         label = "点我复制 chip 文本",
-                        onClick = { copyWithToast(context, "chip", "chip", "已复制") },
+                        onClick = { copyWithNotice(context, notice, "chip", "chip", "已复制") },
                     )
                 }
             }
@@ -1789,6 +1845,7 @@ private val MARKDOWN_SAMPLES: List<MarkdownSample> = listOf(
 private fun ConversationSection(resetToken: Int) {
     val feed = remember(resetToken) { DebugConversation() }
     val context = LocalContext.current
+    val notice = LocalDebugNotice.current
     val scope = rememberCoroutineScope()
     // 哪一条的菜单正开着（同时只开一个）。
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -1932,7 +1989,7 @@ private fun ConversationSection(resetToken: Int) {
                         onDismiss = { menuFor = null },
                         onAction = { label ->
                             menuFor = null
-                            handleItemAction(context, entry, label, feed)
+                            handleItemAction(notice, context, entry, label, feed)
                         },
                     )
                 }
@@ -1981,8 +2038,9 @@ private fun ItemActionMenu(
     )
 }
 
-/** 执行菜单动作：复制 + 吐司 + 记日志。 */
+/** 执行菜单动作：复制 + 反馈 + 记日志。 */
 private fun handleItemAction(
+    notice: (String) -> Unit,
     context: android.content.Context,
     entry: DebugItem,
     label: String,
@@ -1991,25 +2049,26 @@ private fun handleItemAction(
     when (entry) {
         is DebugItem.Image -> when (label) {
             "复制图片信息" ->
-                copyWithToast(context, "图片信息", entry.info(), "已复制图片信息")
+                copyWithNotice(context, notice, "图片信息", entry.info(), "已复制图片信息")
             "复制文件名" ->
-                copyWithToast(context, "图片文件名", entry.name, "已复制文件名")
+                copyWithNotice(context, notice, "图片文件名", entry.name, "已复制文件名")
             else ->
-                copyWithToast(context, "图片说明", entry.caption, "已复制图片说明")
+                copyWithNotice(context, notice, "图片说明", entry.caption, "已复制图片说明")
         }
         is DebugItem.Msg -> when (label) {
-            "复制回复" -> copyWithToast(context, "ZhiCode 回复", entry.item.body, "已复制")
-            "复制思考内容" -> copyWithToast(context, "思考内容", entry.item.thinking, "已复制")
-            "复制全文（含思考）" -> copyWithToast(
+            "复制回复" -> copyWithNotice(context, notice, "ZhiCode 回复", entry.item.body, "已复制")
+            "复制思考内容" -> copyWithNotice(context, notice, "思考内容", entry.item.thinking, "已复制")
+            "复制全文（含思考）" -> copyWithNotice(
                 context,
+                notice,
                 "ZhiCode 回复（含思考）",
                 listOf(entry.item.thinking, entry.item.body).filter { it.isNotBlank() }.joinToString("\n\n"),
                 "已复制全文",
             )
-            "复制工具摘要" -> copyWithToast(context, "工具摘要", copyTextOf(entry.item), "已复制")
-            "复制全部输出" -> copyWithToast(context, "工具输出", toolsTextOf(entry.item), "已复制全部输出")
+            "复制工具摘要" -> copyWithNotice(context, notice, "工具摘要", copyTextOf(entry.item), "已复制")
+            "复制全部输出" -> copyWithNotice(context, notice, "工具输出", toolsTextOf(entry.item), "已复制全部输出")
             "再次发送（日志）" -> feed.note("（调试）再次发送：${entry.item.body.take(12)}…")
-            else -> copyWithToast(context, "消息", copyTextOf(entry.item), "已复制")
+            else -> copyWithNotice(context, notice, "消息", copyTextOf(entry.item), "已复制")
         }
     }
     feed.note("$label · ${entry.id}")
@@ -2141,6 +2200,7 @@ private fun InteractionLog(log: List<String>, onClear: () -> Unit) {
 /** 媒体区：图片在**独立分区**里再摆一份，方便直接对比不同比例。 */
 @Composable
 private fun MediaSection(resetToken: Int) {
+    val notice = LocalDebugNotice.current
     val context = LocalContext.current
     var menuFor by remember(resetToken) { mutableStateOf<String?>(null) }
     val images = remember(resetToken) {
@@ -2189,9 +2249,9 @@ private fun MediaSection(resetToken: Int) {
                         onSelect = { index ->
                             menuFor = null
                             if (index == 0) {
-                                copyWithToast(context, "图片信息", image.info(), "已复制图片信息")
+                                copyWithNotice(context, notice, "图片信息", image.info(), "已复制图片信息")
                             } else {
-                                copyWithToast(context, "图片文件名", image.name, "已复制文件名")
+                                copyWithNotice(context, notice, "图片文件名", image.name, "已复制文件名")
                             }
                         },
                         onDismiss = { menuFor = null },
@@ -2428,6 +2488,7 @@ private fun ComposerSection(state: WorkspaceUiState, viewModel: WorkspaceViewMod
 
 @Composable
 private fun ChromeSection() {
+    val notice = LocalDebugNotice.current
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     var tab by remember { mutableStateOf(0) }
@@ -2494,7 +2555,7 @@ private fun ChromeSection() {
                 ZhiIconButton(
                     icon = ZhiIcons.refresh,
                     description = "把 chip 文案复制到剪贴板",
-                    onClick = { copyWithToast(context, "chip", "chip", "已复制") },
+                    onClick = { copyWithNotice(context, notice, "chip", "chip", "已复制") },
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -2584,6 +2645,7 @@ private fun OverlayEntrySection(state: WorkspaceUiState, viewModel: WorkspaceVie
 /** 当前 state 的关键字段一览：调试时不必再去对照代码猜"界面为什么是这样"。 */
 @Composable
 private fun StateSnapshotSection(state: WorkspaceUiState) {
+    val notice = LocalDebugNotice.current
     val context = LocalContext.current
     val rows = listOf(
         "项目" to "${state.projectName} · ${state.projectPath}",
@@ -2628,8 +2690,9 @@ private fun StateSnapshotSection(state: WorkspaceUiState) {
             TextButton(
                 text = "复制整份快照",
                 onClick = {
-                    copyWithToast(
+                    copyWithNotice(
                         context,
+                        notice,
                         "ZhiCode 状态快照",
                         rows.joinToString("\n") { (name, value) -> "$name：$value" },
                         "已复制状态快照",

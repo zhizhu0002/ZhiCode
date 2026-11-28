@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -131,9 +130,18 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
         scheme = withContext(Dispatchers.IO) { SoraEditorHost.colorScheme(context, dark) }
     }
 
+    // 保存结果的内联反馈。
+    //
+    // 以前这里是 `Toast.makeText(...)` —— UI-SPEC.md 禁止：Toast 不受应用主题控制、
+    // 会被系统排在应用之上、还会遮住正在看的代码。`EditorScreenState` 的 KDoc 写着
+    // notice 是「顶栏副标题里的短提示」，但顶栏从未画过它 —— 于是这条信息
+    // 实际上只有 Toast 一个通道。现在真的画在编辑区顶部。
+    var noticeText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.notice) {
-        state.notice?.let { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        noticeText = state.notice
+        if (state.notice != null) {
+            kotlinx.coroutines.delay(2000)
+            noticeText = null
         }
     }
 
@@ -348,6 +356,27 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
                     },
                     onClose = ::closeSearch,
                 )
+            }
+
+            // 保存结果的短提示：贴在编辑区顶部，不遮正文首行也不抢焦点。
+            AnimatedVisibility(
+                visible = noticeText != null,
+                enter = slideInVertically(ZhiMotion.enterSpec) { -it } + fadeIn(ZhiMotion.fadeInSpec),
+                exit = slideOutVertically(ZhiMotion.exitSpec) { -it } + fadeOut(ZhiMotion.fadeOutSpec),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                Surface(
+                    modifier = Modifier.padding(top = 8.dp),
+                    shape = ZhiSquircle(ZhiRadius.inner),
+                    color = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurface,
+                ) {
+                    Text(
+                        text = noticeText.orEmpty(),
+                        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
