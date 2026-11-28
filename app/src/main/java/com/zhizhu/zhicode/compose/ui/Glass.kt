@@ -31,8 +31,24 @@ fun rememberGlass(): Glass {
         // 若内容有透明区域，模糊会把颜色扩散进透明像素、出现明显色块。
         key(isDark) {
             val background = MiuixTheme.colorScheme.background
-            // 深浅切换时必须重建 backdrop；否则 RuntimeShader 继续持有上一主题的
-            // 背板快照，输入器和顶栏会出现蓝灰色旧色残留。
+            /*
+             * 深浅切换时必须重建 backdrop；否则 RuntimeShader 继续持有上一主题的
+             * 背板快照，输入器和顶栏会出现蓝灰色旧色残留。
+             *
+             * 这里手写 `onDraw` 是**当前 Miuix 版本下的唯一写法**，不是遗留：
+             * `javap` 实测 `miuix-blur-android:0.9.4` 的签名只有
+             *   rememberLayerBackdrop(GraphicsLayer, Function1<ContentDrawScope, Unit>)
+             * 没有 `backgroundColor` 参数 —— 那是 0.9.5-rc02 才加的：
+             *   rememberLayerBackdrop-sW7UJKQ(GraphicsLayer, long, Function1<DrawScope>, …)
+             *
+             * 所以 BACKDROP-SPEC.md §3.2 里「手写 onDraw 会破坏层复用」那条批评
+             * 针对的是 0.9.5 之后；在 0.9.4 上手写 `drawRect + drawContent` 就是
+             * 官方 DefaultOnDraw 的同款做法。
+             *
+             * ⚠️ 升级到 0.9.5 时这里必须改成 `rememberLayerBackdrop(backgroundColor = …)`，
+             * 并删掉 `drawContent()`（新 API 的第二个参数是 `onDrawUnderlay`，
+             * 语义已经变了，照抄会画两遍内容）。
+             */
             val backdrop = rememberLayerBackdrop {
                 drawRect(background)
                 drawContent()
