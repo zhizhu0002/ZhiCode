@@ -26,6 +26,7 @@ import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.TaskState
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.core.contentDescription
 
 /**
  * M3E 形态的 Agent 进度卡。
@@ -220,13 +221,6 @@ private fun M3eAgentProgressBody(
     }
 }
 
-// ---------------------------------------------------------------- 状态指示器
-
-internal fun TaskState.contentDescription(): String = when (this) {
-    TaskState.DONE -> "已完成"
-    TaskState.RUNNING -> "进行中"
-    TaskState.PENDING -> "待开始"
-}
 
 /** 状态指示器的默认边长。落 16dp 档 —— M3E 图标档位里最小的一档，不再用 13dp。 */
 private val TaskStatusSize = 16.dp

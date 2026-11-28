@@ -1,5 +1,16 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
+import com.zhizhu.zhicode.compose.ui.core.MaxInitialMarkdownChars
+import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
+import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
+import com.zhizhu.zhicode.compose.ui.core.formatElapsed
+import com.zhizhu.zhicode.compose.ui.core.isFileDiff
+import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
+import com.zhizhu.zhicode.compose.ui.core.rememberRunningClock
+import com.zhizhu.zhicode.compose.ui.core.runningToolLabel
+import com.zhizhu.zhicode.compose.ui.core.toGroupingEntry
+import com.zhizhu.zhicode.compose.ui.core.toolStatusRegion
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -30,13 +41,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,7 +54,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import android.os.SystemClock
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.data.ChatFontLoader
@@ -53,7 +61,6 @@ import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.ToolActions
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.ChatItem
-import com.zhizhu.zhicode.compose.model.ErrorSummary
 import com.zhizhu.zhicode.compose.model.ToolActivity
 import com.zhizhu.zhicode.compose.model.ToolGrouping
 import com.zhizhu.zhicode.compose.model.LiveOutput
@@ -86,8 +93,6 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 /** 对话流里的卡片全部改用 Miuix [Card] */
 private val BubbleMargin = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
 private val MessageMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-/** Markdown above this size is previewed first; the full body remains in the model. */
-private const val MaxInitialMarkdownChars = 120_000
 
 /** 用户气泡宽度占可用宽的比例（**上限**，不是固定值）。 */
 private val BubbleMaxWidthFraction = 0.86f
@@ -549,16 +554,6 @@ fun ToolBatch(
     ZhiImageViewer(image = viewing, onDismiss = { viewing = null })
 }
 
-/** 界面模型 → 分组判据。字段一一对应，于是两边不会各判一次"算不算候选"。 */
-private fun ToolActivity.toGroupingEntry(): ToolGrouping.Entry = ToolGrouping.Entry(
-    toolId = id,
-    name = toolName,
-    hint = hint,
-    readRequests = readRequests,
-    completed = completed,
-    failed = failed,
-)
-
 /** 折叠组卡片，对应原版 `addCollapsedToolActivity()` + `collapsedActivityLabel()`。 */
 @Composable
 private fun ToolGroupCard(
@@ -1006,8 +1001,6 @@ private fun RunningPanel(activity: ToolActivity, nowMs: Long, isCommand: Boolean
     }
 }
 
-/** 这条工具的输出该不该按 diff 渲染。 */
-private fun ToolActivity.isFileDiff(): Boolean = ToolText.isFileDiff(toolName, output)
 
 /** 行首状态字形，复刻原版 `addToolCard()` 的 `statusGlyph` */
 @Composable
@@ -1041,96 +1034,6 @@ private fun ToolStatusGlyph(activity: ToolActivity) {
     }
 }
 
-/** 运行中/等待授权的说明文字，对应原版 `runningToolLabel()`。 */
-/** 运行中/等待授权的说明文字，对应原版 `runningToolLabel()`。 */
-private fun runningToolLabel(activity: ToolActivity, nowMs: Long): String {
-    if (activity.awaitingPermission) return "等待授权…"
-    val display = ToolActions.displayElapsedMs(activity.elapsedMs, activity.startedAtMs, nowMs)
-    val clock = if (display > 0) ToolText.formatElapsed(display) else ""
-    return when {
-        activity.kind != ToolKind.COMMAND ->
-            if (clock.isEmpty()) "正在执行…" else "正在执行 $clock…"
-        clock.isEmpty() -> "实时 · ${LiveOutput.volume(activity.stdoutChars, activity.stderrChars)} · 进程运行中"
-        else -> "实时 $clock · ${LiveOutput.volume(activity.stdoutChars, activity.stderrChars)} · 进程运行中"
-    }
-}
-
-/** 运行中要在行内摊出来的实时输出。 */
-private fun liveOutputPreview(activity: ToolActivity): String {
-    val text = activity.output
-    if (text.isEmpty()) return ""
-    return if (activity.kind == ToolKind.COMMAND) {
-        LiveOutput.preview(text, maxChars = 7_000, maxLines = 7)
-    } else {
-        LiveOutput.tail(text, maxChars = 5_000)
-    }
-}
-
-/** 运行中的刷新时钟：每 [periodMs] 返回一个新的「现在」。 */
-@Composable
-private fun rememberRunningClock(active: Boolean, periodMs: Long = 500L): Long {
-    var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        while (true) {
-            delay(periodMs)
-            // 与 `ToolActivity.startedAtMs` 同一个时钟：混用墙上时钟与单调时钟会让
-            // "现在 - 起点"在改过系统时间之后变成一个无意义的差值。
-            now = SystemClock.elapsedRealtime()
-        }
-    }
-    return now
-}
-
-/** 工具行状态区（Crossfade 的目标态）：运行中 / 折叠摘要 / 展开输出 / 无内容。 */
-private enum class ToolStatusRegion { RUNNING, COLLAPSED, EXPANDED, QUIET }
-
-private fun toolStatusRegion(activity: ToolActivity): ToolStatusRegion = when {
-    !activity.completed -> ToolStatusRegion.RUNNING
-    activity.output.isBlank() && activity.previews.isEmpty() -> ToolStatusRegion.QUIET
-    activity.expanded -> ToolStatusRegion.EXPANDED
-    else -> ToolStatusRegion.COLLAPSED
-}
-
-/** 折叠态的紧凑结果摘要，复刻原版 `compactResult()`（`MainActivity.java:2764-2776`） */
-private fun compactToolSummary(activity: ToolActivity): String {
-    // 预览图**优先**说。
-    if (activity.previews.isNotEmpty()) {
-        return "${activity.previews.size} 张图 · 点按展开"
-    }
-
-    val changed = activity.additions + activity.deletions
-    if (changed > 0) return "$changed 行已修改 · 点按展开"
-
-    val text = activity.output
-    var lo = 0
-    var hi = text.length
-    while (lo < hi && text[lo].isWhitespace()) lo++
-    while (hi > lo && text[hi - 1].isWhitespace()) hi--
-    if (lo >= hi) return "已完成"
-
-    var lineCount = 1
-    for (i in lo until hi) {
-        if (text[i] == '\n') lineCount++
-    }
-
-    if (activity.kind == ToolKind.COMMAND) {
-        val failedExit = activity.failed || (activity.exitCode != null && activity.exitCode != 0)
-        if (failedExit) {
-            val why = ErrorSummary.firstUsefulLine(text)
-            val code = activity.exitCode ?: 1
-            return buildString {
-                append("退出码 ").append(code)
-                if (why.isNotEmpty()) append(" · ").append(why.take(105))
-                if (lineCount > 1) append(" · 点按展开")
-            }
-        }
-        return "$lineCount 行 · 点按展开"
-    }
-
-    if (lineCount == 1 && hi - lo <= 96) return text.substring(lo, hi)
-    return "$lineCount 行 · 点按展开"
-}
 
 /** 行内 diff 计数：原版是**纯文字着色**（9.5sp 等宽），没有底色胶囊。 */
 @Composable
@@ -1177,19 +1080,4 @@ fun InfoCard(item: ChatItem) {
             )
         },
     )
-}
-
-
-
-
-/** 把毫秒数格式化成"1.2s" / "3m 4s" 这种人读的短串。 */
-private fun formatElapsed(ms: Long): String = when {
-    ms < 1000 -> "${ms}ms"
-    ms < 60_000 -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
-    else -> {
-        val totalSeconds = ms / 1000
-        val m = totalSeconds / 60
-        val s = totalSeconds % 60
-        "${m}m ${s}s"
-    }
 }

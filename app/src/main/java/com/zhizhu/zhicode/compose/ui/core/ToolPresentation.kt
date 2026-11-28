@@ -1,0 +1,155 @@
+package com.zhizhu.zhicode.compose.ui.core
+
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.zhizhu.zhicode.compose.engine.ToolText
+import com.zhizhu.zhicode.compose.model.ErrorSummary
+import com.zhizhu.zhicode.compose.model.LiveOutput
+import com.zhizhu.zhicode.compose.model.TaskState
+import com.zhizhu.zhicode.compose.model.ToolActions
+import com.zhizhu.zhicode.compose.model.ToolActivity
+import com.zhizhu.zhicode.compose.model.ToolGrouping
+import com.zhizhu.zhicode.compose.model.ToolKind
+import kotlinx.coroutines.delay
+
+/**
+ * 工具行/任务行的**判定逻辑**，两套 skin 共用一份。
+ *
+ * 这些函数不产生任何 UI —— 它们回答「这条工具现在属于哪个状态区」「折叠时该显示
+ * 什么摘要」「运行中要摊出哪段输出」。两套 skin 各自画不同的组件，但判定必须一致，
+ * 否则同一份数据在 Miuix 与 M3E 下会显示成两种状态。
+ *
+ * 放在 core 而不是某个 skin 下，是因为任何一套 skin 复制这段逻辑都会立刻产生偏差：
+ * 它引用 `ToolGrouping` / `ToolActions` / `LiveOutput` / `ErrorSummary`，
+ * 全是与外观无关的模型层。
+ */
+
+/** 超过这个长度的 Markdown 先只渲染前段，完整正文留在模型里。 */
+internal const val MaxInitialMarkdownChars = 120_000
+
+/** 界面模型 → 分组判据。字段一一对应，于是两边不会各判一次「算不算候选」。 */
+internal fun ToolActivity.toGroupingEntry(): ToolGrouping.Entry = ToolGrouping.Entry(
+    toolId = id,
+    name = toolName,
+    hint = hint,
+    readRequests = readRequests,
+    completed = completed,
+    failed = failed,
+)
+
+/** 任务状态的无障碍文案。两套 skin 的状态指示器都读它。 */
+internal fun TaskState.contentDescription(): String = when (this) {
+    TaskState.DONE -> "已完成"
+    TaskState.RUNNING -> "进行中"
+    TaskState.PENDING -> "待开始"
+}
+
+/** 运行中的刷新时钟：每 [periodMs] 返回一个新的「现在」。 */
+@Composable
+internal fun rememberRunningClock(active: Boolean, periodMs: Long = 500L): Long {
+    var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        while (true) {
+            delay(periodMs)
+            // 与 `ToolActivity.startedAtMs` 同一个时钟：混用墙上时钟与单调时钟会让
+            // 「现在 - 起点」在改过系统时间之后变成一个无意义的差值。
+            now = SystemClock.elapsedRealtime()
+        }
+    }
+    return now
+}
+
+/** 工具行状态区：运行中 / 折叠摘要 / 展开输出 / 无内容。 */
+internal enum class ToolStatusRegion { RUNNING, COLLAPSED, EXPANDED, QUIET }
+
+internal fun toolStatusRegion(activity: ToolActivity): ToolStatusRegion = when {
+    !activity.completed -> ToolStatusRegion.RUNNING
+    activity.output.isBlank() && activity.previews.isEmpty() -> ToolStatusRegion.QUIET
+    activity.expanded -> ToolStatusRegion.EXPANDED
+    else -> ToolStatusRegion.COLLAPSED
+}
+
+/** 这条工具的输出该不该按 diff 渲染。 */
+internal fun ToolActivity.isFileDiff(): Boolean = ToolText.isFileDiff(toolName, output)
+
+/** 折叠态的紧凑结果摘要，复刻原版 `compactResult()`（`MainActivity.java:2764-2776`）。 */
+internal fun compactToolSummary(activity: ToolActivity): String {
+    // 预览图**优先**说。
+    if (activity.previews.isNotEmpty()) {
+        return "${activity.previews.size} 张图 · 点按展开"
+    }
+
+    val changed = activity.additions + activity.deletions
+    if (changed > 0) return "$changed 行已修改 · 点按展开"
+
+    val text = activity.output
+    var lo = 0
+    var hi = text.length
+    while (lo < hi && text[lo].isWhitespace()) lo++
+    while (hi > lo && text[hi - 1].isWhitespace()) hi--
+    if (lo >= hi) return "已完成"
+
+    var lineCount = 1
+    for (i in lo until hi) {
+        if (text[i] == '\n') lineCount++
+    }
+
+    if (activity.kind == ToolKind.COMMAND) {
+        val failedExit = activity.failed || (activity.exitCode != null && activity.exitCode != 0)
+        if (failedExit) {
+            val why = ErrorSummary.firstUsefulLine(text)
+            val code = activity.exitCode ?: 1
+            return buildString {
+                append("退出码 ").append(code)
+                if (why.isNotEmpty()) append(" · ").append(why.take(105))
+                if (lineCount > 1) append(" · 点按展开")
+            }
+        }
+        return "$lineCount 行 · 点按展开"
+    }
+
+    if (lineCount == 1 && hi - lo <= 96) return text.substring(lo, hi)
+    return "$lineCount 行 · 点按展开"
+}
+
+/** 运行中/等待授权的说明文字，对应原版 `runningToolLabel()`。 */
+internal fun runningToolLabel(activity: ToolActivity, nowMs: Long): String {
+    if (activity.awaitingPermission) return "等待授权…"
+    val display = ToolActions.displayElapsedMs(activity.elapsedMs, activity.startedAtMs, nowMs)
+    val clock = if (display > 0) ToolText.formatElapsed(display) else ""
+    return when {
+        activity.kind != ToolKind.COMMAND ->
+            if (clock.isEmpty()) "正在执行…" else "正在执行 $clock…"
+        clock.isEmpty() -> "实时 · ${LiveOutput.volume(activity.stdoutChars, activity.stderrChars)} · 进程运行中"
+        else -> "实时 $clock · ${LiveOutput.volume(activity.stdoutChars, activity.stderrChars)} · 进程运行中"
+    }
+}
+
+/** 运行中要在行内摊出来的实时输出。 */
+internal fun liveOutputPreview(activity: ToolActivity): String {
+    val text = activity.output
+    if (text.isEmpty()) return ""
+    return if (activity.kind == ToolKind.COMMAND) {
+        LiveOutput.preview(text, maxChars = 7_000, maxLines = 7)
+    } else {
+        LiveOutput.tail(text, maxChars = 5_000)
+    }
+}
+
+/** 把毫秒数格式化成「1.2s」/「3m 4s」这种人读的短串。 */
+internal fun formatElapsed(ms: Long): String = when {
+    ms < 1000 -> "${ms}ms"
+    ms < 60_000 -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
+    else -> {
+        val totalSeconds = ms / 1000
+        val m = totalSeconds / 60
+        val s = totalSeconds % 60
+        "${m}m ${s}s"
+    }
+}
