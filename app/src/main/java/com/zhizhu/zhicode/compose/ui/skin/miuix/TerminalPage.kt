@@ -62,7 +62,7 @@ import com.zhizhu.zhicode.compose.ui.panes.TerminalRenameDialog
 import com.zhizhu.zhicode.compose.ui.panes.TerminalRuntimeNotice
 import com.zhizhu.zhicode.compose.ui.panes.rememberTerminalState
 import com.zhizhu.zhicode.compose.ui.panes.toast
-import com.zhizhu.zhicode.compose.ui.settings.rememberLastNonNull
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card

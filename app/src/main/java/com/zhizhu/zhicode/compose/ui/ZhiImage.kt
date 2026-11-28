@@ -45,7 +45,7 @@ import com.zhizhu.zhicode.compose.data.SessionReader
 import com.zhizhu.zhicode.compose.model.ChatAttachment
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
-import com.zhizhu.zhicode.compose.ui.settings.rememberLastNonNull
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon

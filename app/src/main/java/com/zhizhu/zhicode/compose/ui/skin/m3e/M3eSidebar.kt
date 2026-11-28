@@ -80,7 +80,7 @@ import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.SidebarState
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
-import com.zhizhu.zhicode.compose.ui.settings.rememberLastNonNull
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import java.io.File
 import androidx.compose.ui.unit.Dp
 

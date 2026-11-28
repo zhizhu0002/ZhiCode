@@ -55,7 +55,7 @@ import com.zhizhu.zhicode.compose.model.McpToolInfo
 import com.zhizhu.zhicode.compose.model.McpType
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.rememberActionBusy
-import com.zhizhu.zhicode.compose.ui.settings.rememberLastNonNull
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.data.Clipboard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

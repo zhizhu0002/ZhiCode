@@ -91,7 +91,7 @@ import com.zhizhu.zhicode.compose.ui.panes.FileRootSwitcher
 import com.zhizhu.zhicode.compose.ui.panes.FileRowSidePadding
 import com.zhizhu.zhicode.compose.ui.panes.NewEntryDialog
 import com.zhizhu.zhicode.compose.ui.panes.RenameEntryDialog
-import com.zhizhu.zhicode.compose.ui.settings.rememberLastNonNull
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
