@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -466,6 +467,15 @@ private fun PresetPickerStep(
     }
 }
 
+/**
+ * 供应商模板网格里的一张卡。
+ *
+ * **不用 `ProviderRow`**：那条路径在 Miuix 分支会把 summary 交给
+ * `BasicComponent(summary: String)`，只能截断成一行、读不全；而 M3E 分支
+ * 又因为没给 `maxLines` 让长域名折成两三行，把两列网格撑得高低不齐。
+ * 这一页是网格，高度必须稳，所以两个分支都走同一种显式布局：
+ * 图标 + 标题 + **一行可横向滚动的域名**。
+ */
 @Composable
 private fun PresetGridCard(
     preset: PiProviderPreset,
@@ -481,20 +491,36 @@ private fun PresetGridCard(
         modifier = modifier,
         color = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
     ) {
-        ProviderRow(
-            title = preset.name,
-            summary = domain,
-            startAction = {
-                ProviderBrandIconBox(
-                    icon = preset.icon,
-                    name = preset.name,
-                    size = 32.dp,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 卡片自己不做点击，整行可点 —— 与 ProviderRow 的 M3E 分支一致。
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProviderBrandIconBox(
+                icon = preset.icon,
+                name = preset.name,
+                size = 32.dp,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                ProviderText(
+                    text = preset.name,
+                    color = scheme.onBackground,
+                    fontSize = providerFontSize(),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            },
-            onClick = onClick,
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
+                ProviderSummaryLine(
+                    text = domain,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
     }
 }
 
@@ -554,12 +580,14 @@ private fun ApiProfileForm(
                             color = scheme.onBackground,
                             fontSize = providerFontSize(),
                             fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         if (activePreset != null && !activePreset.isCustom) {
-                            ProviderText(
+                            ProviderSummaryLine(
                                 text = activePreset.api.label,
                                 color = scheme.onSurfaceVariant,
-                                fontSize = providerFontSize(small = true),
+                                modifier = Modifier.padding(top = 1.dp),
                             )
                         }
                     }
