@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.composer
+package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
 
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import androidx.compose.foundation.Canvas

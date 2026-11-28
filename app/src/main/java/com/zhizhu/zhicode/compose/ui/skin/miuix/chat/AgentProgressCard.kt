@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.chat
+package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box

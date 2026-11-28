@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.chat
+package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
 import com.zhizhu.zhicode.compose.ui.core.AutoFollowHandle
 import com.zhizhu.zhicode.compose.ui.core.rememberAutoFollowHandle

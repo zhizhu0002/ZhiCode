@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.composer
+package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource

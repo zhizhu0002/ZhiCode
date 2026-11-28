@@ -52,9 +52,9 @@ import com.zhizhu.zhicode.compose.ui.LocalNavBarProgress
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
-import com.zhizhu.zhicode.compose.ui.chat.ChatList
+import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ZhiAnchoredMenuHost
-import com.zhizhu.zhicode.compose.ui.composer.Composer
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 
 /** 悬浮层之上再留的余量。 */
@@ -66,8 +66,13 @@ private val M3eMinFloatingInset = 72.dp
 /**
  * M3E 对话区。
  *
- * 消息列表与输入器沿用共享实现（它们的圆角/底色已由 [com.zhizhu.zhicode.compose.ui.pages.ZhiPageSet]
- * 的 token 驱动），这里重写的是**外壳**：任务进度卡、反馈条与它们的定位。
+ * 外壳（任务进度卡、反馈条与它们的定位）是 M3E 自己的。
+ *
+ * ⚠️ 消息列表 [com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList] 与输入器
+ * [com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer] 目前仍复用 Miuix 实现，
+ * 是**跨 skin 的临时依赖**，属于 UI 翻新 P3 要替换掉的部分 ——
+ * 它们内部直接用了 `MiuixTheme` / `Card` / `PressFeedbackType`，不受 M3E 的
+ * `MaterialTheme` 影响，因此 M3E 下的观感是「M3E 外壳 + Miuix 内容」。
  */
 @Composable
 internal fun M3eChatContent(

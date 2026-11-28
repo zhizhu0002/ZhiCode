@@ -47,9 +47,9 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
-import com.zhizhu.zhicode.compose.ui.chat.AgentProgressCard
-import com.zhizhu.zhicode.compose.ui.chat.ChatList
-import com.zhizhu.zhicode.compose.ui.composer.Composer
+import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.AgentProgressCard
+import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion

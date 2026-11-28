@@ -31,7 +31,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.TaskState
-import com.zhizhu.zhicode.compose.ui.chat.TaskStatusIndicator
+import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.TaskStatusIndicator
 import androidx.compose.ui.unit.sp
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
 import com.zhizhu.zhicode.compose.model.PermissionRequest
