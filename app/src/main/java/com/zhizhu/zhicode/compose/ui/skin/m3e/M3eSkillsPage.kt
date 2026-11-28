@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -221,11 +220,12 @@ internal fun M3eSkillsPage(
         )
     }
     deleteTarget?.let { file ->
-        AlertDialog(
+        M3eDialogShell(
+            title = "删除文件",
             onDismissRequest = { deleteTarget = null },
-            title = { Text("删除文件") },
-            text = { Text("确定删除 ${file.relativePath} 吗？这个操作不可恢复。") },
-            confirmButton = {
+            prompt = "确定删除 ${file.relativePath} 吗？这个操作不可恢复。",
+            actions = {
+                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
                 Button(
                     onClick = {
                         deleteTarget = null
@@ -233,24 +233,21 @@ internal fun M3eSkillsPage(
                     },
                 ) { Text("删除") }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } },
         )
     }
     if (confirmDiscardEdit) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "放弃未保存的修改？",
             onDismissRequest = { confirmDiscardEdit = false },
-            title = { Text("放弃未保存的修改？") },
-            text = { Text("离开后这些改动不会写进文件。") },
-            confirmButton = {
+            prompt = "离开后这些改动不会写进文件。",
+            actions = {
+                TextButton(onClick = { confirmDiscardEdit = false }) { Text("继续编辑") }
                 Button(
                     onClick = {
                         confirmDiscardEdit = false
                         onCancelEdit()
                     },
                 ) { Text("放弃修改") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscardEdit = false }) { Text("继续编辑") }
             },
         )
     }
@@ -264,39 +261,38 @@ private fun M3eAddSkillDialog(
     onImport: () -> Unit,
     onUrl: () -> Unit,
 ) {
-    AlertDialog(
+    M3eDialogShell(
+        title = "添加技能",
         onDismissRequest = onDismiss,
-        title = { Text("添加技能") },
-        text = {
-            M3eSegmentedColumn {
-                M3eNavigationRow(
-                    index = 0,
-                    count = 3,
-                    title = "手动添加",
-                    summary = "粘贴一份 SKILL.md",
-                    icon = ZhiIcons.edit,
-                    onClick = onManual,
-                )
-                M3eNavigationRow(
-                    index = 1,
-                    count = 3,
-                    title = "导入文件",
-                    summary = "从本机选一份 SKILL.md 或 zip",
-                    icon = ZhiIcons.file,
-                    onClick = onImport,
-                )
-                M3eNavigationRow(
-                    index = 2,
-                    count = 3,
-                    title = "从 URL 导入",
-                    summary = "指向 SKILL.md 或仓库压缩包",
-                    icon = ZhiIcons.search,
-                    onClick = onUrl,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+        actions = { TextButton(onClick = onDismiss) { Text("取消") } },
+    ) {
+        M3eSegmentedColumn {
+            M3eNavigationRow(
+                index = 0,
+                count = 3,
+                title = "手动添加",
+                summary = "粘贴一份 SKILL.md",
+                icon = ZhiIcons.edit,
+                onClick = onManual,
+            )
+            M3eNavigationRow(
+                index = 1,
+                count = 3,
+                title = "导入文件",
+                summary = "从本机选一份 SKILL.md 或 zip",
+                icon = ZhiIcons.file,
+                onClick = onImport,
+            )
+            M3eNavigationRow(
+                index = 2,
+                count = 3,
+                title = "从 URL 导入",
+                summary = "指向 SKILL.md 或仓库压缩包",
+                icon = ZhiIcons.search,
+                onClick = onUrl,
+            )
+        }
+    }
 }
 
 @Composable
@@ -831,46 +827,46 @@ private fun M3eSkillCreateDialog(
     val scheme = MaterialTheme.colorScheme
     val empty = draft.content.isBlank()
     val nameBroken = (draft.nameMissing || draft.nameInvalid) && !empty
-    AlertDialog(
+    M3eDialogShell(
+        title = "添加技能",
         onDismissRequest = onDismiss,
-        title = { Text("添加技能") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = draft.content,
-                    onValueChange = { value -> onChange { it.copy(content = value) } },
-                    label = { Text(if (empty) SkillStore.starterTemplate else "SKILL.md 内容") },
-                    minLines = 8,
-                    maxLines = 12,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = when {
-                        empty -> "把 name 里的 <技能名> 换成你自己的名字（只能用字母、数字、. _ -）"
-                        draft.nameMissing -> "找不到名称：frontmatter 里必须有一行 name: <技能名>"
-                        draft.nameInvalid -> "名称有非法字符：只能包含字母、数字、. _ -（1–64 个字符）"
-                        draft.name.isNotBlank() -> "技能名称：${draft.name}"
-                        else -> "粘贴完整的 SKILL.md 文件内容"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (nameBroken) scheme.error else scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                M3eScopeChoice(
-                    scope = draft.scope,
-                    onScopeChange = { scope -> onChange { it.copy(scope = scope) } },
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            Button(
                 onClick = onConfirm,
                 enabled = draft.saveable && !rememberActionBusy("skills.create"),
             ) { Text("保存") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = draft.content,
+                onValueChange = { value -> onChange { it.copy(content = value) } },
+                placeholder = { Text(if (empty) SkillStore.starterTemplate else "SKILL.md 内容") },
+                minLines = 8,
+                maxLines = 12,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = when {
+                    empty -> "把 name 里的 <技能名> 换成你自己的名字（只能用字母、数字、. _ -）"
+                    draft.nameMissing -> "找不到名称：frontmatter 里必须有一行 name: <技能名>"
+                    draft.nameInvalid -> "名称有非法字符：只能包含字母、数字、. _ -（1–64 个字符）"
+                    draft.name.isNotBlank() -> "技能名称：${draft.name}"
+                    else -> "粘贴完整的 SKILL.md 文件内容"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (nameBroken) scheme.error else scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            M3eScopeChoice(
+                scope = draft.scope,
+                onScopeChange = { scope -> onChange { it.copy(scope = scope) } },
+            )
+        }
+    }
 }
 
 @Composable
@@ -881,50 +877,47 @@ private fun M3eSkillUrlDialog(
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    AlertDialog(
+    M3eDialogShell(
+        title = "从 URL 导入",
         onDismissRequest = onDismiss,
-        title = { Text("从 URL 导入") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = draft.url,
-                    onValueChange = { value -> onChange { it.copy(url = value) } },
-                    label = { Text("链接") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = "支持 http(s)：指向一份 SKILL.md 就直接进确认框；指向 zip 压缩包" +
-                        "（例如仓库的下载地址）会把里面每个 SKILL.md 都导入。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                if (draft.loading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 12.dp),
-                    ) {
-                        LoadingIndicator(modifier = Modifier.size(M3eDimens.IconSmall))
-                        Text(
-                            text = "正在下载…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            Button(onClick = onConfirm, enabled = draft.ready) { Text("导入") }
+        },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            M3eDialogTextField(
+                value = draft.url,
+                onValueChange = { value -> onChange { it.copy(url = value) } },
+                hint = "https://example.com/SKILL.md",
+            )
+            Text(
+                text = "支持 http(s)：指向一份 SKILL.md 就直接进确认框；指向 zip 压缩包" +
+                    "（例如仓库的下载地址）会把里面每个 SKILL.md 都导入。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (draft.loading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 12.dp),
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(M3eDimens.IconSmall))
+                    Text(
+                        text = "正在下载…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
-                M3eScopeChoice(
-                    scope = draft.scope,
-                    onScopeChange = { scope -> onChange { it.copy(scope = scope) } },
-                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = draft.ready) { Text("导入") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+            M3eScopeChoice(
+                scope = draft.scope,
+                onScopeChange = { scope -> onChange { it.copy(scope = scope) } },
+            )
+        }
+    }
 }
 
 @Composable
@@ -935,50 +928,50 @@ private fun M3eSkillEditDialog(
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    AlertDialog(
+    M3eDialogShell(
+        title = target.fileName,
         onDismissRequest = onDismiss,
-        title = { Text(target.fileName) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "${target.name} / ${target.relativePath}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                OutlinedTextField(
-                    value = target.body,
-                    onValueChange = onBodyChange,
-                    label = { Text(target.fileName) },
-                    minLines = 10,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                target.nameError?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.error,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                Text(
-                    text = if (target.empty) "内容为空：保存后会生成一个空文件。"
-                    else "当前 ${target.body.length} 字。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (target.empty) scheme.error else scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            Button(
                 onClick = onSave,
                 enabled = target.saveable && !rememberActionBusy("skills.save"),
             ) { Text("保存") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "${target.name} / ${target.relativePath}",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            OutlinedTextField(
+                value = target.body,
+                onValueChange = onBodyChange,
+                placeholder = { Text(target.fileName) },
+                minLines = 10,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            target.nameError?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.error,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            Text(
+                text = if (target.empty) "内容为空：保存后会生成一个空文件。"
+                else "当前 ${target.body.length} 字。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (target.empty) scheme.error else scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -990,53 +983,43 @@ private fun M3eSkillFileDialog(
 ) {
     val scheme = MaterialTheme.colorScheme
     var nameTouched by remember { mutableStateOf(false) }
-    AlertDialog(
+    M3eDialogShell(
+        title = "新建文件",
         onDismissRequest = onDismiss,
-        title = { Text("新建文件") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = draft.fileName,
-                    onValueChange = { value ->
-                        nameTouched = true
-                        onChange { it.copy(fileName = value) }
-                    },
-                    label = { Text("文件名") },
-                    singleLine = true,
-                    isError = nameTouched && draft.nameError != null,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (nameTouched) {
-                    draft.nameError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.error,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = draft.content,
-                    onValueChange = { value -> onChange { it.copy(content = value) } },
-                    label = { Text("内容") },
-                    minLines = 6,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                )
-                Text(
-                    text = "文件会建在这个技能自己的目录里，跟着技能一起分发；" +
-                        "名字里可以用 / 建子目录（例：reference/api.md）。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            Button(onClick = onConfirm, enabled = draft.saveable) { Text("创建") }
         },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = draft.saveable) { Text("创建") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            M3eDialogTextField(
+                value = draft.fileName,
+                onValueChange = { value ->
+                    nameTouched = true
+                    onChange { it.copy(fileName = value) }
+                },
+                hint = "文件名",
+                isError = nameTouched && draft.nameError != null,
+                supportingText = if (nameTouched) draft.nameError else null,
+            )
+            OutlinedTextField(
+                value = draft.content,
+                onValueChange = { value -> onChange { it.copy(content = value) } },
+                placeholder = { Text("内容") },
+                minLines = 6,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            )
+            Text(
+                text = "文件会建在这个技能自己的目录里，跟着技能一起分发；" +
+                    "名字里可以用 / 建子目录（例：reference/api.md）。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
 }

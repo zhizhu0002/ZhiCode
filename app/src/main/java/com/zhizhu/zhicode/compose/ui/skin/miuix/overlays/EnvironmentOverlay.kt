@@ -162,7 +162,7 @@ fun EnvironmentOverlay(
                     cornerRadius = ZhiRadius.button,
                 )
                 val activeMirror = UbuntuMirrorSource.findById(selectedMirrorId)
-                Row(modifier = Modifier.padding(start = 8.dp)) {
+                Row {
                     if (displayedReady) {
                         SecondaryButton(
                             text = if (displayedInstalling) "下载安装中…" else "重新下载安装",

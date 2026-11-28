@@ -39,6 +39,8 @@ class ChatCards(
     val startHint: @Composable () -> Unit,
     /** 末尾「回到最新」。 */
     val jumpToLatest: @Composable (onClick: () -> Unit) -> Unit,
+    /** 悬浮的「回到底部」按钮；位置与出现时机由外壳管。 */
+    val scrollToBottom: @Composable (onClick: () -> Unit) -> Unit,
     /** 用户气泡。 */
     val userBubble: @Composable (item: ChatItem, onLongPress: () -> Unit) -> Unit,
     /** 助手消息。 */

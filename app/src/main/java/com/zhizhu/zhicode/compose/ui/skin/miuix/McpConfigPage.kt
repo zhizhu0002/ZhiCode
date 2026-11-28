@@ -1054,7 +1054,7 @@ private fun TextDetailDialog(show: Boolean, title: String, body: String, onDismi
                         onDismiss()
                     },
                 )
-                TextButton(text = "关闭", onClick = onDismiss, modifier = Modifier.padding(start = 8.dp))
+                TextButton(text = "关闭", onClick = onDismiss)
             },
         ) {
             Text(
@@ -1095,7 +1095,6 @@ private fun McpImportDialog(
                     text = "导入",
                     onClick = onConfirm,
                     enabled = text.isNotBlank(),
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

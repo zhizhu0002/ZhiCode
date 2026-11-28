@@ -147,7 +147,6 @@ fun ChoicePickerOverlay(
                         if (usingFreeForm) onSubmitFreeForm(freeForm)
                         else onSubmit(selectedIndices.sorted())
                     },
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

@@ -403,11 +403,17 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
     }
 
     if (state.exitConfirm) {
-        androidx.compose.material3.AlertDialog(
+        M3eDialogShell(
+            title = "保存更改",
             onDismissRequest = viewModel::cancelExitConfirm,
-            title = { Text("保存更改") },
-            text = { Text("「${state.fileName}」有未保存的修改，退出前要保存吗？") },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = viewModel::cancelExitConfirm) { Text("取消") }
+                TextButton(
+                    onClick = {
+                        viewModel.discardAndExit()
+                        onExit()
+                    },
+                ) { Text("不保存") }
                 Button(
                     onClick = {
                         viewModel.save { saved ->
@@ -419,36 +425,31 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
                     },
                 ) { Text("保存并退出") }
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = viewModel::cancelExitConfirm) { Text("取消") }
-                    TextButton(
-                        onClick = {
-                            viewModel.discardAndExit()
-                            onExit()
-                        },
-                    ) { Text("不保存") }
-                }
-            },
-        )
+        ) {
+            Text("「${state.fileName}」有未保存的修改，退出前要保存吗？")
+        }
     }
     if (state.saving) {
-        androidx.compose.material3.AlertDialog(
+        M3eDialogShell(
+            title = "正在保存",
             onDismissRequest = viewModel::cancelSave,
-            title = { Text("正在保存") },
-            text = { Text("正在写入 ${state.fileName}…") },
-            confirmButton = { TextButton(onClick = viewModel::cancelSave) { Text("取消") } },
-        )
+            actions = {
+                TextButton(onClick = viewModel::cancelSave) { Text("取消") }
+            },
+        ) {
+            Text("正在写入 ${state.fileName}…")
+        }
     }
     state.saveError?.let { message ->
-        androidx.compose.material3.AlertDialog(
+        M3eDialogShell(
+            title = "保存失败",
             onDismissRequest = viewModel::dismissSaveError,
-            title = { Text("保存失败") },
-            text = { Text(message) },
-            confirmButton = {
+            actions = {
                 Button(onClick = viewModel::dismissSaveError) { Text("知道了") }
             },
-        )
+        ) {
+            Text(message)
+        }
     }
 }
 

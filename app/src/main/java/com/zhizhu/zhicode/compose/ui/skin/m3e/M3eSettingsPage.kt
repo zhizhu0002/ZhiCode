@@ -15,9 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -322,20 +321,22 @@ fun M3eSettingsPage(
 
     if (brandDialogOpen) {
         var text by remember(brandDialogOpen, brandSignature) { mutableStateOf(brandSignature) }
-        AlertDialog(
+        M3eDialogShell(
+            title = "顶栏签名",
             onDismissRequest = { brandDialogOpen = false },
-            title = { Text("顶栏签名") },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.replace('\n', ' ') },
-                    singleLine = true,
-                    label = { Text("留空显示默认 ZhiCode") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(
+            actions = {
+                if (brandSignature.isNotBlank() || text.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            brandDialogOpen = false
+                            onBrandSignatureChange("")
+                        },
+                    ) {
+                        Text("恢复默认")
+                    }
+                }
+                TextButton(onClick = { brandDialogOpen = false }) { Text("取消") }
+                Button(
                     onClick = {
                         brandDialogOpen = false
                         onBrandSignatureChange(text.trim())
@@ -344,22 +345,13 @@ fun M3eSettingsPage(
                     Text("确定")
                 }
             },
-            dismissButton = {
-                androidx.compose.foundation.layout.Row {
-                    if (brandSignature.isNotBlank() || text.isNotBlank()) {
-                        TextButton(
-                            onClick = {
-                                brandDialogOpen = false
-                                onBrandSignatureChange("")
-                            },
-                        ) {
-                            Text("恢复默认")
-                        }
-                    }
-                    TextButton(onClick = { brandDialogOpen = false }) { Text("取消") }
-                }
-            },
-        )
+        ) {
+            M3eDialogTextField(
+                value = text,
+                onValueChange = { text = it.replace('\n', ' ') },
+                hint = "留空显示默认 ZhiCode",
+            )
+        }
     }
 }
 

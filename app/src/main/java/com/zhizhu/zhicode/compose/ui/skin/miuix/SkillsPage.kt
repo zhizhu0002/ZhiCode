@@ -828,7 +828,6 @@ private fun SkillCreateDialog(
                     text = "保存",
                     onClick = onConfirm,
                     enabled = draft.saveable && !rememberActionBusy("skills.create"),
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -904,7 +903,6 @@ private fun SkillUrlDialog(
                     // 下载中禁用：连点会并发拉好几份，而用户只会看到一个"卡住了"。
                     onClick = onConfirm,
                     enabled = draft.ready,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -987,7 +985,6 @@ private fun SkillEditDialog(
                     text = "保存",
                     onClick = onSave,
                     enabled = target.saveable && !rememberActionBusy("skills.save"),
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -1062,7 +1059,6 @@ private fun SkillFileDialog(
                     text = "创建",
                     onClick = onConfirm,
                     enabled = draft.saveable,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -1126,7 +1122,7 @@ private fun DeleteFileDialog(
             title = "删除文件",
             actions = {
                 TextButton(text = "取消", onClick = onDismiss)
-                TextButton(text = "删除", onClick = onConfirm, modifier = Modifier.padding(start = 8.dp))
+                TextButton(text = "删除", onClick = onConfirm)
             },
         ) {
             Text(

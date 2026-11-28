@@ -705,7 +705,6 @@ private fun ContextDetailsDialog(
                 PrimaryButton(
                     text = "关闭",
                     onClick = onDismiss,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

@@ -2,12 +2,8 @@ package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,29 +26,31 @@ internal fun M3ePlanApprovalOverlay(
 ) {
     if (plan == null) return
     var feedback by remember(plan.id, plan.revision) { mutableStateOf("") }
-    AlertDialog(
+    M3eDialogShell(
+        title = "${plan.title} · revision ${plan.revision}",
         onDismissRequest = onRevise,
-        title = { Text("${plan.title} · revision ${plan.revision}") },
-        text = {
-            Column {
-                if (plan.path.isNotEmpty()) Text(plan.path, fontFamily = FontFamily.Monospace)
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                ) {
-                    ZhiMarkdown(source = plan.body)
-                }
-                OutlinedTextField(
-                    value = feedback,
-                    onValueChange = { feedback = it },
-                    label = { Text("继续规划时填写反馈（可选）") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (plan.permissionNote.isNotEmpty()) Text(plan.permissionNote)
-            }
+        // 反馈输入框固定在滚动区下方：计划正文可能很长，输入框不该跟着滚走。
+        footer = {
+            M3eDialogTextField(
+                value = feedback,
+                onValueChange = { feedback = it },
+                hint = "继续规划时填写反馈（可选）",
+                singleLine = false,
+            )
         },
-        confirmButton = { TextButton(onClick = onApprove) { Text("批准并开始") } },
-        dismissButton = { TextButton(onClick = { onReviseWithFeedback(feedback) }) { Text("继续规划") } },
-    )
+        actions = {
+            TextButton(onClick = { onReviseWithFeedback(feedback) }) { Text("继续规划") }
+            Button(onClick = onApprove) { Text("批准并开始") }
+        },
+    ) {
+        Column {
+            if (plan.path.isNotEmpty()) Text(plan.path, fontFamily = FontFamily.Monospace)
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            ) {
+                ZhiMarkdown(source = plan.body)
+            }
+            if (plan.permissionNote.isNotEmpty()) Text(plan.permissionNote)
+        }
+    }
 }

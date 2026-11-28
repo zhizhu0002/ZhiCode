@@ -47,7 +47,6 @@ internal fun UnsavedChangesDialog(
                 PrimaryButton(
                     text = "放弃修改",
                     onClick = onDiscard,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) { }

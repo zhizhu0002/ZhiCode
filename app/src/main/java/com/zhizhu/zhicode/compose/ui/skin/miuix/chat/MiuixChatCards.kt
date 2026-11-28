@@ -22,6 +22,7 @@ internal val MiuixChatCards: ChatCards = ChatCards(
     olderLoader = { loading -> OlderLoader(loading = loading) },
     startHint = { TranscriptStartHint() },
     jumpToLatest = { onClick -> JumpToLatest(onJumpToLatest = onClick) },
+    scrollToBottom = { onClick -> ScrollToBottomPill(onClick = onClick) },
     userBubble = { item, onLongPress -> UserBubble(item, onLongPress) },
     assistantCard = { item, onToggleThinking, onLongPress ->
         AssistantCard(

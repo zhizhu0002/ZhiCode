@@ -4,6 +4,7 @@ import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -65,7 +66,8 @@ internal fun DialogShell(
     groupBody: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
     fillBody: Boolean = false,
-    actions: @Composable () -> Unit,
+    /** 底部按钮区。 */
+    actions: @Composable RowScope.() -> Unit,
     body: @Composable () -> Unit,
 ) {
     Column(
@@ -80,8 +82,8 @@ internal fun DialogShell(
             Text(
                 text = title,
                 color = titleColor,
-                fontSize = MiuixTheme.textStyles.title2.fontSize,
-                fontWeight = FontWeight.Bold,
+                fontSize = MiuixTheme.textStyles.title3.fontSize,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Start,
                 modifier = Modifier.weight(1f),
             )
@@ -133,10 +135,10 @@ internal fun DialogShell(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.End,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
-            content = { actions() },
+            content = actions,
         )
     }
 }

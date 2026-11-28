@@ -397,7 +397,7 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
                 SecondaryButton("不保存", {
                     viewModel.discardAndExit()
                     onExit()
-                }, Modifier.padding(start = 8.dp))
+                })
                 PrimaryButton("保存并退出", {
                     viewModel.save { saved ->
                         if (saved) {
@@ -405,7 +405,7 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
                             onExit()
                         }
                     }
-                }, Modifier.padding(start = 8.dp))
+                })
             },
         ) {
             Text("「${state.fileName}」有未保存的修改，退出前要保存吗？", color = colors.onSurface)

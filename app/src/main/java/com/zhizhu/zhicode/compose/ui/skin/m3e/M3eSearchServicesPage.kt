@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -174,29 +172,26 @@ internal fun M3eSearchServicesPage(
     }
 
     if (choosingType && draft != null) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "服务类型",
             onDismissRequest = { choosingType = false },
-            title = { Text("服务类型") },
-            text = {
-                Column(modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                    SearchServiceType.entries.forEach { type ->
-                        TextButton(
-                            onClick = {
-                                choosingType = false
-                                onDraftChange {
-                                    it.copy(
-                                        type = type,
-                                        config = it.config.filterKeys { key -> type.fields.any { field -> field.name == key } },
-                                        apiKey = "",
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(type.label) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choosingType = false }) { Text("取消") } },
-        )
+            actions = { TextButton(onClick = { choosingType = false }) { Text("取消") } },
+        ) {
+            SearchServiceType.entries.forEach { type ->
+                TextButton(
+                    onClick = {
+                        choosingType = false
+                        onDraftChange {
+                            it.copy(
+                                type = type,
+                                config = it.config.filterKeys { key -> type.fields.any { field -> field.name == key } },
+                                apiKey = "",
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(type.label) }
+            }
+        }
     }
 }

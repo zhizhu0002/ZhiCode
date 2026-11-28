@@ -32,7 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -629,6 +628,8 @@ internal fun M3eTextFieldDialogRow(
     summary: String? = null,
     icon: Painter? = null,
     singleLine: Boolean = true,
+    /** 输入框空值时的提示，默认沿用标题。 */
+    hint: String = title,
 ) {
     var open by remember { mutableStateOf(false) }
     M3eNavigationRow(
@@ -642,43 +643,27 @@ internal fun M3eTextFieldDialogRow(
     )
     if (open) {
         var draft by remember(value) { mutableStateOf(value) }
-        AlertDialog(
+        M3eDialogShell(
+            title = title,
             onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!summary.isNullOrBlank()) {
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        singleLine = singleLine,
-                        minLines = if (singleLine) 1 else 4,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
+            prompt = summary?.takeIf { it.isNotBlank() },
+            actions = {
+                TextButton(onClick = { open = false }) { Text("取消") }
+                Button(
                     onClick = {
                         open = false
                         onCommit(draft)
                     },
-                ) {
-                    Text("确定")
-                }
+                ) { Text("确定") }
             },
-            dismissButton = {
-                TextButton(onClick = { open = false }) {
-                    Text("取消")
-                }
-            },
-        )
+        ) {
+            M3eDialogTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                hint = hint,
+                singleLine = singleLine,
+            )
+        }
     }
 }
 
@@ -710,45 +695,31 @@ internal fun M3eIntDialogRow(
         var draft by remember(value) { mutableStateOf(format(value)) }
         val parsed = parse(draft)
         val valid = parsed != null && parsed in min..max
-        AlertDialog(
+        M3eDialogShell(
+            title = title,
             onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!summary.isNullOrBlank()) {
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        singleLine = true,
-                        isError = !valid,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = parsed != null,
+            prompt = summary?.takeIf { it.isNotBlank() },
+            actions = {
+                TextButton(onClick = { open = false }) { Text("取消") }
+                Button(
+                    enabled = valid,
                     onClick = {
                         parsed?.let {
                             open = false
                             onValueChange(it.coerceIn(min, max))
                         }
                     },
-                ) {
-                    Text("确定")
-                }
+                ) { Text("确定") }
             },
-            dismissButton = {
-                TextButton(onClick = { open = false }) {
-                    Text("取消")
-                }
-            },
-        )
+        ) {
+            M3eDialogTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                hint = "$min – $max",
+                singleLine = true,
+                isError = !valid,
+                supportingText = if (valid) null else "请输入 $min 到 $max 之间的整数",
+            )
+        }
     }
 }

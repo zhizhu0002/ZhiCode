@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -187,11 +186,11 @@ internal fun M3eMcpConfigPage(
         )
     }
     if (confirmDiscard) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "放弃未保存的修改？",
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("放弃未保存的修改？") },
-            text = { Text("离开后这些改动不会写进配置文件。") },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
                 Button(
                     onClick = {
                         confirmDiscard = false
@@ -199,10 +198,9 @@ internal fun M3eMcpConfigPage(
                     },
                 ) { Text("放弃修改") }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
-            },
-        )
+        ) {
+            Text("离开后这些改动不会写进配置文件。")
+        }
     }
 }
 
@@ -929,26 +927,25 @@ private fun McpTextDetailDialog(
 ) {
     if (!show) return
     val context = LocalContext.current
-    AlertDialog(
+    M3eDialogShell(
+        title = title,
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = FontFamily.Monospace,
-            )
-        },
-        confirmButton = {
-            TextButton(
+        actions = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+            Button(
                 onClick = {
                     Clipboard.copy(context, title, body)
                     onDismiss()
                 },
             ) { Text("复制") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
+    ) {
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
 }
 
 @Composable
@@ -962,34 +959,32 @@ private fun McpImportDialog(
 ) {
     if (!show) return
     val scheme = MaterialTheme.colorScheme
-    AlertDialog(
+    M3eDialogShell(
+        title = "导入 MCP 配置",
         onDismissRequest = onDismiss,
-        title = { Text("导入 MCP 配置") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = onChange,
-                    label = { Text("JSON 配置") },
-                    minLines = 8,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = error ?: "粘贴 {\"mcpServers\": { … }} 形式的配置。" +
-                        "同名服务器会被跳过（不覆盖你已有的设置），" +
-                        "既没有 url 也没有 command 的条目会被拒绝。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (error != null) scheme.error else scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            Button(onClick = onConfirm, enabled = text.isNotBlank()) { Text("导入") }
         },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = text.isNotBlank()) { Text("导入") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            M3eDialogTextField(
+                value = text,
+                onValueChange = onChange,
+                hint = "JSON 配置",
+                singleLine = false,
+                isError = error != null,
+            )
+            Text(
+                text = error ?: "粘贴 {\"mcpServers\": { … }} 形式的配置。" +
+                    "同名服务器会被跳过（不覆盖你已有的设置），" +
+                    "既没有 url 也没有 command 的条目会被拒绝。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (error != null) scheme.error else scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
 }
 
 @Composable

@@ -109,7 +109,6 @@ internal fun TerminalRenameDialog(
                 PrimaryButton(
                     text = "重命名",
                     onClick = { onConfirm(draft) },
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {}

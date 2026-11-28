@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,7 +41,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -382,166 +380,11 @@ private fun M3eSidebar(
     }
 
     if (addDialogOpen) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "选择工作区目录",
             onDismissRequest = { addDialogOpen = false },
-            title = { Text("选择工作区目录") },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (rootShortcuts.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            rootShortcuts.forEach { (label, rootPath) ->
-                                val activeRoot = canonicalWorkspacePath(browseDir) == canonicalWorkspacePath(rootPath)
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (activeRoot) scheme.primaryContainer else scheme.secondaryContainer,
-                                    modifier = Modifier.clickable {
-                                        browseDir = rootPath
-                                        addPathDraft = rootPath
-                                    },
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (activeRoot) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val parentDir = remember(browseDir) {
-                        File(browseDir).parentFile?.takeIf { it.isDirectory && it.canRead() }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(scheme.surfaceContainer)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (parentDir != null) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = scheme.secondaryContainer,
-                                modifier = Modifier.clickable {
-                                    browseDir = parentDir.absolutePath
-                                    addPathDraft = parentDir.absolutePath
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        painter = ZhiIcons.back,
-                                        contentDescription = "上一级",
-                                        tint = scheme.onSecondaryContainer,
-                                        modifier = Modifier.size(M3eDimens.IconSmall),
-                                    )
-                                    Text("上一级", color = scheme.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        BasicTextField(
-                            value = addPathDraft,
-                            onValueChange = { next ->
-                                addPathDraft = next
-                                val trimmed = next.trim()
-                                if (trimmed.isNotEmpty() && File(trimmed).isDirectory) browseDir = trimmed
-                            },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurface),
-                            cursorBrush = SolidColor(scheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = {
-                                val trimmed = addPathDraft.trim()
-                                if (trimmed.isNotEmpty() && File(trimmed).isDirectory) browseDir = trimmed
-                            }),
-                            decorationBox = { innerTextField ->
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    if (addPathDraft.isEmpty()) {
-                                        Text(
-                                            text = "输入路径回车跳转",
-                                            color = scheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 250.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = scheme.surfaceContainer,
-                    ) {
-                        if (browseFolders.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(140.dp).padding(12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "当前目录下无可选子文件夹",
-                                    color = scheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 250.dp).padding(vertical = 4.dp),
-                            ) {
-                                items(browseFolders, key = { it.path }) { entry ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                browseDir = entry.path
-                                                addPathDraft = entry.path
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Icon(
-                                            painter = ZhiIcons.directory,
-                                            contentDescription = null,
-                                            tint = scheme.primary,
-                                            modifier = Modifier.size(M3eDimens.IconSmall),
-                                        )
-                                        Text(
-                                            text = entry.name,
-                                            color = scheme.onSurface,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Icon(
-                                            painter = ZhiIcons.arrowRight,
-                                            contentDescription = null,
-                                            tint = scheme.onSurfaceVariant,
-                                            modifier = Modifier.size(M3eDimens.IconSmall),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = { addDialogOpen = false }) { Text("取消") }
                 Button(
                     enabled = addPathDraft.trim().isNotEmpty(),
                     onClick = {
@@ -550,27 +393,171 @@ private fun M3eSidebar(
                     },
                 ) { Text("选择此目录") }
             },
-            dismissButton = {
-                TextButton(onClick = { addDialogOpen = false }) { Text("取消") }
-            },
-        )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (rootShortcuts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rootShortcuts.forEach { (label, rootPath) ->
+                            val activeRoot = canonicalWorkspacePath(browseDir) == canonicalWorkspacePath(rootPath)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (activeRoot) scheme.primaryContainer else scheme.secondaryContainer,
+                                modifier = Modifier.clickable {
+                                    browseDir = rootPath
+                                    addPathDraft = rootPath
+                                },
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (activeRoot) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                val parentDir = remember(browseDir) {
+                    File(browseDir).parentFile?.takeIf { it.isDirectory && it.canRead() }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(scheme.surfaceContainer)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (parentDir != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = scheme.secondaryContainer,
+                            modifier = Modifier.clickable {
+                                browseDir = parentDir.absolutePath
+                                addPathDraft = parentDir.absolutePath
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    painter = ZhiIcons.back,
+                                    contentDescription = "上一级",
+                                    tint = scheme.onSecondaryContainer,
+                                    modifier = Modifier.size(M3eDimens.IconSmall),
+                                )
+                                Text("上一级", color = scheme.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    BasicTextField(
+                        value = addPathDraft,
+                        onValueChange = { next ->
+                            addPathDraft = next
+                            val trimmed = next.trim()
+                            if (trimmed.isNotEmpty() && File(trimmed).isDirectory) browseDir = trimmed
+                        },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurface),
+                        cursorBrush = SolidColor(scheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = {
+                            val trimmed = addPathDraft.trim()
+                            if (trimmed.isNotEmpty() && File(trimmed).isDirectory) browseDir = trimmed
+                        }),
+                        decorationBox = { innerTextField ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (addPathDraft.isEmpty()) {
+                                    Text(
+                                        text = "输入路径回车跳转",
+                                        color = scheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 250.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = scheme.surfaceContainer,
+                ) {
+                    if (browseFolders.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(140.dp).padding(12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "当前目录下无可选子文件夹",
+                                color = scheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 250.dp).padding(vertical = 4.dp),
+                        ) {
+                            items(browseFolders, key = { it.path }) { entry ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            browseDir = entry.path
+                                            addPathDraft = entry.path
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        painter = ZhiIcons.directory,
+                                        contentDescription = null,
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(M3eDimens.IconSmall),
+                                    )
+                                    Text(
+                                        text = entry.name,
+                                        color = scheme.onSurface,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        painter = ZhiIcons.arrowRight,
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(M3eDimens.IconSmall),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val activeRenameTarget = renamingWorkspace
     if (activeRenameTarget != null) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "重命名工作区",
             onDismissRequest = { renamingWorkspace = null },
-            title = { Text("重命名工作区") },
-            text = {
-                OutlinedTextField(
-                    value = renameLabelDraft,
-                    onValueChange = { renameLabelDraft = it },
-                    placeholder = { Text("工作区名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = { renamingWorkspace = null }) { Text("取消") }
                 Button(
                     enabled = renameLabelDraft.trim().isNotEmpty(),
                     onClick = {
@@ -579,10 +566,13 @@ private fun M3eSidebar(
                     },
                 ) { Text("保存") }
             },
-            dismissButton = {
-                TextButton(onClick = { renamingWorkspace = null }) { Text("取消") }
-            },
-        )
+        ) {
+            M3eDialogTextField(
+                value = renameLabelDraft,
+                onValueChange = { renameLabelDraft = it },
+                hint = "工作区名称",
+            )
+        }
     }
 }
 

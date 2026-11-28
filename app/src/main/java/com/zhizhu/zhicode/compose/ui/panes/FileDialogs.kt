@@ -55,13 +55,11 @@ internal fun NewEntryDialog(
                     text = "文件",
                     onClick = { onSubmit(false) },
                     enabled = shown.saveable,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
                 PrimaryButton(
                     text = "文件夹",
                     onClick = { onSubmit(true) },
                     enabled = shown.saveable,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -100,7 +98,6 @@ internal fun RenameEntryDialog(
                     text = "确定",
                     onClick = onSubmit,
                     enabled = shown.saveable,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -158,7 +155,6 @@ internal fun DeleteConfirmDialog(
                 PrimaryButton(
                     text = "删除",
                     onClick = onConfirm,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

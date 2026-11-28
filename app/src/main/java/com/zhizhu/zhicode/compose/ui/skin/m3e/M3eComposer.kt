@@ -31,7 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -916,57 +916,52 @@ private fun M3eContextDetailsDialog(
         else -> scheme.primary
     }
 
-    AlertDialog(
+    M3eDialogShell(
+        title = "上下文占用",
         onDismissRequest = onDismiss,
-        title = { Text("上下文占用", style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    M3eContextProgressRing(
-                        fraction = fraction,
-                        ringSize = 24.dp,
-                        strokeWidth = 3.dp,
-                        accentColor = accent,
-                        trackColor = scheme.onSurface.copy(alpha = 0.14f),
-                    )
-                    Text(
-                        text = "$pctLabel  ·  ${formatTokenCountShort(used)} / ${formatTokenCountShort(window)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = accent,
-                    trackColor = scheme.surfaceContainerHighest,
-                )
-                Text(
-                    text = "已用：${"%,d".format(used)} tokens\n" +
-                        "剩余：${"%,d".format(remaining)} tokens\n" +
-                        "窗口上限：${"%,d".format(window)} tokens\n" +
-                        "当前模型：${state.profileName} · ${state.modelLabel}\n" +
-                        "自动压缩：${if (state.settings.autoCompact) "开启（达到 ${state.settings.autoCompactPercent}% 触发）" else "关闭"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        },
-        dismissButton = if (!state.composerBusy && used > 0) {
-            {
+        actions = {
+            if (!state.composerBusy && used > 0) {
                 TextButton(onClick = onCompact) { Text("压缩上下文") }
             }
-        } else {
-            null
+            Button(onClick = onDismiss) { Text("关闭") }
         },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                M3eContextProgressRing(
+                    fraction = fraction,
+                    ringSize = 24.dp,
+                    strokeWidth = 3.dp,
+                    accentColor = accent,
+                    trackColor = scheme.onSurface.copy(alpha = 0.14f),
+                )
+                Text(
+                    text = "$pctLabel  ·  ${formatTokenCountShort(used)} / ${formatTokenCountShort(window)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+                color = accent,
+                trackColor = scheme.surfaceContainerHighest,
+            )
+            Text(
+                text = "已用：${"%,d".format(used)} tokens\n" +
+                    "剩余：${"%,d".format(remaining)} tokens\n" +
+                    "窗口上限：${"%,d".format(window)} tokens\n" +
+                    "当前模型：${state.profileName} · ${state.modelLabel}\n" +
+                    "自动压缩：${if (state.settings.autoCompact) "开启（达到 ${state.settings.autoCompactPercent}% 触发）" else "关闭"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 面板

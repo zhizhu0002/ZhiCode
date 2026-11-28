@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -138,19 +137,18 @@ internal fun M3eFileSelectionToolbar(
 
     if (detailOpen) {
         val paths = entries.filter { it.path in selection }
-        AlertDialog(
+        M3eDialogShell(
+            title = "详情",
             onDismissRequest = { detailOpen = false },
-            title = { Text("详情") },
-            text = {
-                Text(
-                    text = paths.joinToString("\n") { it.path },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
+            actions = {
                 Button(onClick = { detailOpen = false }) { Text("确定") }
             },
-        )
+        ) {
+            Text(
+                text = paths.joinToString("\n") { it.path },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 

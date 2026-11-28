@@ -28,11 +28,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -339,21 +338,12 @@ fun M3eThemePage(
         var text by remember { mutableStateOf((theme.uiScale * 100f).roundToInt().toString()) }
         val num = text.trim().toIntOrNull()
         val valid = num != null && num in minPct..maxPct
-        AlertDialog(
+        M3eDialogShell(
+            title = "界面缩放（$minPct%–$maxPct%）",
             onDismissRequest = { scaleDialogOpen = false },
-            title = { Text("界面缩放（$minPct%–$maxPct%）") },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    isError = !valid,
-                    label = { Text("整数百分比") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(
+            actions = {
+                TextButton(onClick = { scaleDialogOpen = false }) { Text("取消") }
+                Button(
                     enabled = num != null,
                     onClick = {
                         num?.let {
@@ -366,10 +356,14 @@ fun M3eThemePage(
                     Text("确定")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { scaleDialogOpen = false }) { Text("取消") }
-            },
-        )
+        ) {
+            M3eDialogTextField(
+                value = text,
+                onValueChange = { text = it },
+                hint = "整数百分比",
+                isError = !valid,
+            )
+        }
     }
 }
 

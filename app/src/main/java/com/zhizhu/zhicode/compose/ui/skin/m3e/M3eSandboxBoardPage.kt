@@ -33,7 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -479,19 +478,14 @@ internal fun M3eSandboxBoardPage(onExit: () -> Unit) {
     }
 
     snapshot?.let { text ->
-        AlertDialog(
+        M3eDialogShell(
+            title = "诊断",
             onDismissRequest = { snapshot = null },
-            title = { Text("诊断") },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-            },
-            confirmButton = {
+            actions = {
+                TextButton(
+                    onClick = { run("诊断") { openDiagnostics(); null } },
+                ) { Text("刷新") }
+                TextButton(onClick = { snapshot = null }) { Text("关闭") }
                 Button(
                     onClick = {
                         run("清空日志") {
@@ -503,28 +497,29 @@ internal fun M3eSandboxBoardPage(onExit: () -> Unit) {
                     },
                 ) { Text("清空日志") }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { run("诊断") { openDiagnostics(); null } },
-                ) { Text("刷新") }
-                TextButton(onClick = { snapshot = null }) { Text("关闭") }
-            },
-        )
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
     }
 
     viewingShot?.let { path ->
-        AlertDialog(
+        M3eDialogShell(
+            title = "截图",
             onDismissRequest = { viewingShot = null },
-            title = { Text("截图") },
-            text = {
-                Text(
-                    text = path,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                )
+            actions = {
+                TextButton(onClick = { viewingShot = null }) { Text("关闭") }
             },
-            confirmButton = { TextButton(onClick = { viewingShot = null }) { Text("关闭") } },
-        )
+        ) {
+            Text(
+                text = path,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
     }
 }
 

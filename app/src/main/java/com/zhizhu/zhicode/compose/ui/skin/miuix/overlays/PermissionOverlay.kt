@@ -102,7 +102,6 @@ fun PermissionOverlay(
                 PrimaryButton(
                     text = "允许",
                     onClick = { onDecision(req.id, true, alwaysAllow) },
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

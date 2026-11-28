@@ -18,6 +18,7 @@ internal val M3eChatCards: ChatCards = ChatCards(
     olderLoader = { loading -> M3eOlderLoader(loading = loading) },
     startHint = { M3eTranscriptStartHint() },
     jumpToLatest = { onClick -> M3eJumpToLatest(onJumpToLatest = onClick) },
+    scrollToBottom = { onClick -> M3eScrollToBottomButton(onClick = onClick) },
     userBubble = { item, onLongPress -> M3eUserBubble(item, onLongPress) },
     assistantCard = { item, onToggleThinking, onLongPress ->
         M3eAssistantCard(

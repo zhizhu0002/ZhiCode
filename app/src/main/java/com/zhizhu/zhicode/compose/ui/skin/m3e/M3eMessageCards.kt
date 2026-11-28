@@ -233,6 +233,27 @@ internal fun M3eTranscriptStartHint() {
  *
  * 顶栏是悬浮层，所以指示器要整体让开 [topInset]，否则会被顶栏压住。
  */
+// ---------------------------------------------------------------- 回到底部
+
+/** 悬浮的「回到底部」按钮。 */
+@Composable
+internal fun M3eScrollToBottomButton(onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = scheme.secondaryContainer,
+        contentColor = scheme.onSecondaryContainer,
+        shadowElevation = 3.dp,
+    ) {
+        Text(
+            text = "回到底部",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun M3ePullToRefresh(

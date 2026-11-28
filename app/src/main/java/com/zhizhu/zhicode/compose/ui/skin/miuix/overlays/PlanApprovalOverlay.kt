@@ -142,7 +142,6 @@ fun PlanApprovalOverlay(
                 PrimaryButton(
                     text = "批准并开始",
                     onClick = onApprove,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

@@ -484,12 +484,10 @@ private fun BrandSignatureDialog(
                 SecondaryButton(
                     text = "取消",
                     onClick = onDismiss,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
                 PrimaryButton(
                     text = "确定",
                     onClick = { onConfirm(text.trim()) },
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

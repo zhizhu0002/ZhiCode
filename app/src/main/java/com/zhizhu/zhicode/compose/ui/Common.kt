@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -798,6 +799,29 @@ fun ZhiAnchoredActionMenu(
     renderInRootScaffold: Boolean = true,
 ) {
     if (labels.isEmpty()) return
+
+    // M3E 走 material3 的 DropdownMenu。
+    if (LocalZhiPageSet.current.isM3e) {
+        Box(modifier) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = open,
+                onDismissRequest = onDismiss,
+                offset = fingerOffset ?: DpOffset.Zero,
+            ) {
+                labels.forEachIndexed { index, label ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(label) },
+                        onClick = {
+                            onSelect(index)
+                            onDismiss()
+                        },
+                    )
+                }
+            }
+        }
+        return
+    }
+
     // 每次重组重建即可：OverlayDropdownPopup 内部用 rememberUpdatedState(entries)
     val entries = listOf(
         DropdownEntry(

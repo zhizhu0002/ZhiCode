@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -220,17 +219,15 @@ internal fun M3eRoleCardsPage(
         }
     }
     if (confirmDiscard) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "放弃未保存的修改？",
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("放弃未保存的修改？") },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
                 Button(onClick = {
                     confirmDiscard = false
                     onCancelEditor()
                 }) { Text("放弃修改") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
             },
         )
     }
@@ -314,17 +311,15 @@ internal fun M3eMemoryPage(
     }
 
     if (confirmDiscard) {
-        AlertDialog(
+        M3eDialogShell(
+            title = "放弃未保存的修改？",
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("放弃未保存的修改？") },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
                 Button(onClick = {
                     confirmDiscard = false
                     onCancelEdit()
                 }) { Text("放弃修改") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") }
             },
         )
     }

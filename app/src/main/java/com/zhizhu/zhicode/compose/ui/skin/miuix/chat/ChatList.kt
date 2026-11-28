@@ -617,23 +617,23 @@ fun ChatList(
                 .offset { IntOffset(0, -imeShrinkPx()) }
                 .padding(end = 18.dp, bottom = bottomInset + 8.dp),
         ) {
-            ScrollToBottomPill(
-                onClick = {
-                    if (currentState.transcriptHasNewer) {
-                        onLoadLatestState()
-                    } else {
-                        autoFollowState.rearm()
-                        requestScrollToBottom(listState)
-                    }
-                },
-            )
+            // 「回到底部」长什么样交给 skin：Miuix 是灰胶囊，M3E 是 Tonal 药丸。
+            // 位置与出现时机留在这里，因为只有外壳知道滚动状态。
+            cards.scrollToBottom {
+                if (currentState.transcriptHasNewer) {
+                    onLoadLatestState()
+                } else {
+                    autoFollowState.rearm()
+                    requestScrollToBottom(listState)
+                }
+            }
         }
     }
 }
 
 /** 悬浮的「回到底部」胶囊。 */
 @Composable
-private fun ScrollToBottomPill(onClick: () -> Unit) {
+internal fun ScrollToBottomPill(onClick: () -> Unit) {
     val scheme = MiuixTheme.colorScheme
     Surface(
         onClick = onClick,

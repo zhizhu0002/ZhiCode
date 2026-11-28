@@ -13,7 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,23 +50,41 @@ import com.zhizhu.zhicode.compose.model.TaskState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.ui.floatingNavSheetInset
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun M3eCopyOverlay(sheet: CopySheetState?, onDismiss: () -> Unit, onCopyAll: () -> Unit) {
-    if (sheet == null) return
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // 退场时 sheet 已为 null，内容仍需保留到抽屉滑完。
+    val shown = rememberLastNonNull(sheet) ?: return
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(sheet) {
+        if (sheet != null) {
+            visible = true
+        } else if (visible) {
+            sheetState.hide()
+            visible = false
+        }
+    }
+    val latestDismiss by rememberUpdatedState(onDismiss)
+    if (!visible) return
+    ModalBottomSheet(onDismissRequest = latestDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp + floatingNavSheetInset())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(sheet.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(shown.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = onCopyAll) { Text("复制全部") }
             }
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 SelectionContainer {
                     Text(
-                        sheet.text,
+                        shown.text,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(14.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -74,7 +94,6 @@ internal fun M3eCopyOverlay(sheet: CopySheetState?, onDismiss: () -> Unit, onCop
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun M3eChoiceOverlay(
     picker: ChoicePickerState?,
@@ -87,43 +106,66 @@ internal fun M3eChoiceOverlay(
     var single by remember(picker) { mutableStateOf(picker.options.indexOfFirst { it.checked }) }
     var multiple by remember(picker) { mutableStateOf(picker.options.indices.filter { picker.options[it].checked }.toSet()) }
     val selected = if (picker.multiSelect) multiple else if (single >= 0) setOf(single) else emptySet()
-    AlertDialog(
+    val usingFreeForm = freeForm.isNotBlank()
+    M3eDialogShell(
+        title = picker.title,
         onDismissRequest = onDismiss,
-        title = { Text(picker.title) },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (picker.prompt.isNotBlank()) Text(picker.prompt, style = MaterialTheme.typography.bodyLarge)
-                picker.options.forEachIndexed { index, option ->
-                    val checked = index in selected && freeForm.isBlank()
-                    Surface(
-                        color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth().toggleable(value = checked, onValueChange = {
-                            freeForm = ""
-                            if (picker.multiSelect) multiple = if (index in multiple) multiple - index else multiple + index
-                            else single = index
-                        }),
-                    ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (picker.multiSelect) Checkbox(checked, onCheckedChange = null) else RadioButton(checked, onClick = null)
-                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                Text(option.label)
-                                if (option.detail.isNotBlank()) Text(option.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        prompt = picker.prompt.takeIf { it.isNotBlank() },
+        // 自由输入框固定在底部，不随选项列表滚走。
+        footer = if (!picker.allowFreeForm) null else {
+            {
+                M3eDialogTextField(
+                    value = freeForm,
+                    onValueChange = { freeForm = it },
+                    hint = picker.freeFormHint,
+                )
+            }
+        },
+        actions = {
+            TextButton(onClick = onDismiss) { Text(picker.cancelLabel) }
+            Button(
+                enabled = usingFreeForm || selected.isNotEmpty(),
+                onClick = { if (usingFreeForm) onSubmitFreeForm(freeForm) else onSubmit(selected.sorted()) },
+            ) { Text(picker.submitLabel) }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            picker.options.forEachIndexed { index, option ->
+                val checked = index in selected && !usingFreeForm
+                Surface(
+                    color = if (checked) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().toggleable(value = checked, onValueChange = {
+                        freeForm = ""
+                        if (picker.multiSelect) multiple = if (index in multiple) multiple - index else multiple + index
+                        else single = index
+                    }),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (picker.multiSelect) Checkbox(checked, onCheckedChange = null) else RadioButton(checked, onClick = null)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(
+                                option.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (option.detail.isNotBlank()) {
+                                Text(
+                                    option.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
                 }
-                if (picker.allowFreeForm) OutlinedTextField(freeForm, { freeForm = it }, label = { Text(picker.freeFormHint) }, modifier = Modifier.fillMaxWidth())
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = freeForm.isNotBlank() || selected.isNotEmpty(),
-                onClick = { if (freeForm.isNotBlank()) onSubmitFreeForm(freeForm) else onSubmit(selected.sorted()) },
-            ) { Text(picker.submitLabel) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(picker.cancelLabel) } },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -139,7 +181,6 @@ internal fun M3eTaskOverlay(tasks: List<AgentTask>, open: Boolean, onDismiss: ()
                     M3eSegmentedItem(0, 1) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // 与进度卡走**同一个**指示器，状态语义不会两处不一致。
                                 M3eTaskStatusIndicator(state = task.state)
                                 Text(
                                     text = task.title,
@@ -157,7 +198,6 @@ internal fun M3eTaskOverlay(tasks: List<AgentTask>, open: Boolean, onDismiss: ()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun M3eEnvironmentOverlay(
     open: Boolean,
@@ -176,49 +216,60 @@ internal fun M3eEnvironmentOverlay(
 ) {
     if (!open) return
     val selected = UbuntuMirrorSource.findById(selectedMirrorId)
-    AlertDialog(
+    M3eDialogShell(
+        title = "环境自检",
         onDismissRequest = onDismiss,
-        title = { Text("环境自检") },
-        text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ubuntu 24.04 · ${if (runtimeReady) "已就绪" else "未安装"}", style = MaterialTheme.typography.titleMedium)
-                if (!installing) UbuntuMirrorSource.entries.forEach { mirror ->
-                    Row(Modifier.fillMaxWidth().toggleable(value = selected == mirror, onValueChange = { onSelectMirror(mirror.id) }).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected == mirror, onClick = null)
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(mirror.displayName)
-                            Text(mirror.summary, style = MaterialTheme.typography.bodyMedium)
-                        }
+        prompt = "Ubuntu 24.04 · ${if (runtimeReady) "已就绪" else "未安装"}",
+        actions = {
+            // 只有「关闭」是无副作用的；安装与修复都会改运行时状态。
+            TextButton(onClick = onCopy) { Text("复制报告") }
+            if (runtimeReady) TextButton(onClick = onRepair) { Text("修复") }
+            TextButton(onClick = onDismiss) { Text("关闭") }
+            Button(onClick = onInstall, enabled = !installing && (runtimeReady || selected != null)) {
+                Text(if (runtimeReady) "重新安装" else "安装")
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!installing) UbuntuMirrorSource.entries.forEach { mirror ->
+                Row(
+                    Modifier.fillMaxWidth().toggleable(value = selected == mirror, onValueChange = { onSelectMirror(mirror.id) }).padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected == mirror, onClick = null)
+                    Column(Modifier.padding(start = 8.dp)) {
+                        Text(mirror.displayName, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            mirror.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                if (installing) {
-                    // M3E 波浪形进度条，波峰随进度推进
-                    androidx.compose.material3.LinearWavyProgressIndicator(
-                        progress = { progress.coerceIn(0, 100) / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("$progress% · $message")
-                } else if (message.isNotBlank()) Text(message)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("诊断报告", modifier = Modifier.weight(1f))
-                    TextButton(onClick = onRefresh) { Text("重新检测") }
-                    if (runtimeReady) TextButton(onClick = onRepair) { Text("修复") }
-                }
-                SelectionContainer {
-                    Text(report.ifBlank { "（无内容）" }, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onInstall, enabled = !installing && (runtimeReady || selected != null)) { Text(if (runtimeReady) "重新安装" else "安装") }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onCopy) { Text("复制报告") }
-                TextButton(onClick = onDismiss) { Text("关闭") }
+            if (installing) {
+                // M3E 波浪形进度条，波峰随进度推进
+                androidx.compose.material3.LinearWavyProgressIndicator(
+                    progress = { progress.coerceIn(0, 100) / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("$progress% · $message", style = MaterialTheme.typography.bodyMedium)
+            } else if (message.isNotBlank()) {
+                Text(message, style = MaterialTheme.typography.bodyMedium)
             }
-        },
-    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("诊断报告", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onRefresh) { Text("重新检测") }
+            }
+            SelectionContainer {
+                Text(
+                    report.ifBlank { "（无内容）" },
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
