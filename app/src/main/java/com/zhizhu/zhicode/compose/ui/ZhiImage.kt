@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,14 +45,12 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.data.SessionReader
 import com.zhizhu.zhicode.compose.model.ChatAttachment
 import com.zhizhu.zhicode.compose.model.ChatImage
-import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
 /** 目标边长与降采样倍数。 */
@@ -189,7 +188,7 @@ internal fun ZhiImageThumb(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     // 传 dp 而不是 px：解码器要的是像素，但这里拿不到 density 以外的信息
     val state = rememberDecodeState(image, (maxWidth.value * 2).toInt(), (height.value * 2).toInt())
 
@@ -200,8 +199,8 @@ internal fun ZhiImageThumb(
         modifier = modifier
             .width(width)
             .height(height)
-            .clip(ZhiSquircle(ZhiRadius.inner))
-            .background(scheme.surfaceContainerHigh)
+            .clip(ZhiSquircle(tokens.innerCorner))
+            .background(tokens.containerHigh)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -223,15 +222,15 @@ internal fun ZhiImageThumb(
 /** 解码不出来时的兜底：文件名 + （失败时）一行说明。 */
 @Composable
 private fun FallbackLabel(name: String, failed: Boolean, maxWidth: Dp, modifier: Modifier = Modifier) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     Column(
         modifier = modifier.padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = name,
-            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-            color = scheme.onSurface,
+            fontSize = tokens.labelSize,
+            color = tokens.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = maxWidth - 20.dp),
@@ -239,8 +238,8 @@ private fun FallbackLabel(name: String, failed: Boolean, maxWidth: Dp, modifier:
         if (failed) {
             Text(
                 text = "图片无法显示",
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = scheme.onSurfaceVariantSummary,
+                fontSize = tokens.bodySize,
+                color = tokens.onSurfaceVariant,
             )
         }
     }
@@ -255,7 +254,7 @@ internal fun ZhiPendingImageChip(
     onRemove: () -> Unit,
     onClick: (() -> Unit)? = null,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     Box(modifier = Modifier.size(PendingImageSize)) {
         ZhiImageThumb(
             image = image,
@@ -271,8 +270,8 @@ internal fun ZhiPendingImageChip(
             icon = ZhiIcons.close,
             description = "移除图片",
             onClick = onRemove,
-            containerColor = scheme.surfaceContainerHighest,
-            contentColor = scheme.onSurface,
+            containerColor = tokens.containerHighest,
+            contentColor = tokens.onSurface,
             iconSize = 11.dp,
             size = 20.dp,
             modifier = Modifier.align(Alignment.TopEnd),
@@ -382,25 +381,25 @@ internal fun ZhiAttachmentCard(
     attachment: ChatAttachment,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     Row(
         modifier = modifier
-            .clip(ZhiSquircle(ZhiRadius.inner))
-            .background(scheme.surfaceContainerHigh)
+            .clip(ZhiSquircle(tokens.innerCorner))
+            .background(tokens.containerHigh)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(30.dp)
-                .clip(ZhiSquircle(ZhiRadius.inner))
-                .background(scheme.secondaryContainer),
+                .clip(ZhiSquircle(tokens.innerCorner))
+                .background(tokens.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = ZhiIcons.file,
                 contentDescription = null,
-                tint = scheme.primary,
+                tint = tokens.primary,
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -410,8 +409,8 @@ internal fun ZhiAttachmentCard(
         ) {
             Text(
                 text = attachment.label,
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                color = scheme.onSurface,
+                fontSize = tokens.labelSize,
+                color = tokens.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 150.dp),
@@ -419,8 +418,8 @@ internal fun ZhiAttachmentCard(
             if (attachment.detail.isNotBlank()) {
                 Text(
                     text = attachment.detail,
-                    fontSize = MiuixTheme.textStyles.footnote2.fontSize,
-                    color = scheme.onSurfaceVariantSummary,
+                    fontSize = tokens.captionSize,
+                    color = tokens.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 150.dp),

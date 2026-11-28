@@ -7,6 +7,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -39,8 +40,17 @@ fun ZhiMaterial3ExpressiveTheme(
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
-        content = content,
-    )
+    ) {
+        // 共享渲染器（Markdown / 图片 / 工具输出）从这里取 M3E 的色与字号，
+        // 见 ui/core/SkinTokens.kt。放在 MaterialExpressiveTheme 之内，
+        // 才能读到刚建好的 ColorScheme。
+        CompositionLocalProvider(
+            com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens provides
+                com.zhizhu.zhicode.compose.ui.skin.m3e.rememberM3eSkinTokens(),
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable
