@@ -1,6 +1,10 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.zhizhu.zhicode.compose.data.SessionReader
 import com.zhizhu.zhicode.compose.ui.core.ChatCards
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 
 /**
  * 对话流的 Miuix 卡片集。
@@ -36,4 +40,20 @@ internal val MiuixChatCards: ChatCards = ChatCards(
     },
     errorCard = { item -> ErrorCard(item) },
     infoCard = { item -> InfoCard(item) },
+    pullToRefresh = { refreshing, onRefresh, topInset, content ->
+        // 文案里带具体条数：只说"更早的消息"时用户不知道一次补多少。
+        PullToRefresh(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            // 状态必须由这里 remember：外壳已经不再持有它了。
+            pullToRefreshState = rememberPullToRefreshState(),
+            refreshTexts = listOf(
+                "下拉加载更早的 ${SessionReader.PAGE_MESSAGES} 条",
+                "松开加载",
+                "正在加载…",
+            ),
+            contentPadding = PaddingValues(top = topInset),
+            content = content,
+        )
+    },
 )

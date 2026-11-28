@@ -42,7 +42,6 @@ import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.AttachBrowserState
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
 import com.zhizhu.zhicode.compose.model.CopySheetState
-import com.zhizhu.zhicode.compose.model.ExportSheetState
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.model.FileRoot
 import com.zhizhu.zhicode.compose.model.TaskState
@@ -51,39 +50,6 @@ import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.floatingNavSheetInset
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun M3eExportOverlay(
-    sheet: ExportSheetState?,
-    onDismiss: () -> Unit,
-    onIncludeReasoningChange: (Boolean) -> Unit,
-    onExpandReasoningChange: (Boolean) -> Unit,
-    onExportMarkdown: () -> Unit,
-    onExportImage: () -> Unit,
-    onSelectMore: () -> Unit,
-) {
-    if (sheet == null) return
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp + floatingNavSheetInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(sheet.title, style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("包含思考过程", Modifier.weight(1f))
-                Switch(sheet.includeReasoning, onIncludeReasoningChange)
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("图片展开思考", Modifier.weight(1f), color = if (sheet.includeReasoning) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Switch(sheet.expandReasoning, onExpandReasoningChange, enabled = sheet.includeReasoning)
-            }
-            M3eSectionHeader("导出为")
-            M3eSegmentedColumn {
-                M3eNavigationRow(0, 2, "Markdown", summary = "保存为 .md 文件", onClick = onExportMarkdown)
-                M3eNavigationRow(1, 2, "图片", summary = "保存为 PNG 图片", onClick = onExportImage)
-            }
-            if (sheet.singleSource) OutlinedButton(onClick = onSelectMore, modifier = Modifier.fillMaxWidth()) { Text("选择更多消息") }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -317,15 +283,6 @@ internal fun M3eAttachOverlay(
 
 @Composable
 internal fun M3eOverlayHost(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
-    M3eExportOverlay(
-        sheet = state.exportSheet,
-        onDismiss = viewModel::dismissExportSheet,
-        onIncludeReasoningChange = viewModel::setExportIncludeReasoning,
-        onExpandReasoningChange = viewModel::setExportExpandReasoning,
-        onExportMarkdown = viewModel::exportSheetAsMarkdown,
-        onExportImage = viewModel::exportSheetAsImage,
-        onSelectMore = viewModel::exportSelectMore,
-    )
     M3eCopyOverlay(state.copySheet, viewModel::closeCopySheet, viewModel::copySheetAll)
     M3eChoiceOverlay(state.choicePicker?.takeUnless { it.isActionMenu }, viewModel::onSubmitSelection, viewModel::closeChoicePicker, viewModel::onSubmitFreeForm)
     M3eAttachOverlay(state.attachPickerOpen, state.attachBrowser, viewModel::updateAttachFilter, viewModel::attachNavigateTo, viewModel::attachSwitchRoot, { viewModel.attachProjectFile(it.path) }, viewModel::closeAttachPicker)

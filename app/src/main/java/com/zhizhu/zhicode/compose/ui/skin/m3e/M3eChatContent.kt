@@ -114,11 +114,6 @@ internal fun M3eChatContent(
             onToolAction = { item, toolId, label ->
                 viewModel.applyToolAction(item.id, toolId, label)
             },
-            onToggleSelect = viewModel::toggleMultiSelect,
-            onRangeSelect = viewModel::setMultiSelectRange,
-            onCancelSelect = viewModel::cancelMultiSelect,
-            onExportSelect = viewModel::openExportSheet,
-            onToggleSelectAll = viewModel::toggleSelectAll,
             anchoredMenu = { anchorId, fingerOffset ->
                 M3eAnchoredMenuHost(state, viewModel, anchorId, fingerOffset)
             },

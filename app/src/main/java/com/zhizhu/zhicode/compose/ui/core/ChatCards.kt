@@ -2,6 +2,7 @@ package com.zhizhu.zhicode.compose.ui.core
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
 import com.zhizhu.zhicode.compose.model.ChatItem
 
 /**
@@ -57,4 +58,22 @@ class ChatCards(
     val errorCard: @Composable (item: ChatItem) -> Unit,
     /** 提示卡。 */
     val infoCard: @Composable (item: ChatItem) -> Unit,
+    /**
+     * 下拉刷新容器（**包住整个列表**，不是叶子）。
+     *
+     * 列表外壳自己不做下拉刷新：Miuix 的 `PullToRefresh` 和 Material3 的
+     * `PullToRefreshBox` 在指示器形态、阈值、文案上完全不同，硬合成一个
+     * 会两边都不像。外壳只负责把「刷新中 / 该刷新了 / 顶部留白」这三件事
+     * 交出去，指示器由各 skin 画。
+     *
+     * @param refreshing 是否正在补更早的历史
+     * @param onRefresh 触发补页
+     * @param topInset 顶栏悬浮层占的高度，指示器要落在它下面
+     */
+    val pullToRefresh: @Composable (
+        refreshing: Boolean,
+        onRefresh: () -> Unit,
+        topInset: Dp,
+        content: @Composable () -> Unit,
+    ) -> Unit,
 )

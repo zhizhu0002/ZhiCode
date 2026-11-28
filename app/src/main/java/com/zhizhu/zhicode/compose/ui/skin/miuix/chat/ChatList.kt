@@ -3,21 +3,14 @@ package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 import com.zhizhu.zhicode.compose.ui.core.ImeLazyListAutoScroller
 import com.zhizhu.zhicode.compose.ui.core.AutoFollowHandle
 import com.zhizhu.zhicode.compose.ui.core.rememberAutoFollowHandle
-import kotlinx.coroutines.coroutineScope
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import com.zhizhu.zhicode.compose.model.blockRangeSelection
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.clickable
@@ -44,8 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -129,16 +120,6 @@ fun ChatList(
     onMessageActions: (ChatItem) -> Unit,
     /** 某一行的 `⋯` 菜单里选中了一项。 */
     onToolAction: (ChatItem, String, String) -> Unit,
-    /** 多选模式下切换某条消息的勾选状态。 */
-    onToggleSelect: (String) -> Unit,
-    /** 多选模式下**一次性替换**整个选中集合（拖动对选用）。 */
-    onRangeSelect: (Set<String>) -> Unit,
-    /** 多选模式下取消整次选择。 */
-    onCancelSelect: () -> Unit,
-    /** 多选模式下导出并分享已勾选的消息。 */
-    onExportSelect: () -> Unit,
-    /** 全选 / 取消全选。 */
-    onToggleSelectAll: () -> Unit,
     /** 长按动作菜单的宿主插槽。 */
     anchoredMenu: @Composable (String, DpOffset?) -> Unit,
     /** 列表滚到顶、而上面还有没读进来的历史时调用一次。 */
@@ -172,15 +153,11 @@ fun ChatList(
     ZhiFrameTrace.countRecompose("ChatList")
     val listState = rememberLazyListState()
     // 拖动对选的边缘自动滚动要用它起协程（见 LazyColumn 的 pointerInput）。
-    val scope = rememberCoroutineScope()
-    val currentState by rememberUpdatedState(state)
     // 分页回调也走 rememberUpdatedState：那个长驻的 snapshotFlow effect 不该因为
     // 宿主每帧传进来一个新的 lambda 就被重启（重启会丢掉"上次观察到的三元组"）。
     val onLoadOlderState by rememberUpdatedState(onLoadOlder)
     val onLoadLatestState by rememberUpdatedState(onLoadLatest)
-    // 顶部下拉的刷新指示器状态。`remember` 一次即可：它只在内部驱动那圈动画。
-    val pullToRefreshState = rememberPullToRefreshState()
-
+    val currentState by rememberUpdatedState(state)
     // 长驻 effect 读取 State 的最新值，不能冻结首次组合时的 Boolean。
     val autoFollowState = rememberAutoFollowHandle(listState, forceFollowToken = state.scrollToBottomToken)
 
@@ -489,129 +466,21 @@ fun ChatList(
                     }
                 },
         ) {
-            PullToRefresh(
-            isRefreshing = state.transcriptLoadingOlder,
-            onRefresh = loadOlderWithAnchor,
-            pullToRefreshState = pullToRefreshState,
-            // 文案里带具体条数：只说"更早的消息"时用户不知道一次补多少。
-            refreshTexts = listOf(
-                "下拉加载更早的 ${com.zhizhu.zhicode.compose.data.SessionReader.PAGE_MESSAGES} 条",
-                "松开加载",
-                "正在加载…",
-            ),
-            contentPadding = PaddingValues(top = topInset),
-        ) {
+            // 下拉刷新容器由 skin 提供：Miuix 的 PullToRefresh 与 M3 的
+            // PullToRefreshBox 在指示器形态和阈值上完全不同，合不出来。
+            // 函数类型的实参不能用具名形式，只能按位置传。
+            cards.pullToRefresh(
+                state.transcriptLoadingOlder,
+                loadOlderWithAnchor,
+                topInset,
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = 14.dp)
                     .overScrollVertical()
-                    .scrollEndHaptic()
-                    .pointerInput(state.multiSelectMode, blocks, state.transcript.isEmpty(), state.transcriptHasOlder) {
-                        if (!state.multiSelectMode || blocks.isEmpty()) return@pointerInput
-                        // 块 → 成员 id。手势里要用它把一个块下标翻译成"要选哪些消息"。
-                        val blockIds = blocks.map { block ->
-                            when (block) {
-                                is TurnLayout.Block.Standalone -> listOf(block.id)
-                                is TurnLayout.Block.Turn -> block.ids
-                            }
-                        }
-                        // blocks 之前有 header item（empty-or-loading / older-loader / transcript-start），
-                        // 必须减去 headerCount 才是 blockIds 的真实下标，否则拖选会整体错位 1 块。
-                        val headerCount = (if (state.transcript.isEmpty()) 1 else 0) +
-                            (if (state.transcriptHasOlder || state.transcript.isNotEmpty()) 1 else 0)
-                        fun indexAt(y: Float): Int = listState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { y >= it.offset && y < it.offset + it.size }
-                            ?.let { it.index - headerCount }
-                            ?.takeIf { it in blockIds.indices }
-                            ?: -1
-
-                        /* 这几个是**普通变量**，不是 State：它们只在手势协程内部读写 */
-                        var anchor = -1
-                        var base: Set<String> = emptySet()
-                        var selecting = false
-                        var lastY = 0f
-                        var dragging = false
-
-                        coroutineScope {
-                        val scroller = launch {
-                            val edge = 48.dp.toPx()
-                            while (true) {
-                                if (dragging && anchor >= 0) {
-                                    val height = listState.layoutInfo.viewportEndOffset.toFloat()
-                                    val delta = when {
-                                        lastY < edge ->
-                                            -((edge - lastY) / edge).coerceIn(0f, 1f) * 12.dp.toPx()
-                                        lastY > height - edge ->
-                                            ((lastY - height + edge) / edge).coerceIn(0f, 1f) * 12.dp.toPx()
-                                        else -> 0f
-                                    }
-                                    if (delta != 0f) {
-                                        listState.scrollBy(delta)
-                                        val visible = listState.layoutInfo.visibleItemsInfo
-                                        val edgeBlock = (if (delta < 0f) visible.firstOrNull()?.index
-                                            else visible.lastOrNull()?.index)
-                                            ?.minus(headerCount)
-                                            ?.coerceIn(0, blockIds.lastIndex)
-                                        val end = indexAt(lastY).takeIf { it >= 0 } ?: edgeBlock
-                                        if (end != null) {
-                                            onRangeSelect(
-                                                blockRangeSelection(blockIds, anchor, end, base, selecting),
-                                            )
-                                        }
-                                    }
-                                }
-                                delay(16)
-                            }
-                        }
-                        try {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { offset ->
-                                    lastY = offset.y
-                                    val hit = indexAt(offset.y)
-                                    if (hit < 0 || hit >= blockIds.size) {
-                                        anchor = -1
-                                        dragging = false
-                                    } else {
-                                        anchor = hit
-                                        // 起点未选中 = 这次拖动是"选中"；已选中 = "取消"。
-                                        // 与文件管理器一致：从哪儿开始就能反向取消。
-                                        base = state.multiSelectedIds
-                                        selecting = blockIds[hit].none { it in base }
-                                        dragging = true
-                                        // 先划上起点那一块，给用户立即反馈。
-                                        onRangeSelect(
-                                            blockRangeSelection(blockIds, hit, hit, base, selecting),
-                                        )
-                                    }
-                                },
-                                onDrag = { change, _ ->
-                                    if (anchor >= 0) {
-                                        lastY = change.position.y
-                                        change.consume()
-                                        val end = indexAt(change.position.y)
-                                        if (end >= 0) {
-                                            onRangeSelect(
-                                                blockRangeSelection(blockIds, anchor, end, base, selecting),
-                                            )
-                                        }
-                                    }
-                                },
-                                onDragEnd = {
-                                    anchor = -1
-                                    dragging = false
-                                },
-                                onDragCancel = {
-                                    anchor = -1
-                                    dragging = false
-                                },
-                            )
-                        } finally {
-                            scroller.cancel()
-                        }
-                        }
-                    },
+                    .scrollEndHaptic(),
                 contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
             ) {
                 if (state.transcript.isEmpty()) {
@@ -673,42 +542,15 @@ fun ChatList(
                                     },
                                 ) {
                                 Box(modifier = Modifier.fillMaxWidth().then(finger.modifier)) {
-                                    /* 多选模式下，每个成员左侧多一个勾选框，整行点击切换勾选 */
-                                    val selecting = state.multiSelectMode
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                /* 多选模式下**整行可点**（切换勾选）。 */
-                                                if (selecting) {
-                                                    Modifier.clickable { onToggleSelect(item.id) }
-                                                } else {
-                                                    Modifier
-                                                },
-                                            ),
-                                        verticalAlignment = Alignment.Top,
-                                    ) {
-                                        if (selecting) {
-                                            SelectionCheckbox(
-                                                checked = item.id in state.multiSelectedIds,
-                                                onToggle = { onToggleSelect(item.id) },
-                                            )
-                                        }
-                                    Column(modifier = Modifier.weight(1f)) {
                                     // ---- 主体调试模式：就地加料（不改下面任何卡片的渲染） ----
                                     if (debugMode) {
                                         MessageDebugStrip(item)
                                     }
                                     // 调试模式把细节**默认全展开**：思考面板、工具输出、处理步骤。
                                     val shown = if (debugMode) item.fullyExpanded() else item
-                                    // 多选模式下长按不弹菜单：点按已经是"选/不选"
-                                    val longPress = if (selecting) {
-                                        { }
-                                    } else {
-                                        {
-                                            fingerOffset = finger.offset()
-                                            onMessageActions(item)
-                                        }
+                                    val longPress = {
+                                        fingerOffset = finger.offset()
+                                        onMessageActions(item)
                                     }
                                     when (shown.kind) {
                                         ChatKind.USER -> cards.userBubble(shown, longPress)
@@ -726,8 +568,6 @@ fun ChatList(
                                         ChatKind.ERROR -> cards.errorCard(shown)
                                         ChatKind.INFO -> cards.infoCard(shown)
                                     }
-                                    } // Column（调试条 + 消息卡，竖排）
-                                    } // Row（多选勾选框 + Column）
                                     // 菜单挂在**成员自己的 Box** 里，并用手指位置作偏移 ——
                                     // 于是它从手指那一点长出来，且坐标空间与手指追踪同源。
                                     anchoredMenu(item.id, fingerOffset)
@@ -768,30 +608,6 @@ fun ChatList(
         }
         }
         // Miuix 滚动条：自动淡入淡出、可拖拽，比自绘指示条更贴近 HyperOS
-
-        /* 多选模式的顶部操作条。 */
-        AnimatedVisibility(
-            visible = state.multiSelectMode,
-            enter = fadeIn(ZhiMotion.fadeInSpec) + slideInVertically(ZhiMotion.enterSpec) { -it },
-            exit = fadeOut(ZhiMotion.fadeOutSpec) + slideOutVertically(ZhiMotion.exitSpec) { -it },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = topInset + 6.dp, start = 14.dp, end = 14.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-        ) {
-            SelectionBar(
-                count = state.multiSelectedIds.size,
-                total = state.transcript.size,
-                onToggleAll = onToggleSelectAll,
-                onCancel = onCancelSelect,
-                onExport = onExportSelect,
-            )
-        }
-
         AnimatedVisibility(
             visible = !atBottom && state.transcript.isNotEmpty(),
             enter = fadeIn(ZhiMotion.fadeInSpec) + scaleIn(ZhiMotion.scaleEnterSpec, initialScale = 0.85f),
@@ -1079,88 +895,6 @@ private data class TranscriptStamp(
     val session: String,
     val revision: Int,
 )
-
-/** 多选模式下每条消息左侧的勾选框。 */
-@Composable
-private fun SelectionCheckbox(checked: Boolean, onToggle: () -> Unit) {
-    val scheme = MiuixTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .padding(start = 2.dp, top = 14.dp, end = 4.dp)
-            .size(22.dp)
-            .clickable(onClick = onToggle),
-        contentAlignment = Alignment.Center,
-    ) {
-        // 用 Miuix Checkbox，与输入器底排、选择器里的行首控件同一套视觉。
-        // 26dp 是库里的固定尺寸，这里缩到 0.84 让它不把消息卡挤得太窄。
-        top.yukonga.miuix.kmp.basic.Checkbox(
-            state = if (checked) androidx.compose.ui.state.ToggleableState.On
-            else androidx.compose.ui.state.ToggleableState.Off,
-            onClick = onToggle,
-            modifier = Modifier.graphicsLayer {
-                val s = 0.84f
-                scaleX = s
-                scaleY = s
-            },
-        )
-    }
-}
-
-/** 多选模式的顶部操作条。 */
-@Composable
-private fun SelectionBar(
-    count: Int,
-    total: Int,
-    onToggleAll: () -> Unit,
-    onCancel: () -> Unit,
-    onExport: () -> Unit,
-) {
-    val scheme = MiuixTheme.colorScheme
-    Surface(
-        color = scheme.surfaceContainerHigh,
-        contentColor = scheme.onSurface,
-        shape = com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle(LocalZhiPageSet.current.cardCorner),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (count == 0) "选择要导出的消息" else "已选 $count / $total 条",
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            // 全选 / 取消全选：同一个入口来回切。
-            Text(
-                text = if (total > 0 && count >= total) "取消全选" else "全选",
-                color = scheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                modifier = Modifier
-                    .clickable(enabled = total > 0, onClick = onToggleAll)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-            Text(
-                text = "取消",
-                color = scheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                modifier = Modifier
-                    .clickable(onClick = onCancel)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-            Text(
-                text = "导出",
-                // 没勾选时用禁用色而不是隐藏：用户要知道"这一步可以做，只是还没满足条件"。
-                color = if (count == 0) scheme.onSurfaceVariantSummary else scheme.primary,
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clickable(enabled = count > 0, onClick = onExport)
-                    .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            )
-        }
-    }
-}
 
 /** 前插锚定最多校验多少帧。 */
 private const val PrependAnchorMaxFrames = 60

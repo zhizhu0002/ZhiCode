@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,11 +29,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -47,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.data.ChatFontLoader
@@ -215,6 +221,48 @@ internal fun M3eTranscriptStartHint() {
             style = MaterialTheme.typography.labelSmall,
             color = scheme.outline,
         )
+    }
+}
+
+/**
+ * 下拉刷新容器（M3E 版）。
+ *
+ * 和 Miuix 的 `PullToRefresh` 是两套东西：M3E 用官方的 `PullToRefreshBox` +
+ * expressive 的 `LoadingIndicator`（波浪环），没有「下拉加载更早的 N 条」这种
+ * 三行文案 —— 指示器本身表达阈值，文案只在指示器下方给一句当前状态。
+ *
+ * 顶栏是悬浮层，所以指示器要整体让开 [topInset]，否则会被顶栏压住。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun M3ePullToRefresh(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    topInset: Dp,
+    content: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+        state = pullState,
+        // 指示器默认贴 TopCenter；顶栏是悬浮的，往下让开它。
+        contentAlignment = Alignment.TopCenter,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pullState,
+                isRefreshing = refreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topInset),
+                containerColor = scheme.surfaceContainerHigh,
+                color = scheme.primary,
+            )
+        },
+    ) {
+        content()
     }
 }
 

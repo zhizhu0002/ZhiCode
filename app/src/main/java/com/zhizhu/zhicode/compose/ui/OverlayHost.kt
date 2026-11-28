@@ -34,13 +34,6 @@ internal fun ZhiOverlayHost(
 ) {
     val anchoredActionMenu = state.choicePicker?.isActionMenu == true
 
-    // 一次性事件：把准备要分享的内容交给系统分享面板。
-    com.zhizhu.zhicode.compose.ui.export.ExportSaver(
-        payload = state.pendingExport,
-        onConsumed = viewModel::clearPendingExport,
-        onDone = viewModel::showMessage,
-    )
-
     if (LocalThemeSettings.current.pageSetId == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
         M3ePermissionOverlay(request = state.permissionRequest, onDecision = viewModel::resolvePermission)
         M3ePlanApprovalOverlay(
@@ -57,15 +50,6 @@ internal fun ZhiOverlayHost(
             onApprove = { viewModel.resolvePlan(true) },
             onRevise = { viewModel.resolvePlan(false) },
             onReviseWithFeedback = viewModel::resolvePlanWithFeedback,
-        )
-        com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ExportSheetOverlay(
-            sheet = state.exportSheet,
-            onDismiss = viewModel::dismissExportSheet,
-            onIncludeReasoningChange = viewModel::setExportIncludeReasoning,
-            onExpandReasoningChange = viewModel::setExportExpandReasoning,
-            onExportMarkdown = viewModel::exportSheetAsMarkdown,
-            onExportImage = viewModel::exportSheetAsImage,
-            onSelectMore = viewModel::exportSelectMore,
         )
         ChoicePickerOverlay(
             // 锚定菜单已经由被长按的条目自己画了，这里必须让位 ——

@@ -36,4 +36,12 @@ internal val M3eChatCards: ChatCards = ChatCards(
     },
     errorCard = { item -> M3eErrorCard(item) },
     infoCard = { item -> M3eInfoCard(item) },
+    pullToRefresh = { refreshing, onRefresh, topInset, content ->
+        M3ePullToRefresh(
+            refreshing = refreshing,
+            onRefresh = onRefresh,
+            topInset = topInset,
+            content = content,
+        )
+    },
 )

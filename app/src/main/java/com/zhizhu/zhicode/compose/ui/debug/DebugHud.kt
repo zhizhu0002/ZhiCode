@@ -628,7 +628,6 @@ private fun WorkspaceUiState.openOverlays(): List<String> = buildList {
     if (sidebarOpen) add("侧栏")
     if (settingsOpen) add("设置")
     if (uiDebugOpen) add("UI 调试")
-    if (exportSheet != null) add("导出")
     if (copySheet != null) add("复制")
 }
 

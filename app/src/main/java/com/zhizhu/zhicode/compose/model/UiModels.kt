@@ -245,39 +245,6 @@ data class FileEntry(
     val modifiedAt: Long = 0L,
 )
 
-/** 导出面板（底部抽屉）的内容。 */
-data class ExportSheetState(
-    val title: String,
-    val items: List<ChatItem>,
-    /** 导出内容里带不带思考过程。默认带 —— 它本来就是对话的一部分。 */
-    val includeReasoning: Boolean = true,
-    /** 图片里把思考块**展开**画出来（否则只画一个「思考」标记）。 */
-    val expandReasoning: Boolean = false,
-    /** 这条面板是从**单条消息**打开的（而不是多选）。 */
-    val singleSource: Boolean = false,
-    /** 单条来源时记住是哪一条，供「选择更多消息…」进入多选时打底。 */
-    val seedId: String? = null,
-)
-
-/** 导出的目标格式。 */
-enum class ExportKind { MARKDOWN, IMAGE }
-
-data class ExportPayload(
-    /** 每次导出唯一。界面拿它当 effect 的 key（清空请求不会让它变）。 */
-    val nonce: Int,
-    val kind: ExportKind,
-    val mimeType: String,
-    /** 文件管理器里的默认文件名，例如 `chat-export-2026-11-01_1230.md`。 */
-    val suggestedName: String,
-    /** [ExportKind.MARKDOWN] 用：已经拼好的全文。 */
-    val markdown: String = "",
-    /** [ExportKind.IMAGE] 用：要画进图里的消息。 */
-    val items: List<ChatItem> = emptyList(),
-    val title: String = "",
-    val includeReasoning: Boolean = true,
-    val expandReasoning: Boolean = false,
-)
-
 data class OpenFile(
     val name: String,
     val path: String,
@@ -387,14 +354,6 @@ data class WorkspaceUiState(
     val fileQuery: String? = null,
     /** `@` 补全的候选路径。 */
     val fileQueryMatches: List<String> = emptyList(),
-    /** 对话流的**多选模式**。 */
-    val multiSelectMode: Boolean = false,
-    /** 多选模式下已勾选的消息 id。 */
-    val multiSelectedIds: Set<String> = emptySet(),
-    /** 导出面板内容（null = 关闭）。 */
-    val exportSheet: ExportSheetState? = null,
-    /** 待落盘的导出内容。 */
-    val pendingExport: ExportPayload? = null,
     /** 往前补过多少页。 */
     val transcriptPrependRevision: Int = 0,
     /** 最近一次"往前补"**插入了几条**。 */

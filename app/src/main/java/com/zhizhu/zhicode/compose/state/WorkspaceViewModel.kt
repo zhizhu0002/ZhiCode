@@ -1,8 +1,5 @@
 package com.zhizhu.zhicode.compose.state
 
-import com.zhizhu.zhicode.compose.model.ExportPayload
-import com.zhizhu.zhicode.compose.model.ExportKind
-import com.zhizhu.zhicode.compose.model.ExportSheetState
 import android.net.Uri
 import android.app.Application
 import android.content.ClipData
@@ -229,8 +226,6 @@ class WorkspaceViewModel(
     /** 这一轮的起点（`elapsedRealtime`）。0 = 当前没有进行中的回合。 */
     private var turnStartedAtElapsedMs: Long = 0L
 
-    /** 导出请求序号（见 `ExportPayload.nonce`）。 */
-    private var exportNonce: Int = 0
     /** 最近一次打开会话的序号，丢弃过时切换结果。 */
     @Volatile
     private var openSessionSeq: Long = 0L
@@ -3024,189 +3019,9 @@ class WorkspaceViewModel(
         }
     }
 
-    /** 从消息菜单进入导出：先打开导出面板让人选格式与选项。 */
-    private fun shareTranscriptMessage(item: ChatItem) {
-        _state.update {
-            it.copy(
-                exportSheet = ExportSheetState(
-                    title = if (item.kind == ChatKind.USER) "导出这条提问" else "导出这条回复",
-                    items = listOf(item),
-                    singleSource = true,
-                    seedId = item.id,
-                ),
-            )
-        }
-    }
-
-    // ---------- 导出面板（照 rikkahub 的 ChatExportSheet）----------
-
-    /** 打开导出面板（多选导出走这里）。 */
-    fun openExportSheet() {
-        val snapshot = _state.value
-        val selected = snapshot.transcript.filter { it.id in snapshot.multiSelectedIds }
-        if (selected.isEmpty()) {
-            _state.update { it.copy(message = "还没有勾选任何消息", messageIsError = true) }
-            return
-        }
-        _state.update {
-            it.copy(
-                exportSheet = ExportSheetState(
-                    title = "导出 ${selected.size} 条消息",
-                    items = selected,
-                ),
-            )
-        }
-    }
-
-    fun dismissExportSheet() = _state.update { it.copy(exportSheet = null) }
-
-    /** 面板里点「选择更多消息」：关掉面板，进入多选并预先勾上那一条。 */
-    fun exportSelectMore() {
-        val seed = _state.value.exportSheet?.seedId ?: return
-        _state.update { it.copy(exportSheet = null) }
-        beginMultiSelect(seed)
-    }
-
-    fun setExportIncludeReasoning(include: Boolean) {
-        _state.update { s -> s.copy(exportSheet = s.exportSheet?.copy(includeReasoning = include)) }
-    }
-
-    fun setExportExpandReasoning(expand: Boolean) {
-        _state.update { s -> s.copy(exportSheet = s.exportSheet?.copy(expandReasoning = expand)) }
-    }
-
-    fun exportSheetAsMarkdown() {
-        val sheet = _state.value.exportSheet ?: return
-        /* 与其他导出一样**限制条数**。 */
-        val capped = sheet.items.take(MaxExportItems)
-        val markdown = buildString {
-            append("# ").append(sheet.title).append("\n\n")
-            append("*Exported on ").append(clockLabel()).append("*\n\n")
-            capped.forEach { item ->
-                append(buildMessageMarkdown(item, sheet.includeReasoning)).append("\n---\n\n")
-            }
-        }
-        _state.update {
-            it.copy(
-                exportSheet = null,
-                pendingExport = ExportPayload(
-                    nonce = ++exportNonce,
-                    kind = ExportKind.MARKDOWN,
-                    mimeType = "text/markdown",
-                    suggestedName = exportSuggestedName("md"),
-                    markdown = markdown,
-                    title = sheet.title,
-                    includeReasoning = sheet.includeReasoning,
-                ),
-            )
-        }
-        cancelMultiSelect()
-    }
-
-    /** 面板里点「导出为图片」：只准备数据，渲染与落盘交给界面（SAF）。 */
-    fun exportSheetAsImage() {
-        val sheet = _state.value.exportSheet ?: return
-        val capped = sheet.items.take(MaxExportItems)
-        _state.update {
-            it.copy(
-                exportSheet = null,
-                pendingExport = ExportPayload(
-                    nonce = ++exportNonce,
-                    kind = ExportKind.IMAGE,
-                    mimeType = "image/png",
-                    suggestedName = exportSuggestedName("png"),
-                    items = capped,
-                    title = sheet.title,
-                    includeReasoning = sheet.includeReasoning,
-                    expandReasoning = sheet.expandReasoning,
-                ),
-                message = if (sheet.items.size > capped.size) {
-                    "只导出前 ${capped.size} 条（一次最多 $MaxExportItems 条）"
-                } else {
-                    "正在准备图片…"
-                },
-            )
-        }
-        cancelMultiSelect()
-    }
-
-    /** 界面落盘完成后清空请求。 */
-    fun clearPendingExport() = _state.update { it.copy(pendingExport = null) }
-
-    /** 与 rikkahub 一致的导出文件名：`chat-export-yyyy-MM-dd_HH-mm-ss.ext`。 */
-    private fun exportSuggestedName(extension: String): String {
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US)
-            .format(java.util.Date())
-        return "chat-export-$stamp.$extension"
-    }
-    /** 进入多选模式，并把触发它的那条消息预先勾上。 */
-    fun beginMultiSelect(anchorId: String) {
-        _state.update {
-            it.copy(
-                multiSelectMode = true,
-                multiSelectedIds = if (anchorId.isEmpty()) emptySet() else setOf(anchorId),
-                choicePicker = null,
-            )
-        }
-    }
-
-    fun toggleMultiSelect(id: String) {
-        _state.update {
-            val next = if (id in it.multiSelectedIds) it.multiSelectedIds - id else it.multiSelectedIds + id
-            it.copy(multiSelectedIds = next)
-        }
-    }
-
-    /** 拖动对选：**整段替换**选中集合。 */
-    fun setMultiSelectRange(ids: Set<String>) {
-        _state.update { if (it.multiSelectedIds == ids) it else it.copy(multiSelectedIds = ids) }
-    }
-
-    /** 界面落盘完成后清空请求。 */
-
-    /** 界面层发生、但需要显示成"应用提示条"的错误（例如图片导出失败）。 */
+    /** 界面层发生、但需要显示成"应用提示条"的错误。 */
     fun showMessage(text: String, isError: Boolean = false) {
         _state.update { it.copy(message = text, messageIsError = isError) }
-    }
-
-    fun cancelMultiSelect() {
-        _state.update { it.copy(multiSelectMode = false, multiSelectedIds = emptySet()) }
-    }
-
-    /** 全选 / 取消全选。 */
-    fun toggleSelectAll() {
-        _state.update {
-            val all = it.transcript.map { item -> item.id }.toSet()
-            if (all.isEmpty()) return@update it
-            val allSelected = all.all { id -> id in it.multiSelectedIds }
-            it.copy(multiSelectedIds = if (allSelected) emptySet() else all)
-        }
-    }
-
-    /** 界面消费完分享请求后清空（见 `ShareLauncher`）。 */
-
-    /** 一条消息的 Markdown 表示：正文 + 思考（折叠成引用块）+ 工具调用摘要。 */
-    private fun buildMessageMarkdown(item: ChatItem, includeReasoning: Boolean = true): String = buildString {
-        append("# ").append(if (item.kind == ChatKind.USER) "用户" else "ZhiCode").append("\n\n")
-        if (item.body.isNotBlank()) {
-            append(item.body).append("\n")
-        }
-        // 思考过程按开关决定带不带：它常常比正文长好几倍，
-        // 分享给别人看结论时不该强制塞进去。
-        if (includeReasoning && item.thinking.isNotBlank()) {
-            append("\n> **思考过程**\n")
-            item.thinking.lineSequence().forEach { line -> append("> ").append(line).append("\n") }
-        }
-        if (item.tools.isNotEmpty()) {
-            append("\n## 工具调用\n")
-            item.tools.forEach { tool ->
-                append("\n### ").append(tool.displayName).append("\n\n")
-                if (tool.summary.isNotBlank()) append("`").append(tool.summary).append("`\n\n")
-                if (tool.output.isNotBlank()) {
-                    append("```\n").append(tool.output.take(4000)).append("\n```\n")
-                }
-            }
-        }
     }
 
     private fun retryLastUserPrompt(from: ChatItem?) {
@@ -4724,10 +4539,9 @@ class WorkspaceViewModel(
     fun showMessageActions(item: ChatItem) {
         val options = when (item.kind) {
             // 用户消息：删除是明确需求（发错、打错又不想改）。
-            ChatKind.USER -> listOf("复制", "自由复制", "再次发送", "编辑后发送", "导出", "删除")
-            // 助手消息：补上「导出」与「删除」。
+            ChatKind.USER -> listOf("复制", "自由复制", "再次发送", "编辑后发送", "删除")
             ChatKind.ASSISTANT, ChatKind.ERROR ->
-                listOf("复制", "自由复制", "重新生成", "导出", "删除")
+                listOf("复制", "自由复制", "重新生成", "删除")
             else -> listOf("复制概要", "自由复制")
         }
         // 与 showSessionActions 同理：动作在**选择器回调**里执行，那时拿到的只有选项文案，
@@ -4970,10 +4784,6 @@ class WorkspaceViewModel(
         ) {
             return
         }
-        // 同上一条：`beginMultiSelect` 已经主动关了菜单并进入多选
-        if (_state.value.multiSelectMode && current == null) {
-            return
-        }
         _state.update { it.copy(choicePicker = null) }
     }
 
@@ -5045,7 +4855,6 @@ class WorkspaceViewModel(
                     }
                     "编辑后发送" -> _state.update { it.copy(composerText = target.body, composerTextEpoch = it.composerTextEpoch + 1, message = "已放回输入框，可编辑后发送") }
                     "重试上一问", "重新生成" -> retryLastUserPrompt(target)
-                    "分享", "导出" -> shareTranscriptMessage(target)
                     "删除" -> confirmDeleteTranscriptMessage(target)
                     else -> _state.update { it.copy(message = "不支持的操作：${option.label}") }
                 }
@@ -6951,9 +6760,6 @@ class WorkspaceViewModel(
 
         /** 文本附件（技能）拼进提示词的长度上限，与原版一致。 */
         private const val TEXT_ATTACHMENT_LIMIT = 60_000
-
-        /** 图片导出一次最多几条。 */
-        private const val MaxExportItems = 50
 
         private const val UNSET_MODEL_LABEL = "未设置"
 

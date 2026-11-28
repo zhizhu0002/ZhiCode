@@ -119,14 +119,6 @@ internal fun ChatPage(
             onMessageActions = viewModel::showMessageActions,
             // 单个工具的 ⋯ 菜单里选中了一项：动作作用在某一行上，所以把 toolId 一起传下去。
             onToolAction = { item, toolId, label -> viewModel.applyToolAction(item.id, toolId, label) },
-            // 多选导出：勾选、取消、导出三个动作都只改状态层，界面按状态重绘。
-            onToggleSelect = viewModel::toggleMultiSelect,
-            // 拖动对选：整段区间一次性替换选中集合（见 ChatList 的手势说明）。
-            onRangeSelect = viewModel::setMultiSelectRange,
-            onCancelSelect = viewModel::cancelMultiSelect,
-            // 导出：打开导出面板（格式与选项在面板里选，照 rikkahub 的 ChatExportSheet）。
-            onExportSelect = viewModel::openExportSheet,
-            onToggleSelectAll = viewModel::toggleSelectAll,
             // 长按消息的动作菜单：由那一条消息自己渲染（从手指位置长出来）
             anchoredMenu = { anchorId, fingerOffset ->
                 ZhiAnchoredMenuHost(state, viewModel, anchorId, fingerOffset)
