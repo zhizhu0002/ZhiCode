@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
+package com.zhizhu.zhicode.compose.ui.core
 
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState

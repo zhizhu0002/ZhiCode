@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
+import com.zhizhu.zhicode.compose.ui.core.ImeLazyListAutoScroller
 import com.zhizhu.zhicode.compose.ui.core.AutoFollowHandle
 import com.zhizhu.zhicode.compose.ui.core.rememberAutoFollowHandle
 import kotlinx.coroutines.coroutineScope
