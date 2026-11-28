@@ -95,7 +95,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiTopBar
 import com.zhizhu.zhicode.compose.ui.core.NavBarShadowRoom
 import com.zhizhu.zhicode.compose.ui.core.navBarHideOnVerticalDrag
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
-import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ZhiDebugHud
+import com.zhizhu.zhicode.compose.ui.debug.ZhiDebugHud
 import top.yukonga.miuix.kmp.basic.Scaffold
 
 @Composable

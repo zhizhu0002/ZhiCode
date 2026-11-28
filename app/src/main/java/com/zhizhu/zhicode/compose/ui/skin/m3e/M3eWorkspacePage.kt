@@ -102,7 +102,7 @@ import com.zhizhu.zhicode.compose.ui.brandSignatureMarquee
 import com.zhizhu.zhicode.compose.ui.iconForTab
 
 import com.zhizhu.zhicode.compose.ui.core.navBarHideOnVerticalDrag
-import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ZhiDebugHud
+import com.zhizhu.zhicode.compose.ui.debug.ZhiDebugHud
 
 /** M3E 主工作区，四种导航形态见实现。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

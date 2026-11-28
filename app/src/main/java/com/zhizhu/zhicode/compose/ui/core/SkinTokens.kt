@@ -60,6 +60,8 @@ internal class SkinTokens(
     val innerCorner: Dp,
     /** 卡片/面板圆角。 */
     val cardCorner: Dp,
+    /** 浮层/Sheet 圆角（比 [cardCorner] 大一档）。 */
+    val floatingCorner: Dp,
 )
 
 /**
@@ -83,6 +85,7 @@ private val FallbackTokens = SkinTokens(
     captionSize = 11.sp,
     innerCorner = 12.dp,
     cardCorner = 16.dp,
+    floatingCorner = 20.dp,
 )
 
 internal val LocalSkinTokens = compositionLocalOf { FallbackTokens }

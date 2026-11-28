@@ -248,7 +248,7 @@ private fun ZhiCodeScreen(
     NavDisplay(
         backStack = nav.backStack,
         modifier = Modifier.fillMaxSize(),
-        transition = if (LocalZhiPageSet.current.id == "m3_expressive") {
+        transition = if (LocalZhiPageSet.current.id == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
             M3eNavTransition.transition
         } else {
             NavTransitions.MiuixDefault

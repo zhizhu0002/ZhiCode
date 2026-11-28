@@ -38,6 +38,7 @@ internal fun rememberM3eSkinTokens(): SkinTokens {
             // 所以这里直接写档位值并在此标注来源，而不是绕一圈从 shapes 里猜。
             innerCorner = 12.dp,   // = shapes.medium
             cardCorner = 16.dp,    // = shapes.large
+            floatingCorner = 32.dp, // = shapes.extraLargeIncreased（全宽浮层档）
         )
     }
 }

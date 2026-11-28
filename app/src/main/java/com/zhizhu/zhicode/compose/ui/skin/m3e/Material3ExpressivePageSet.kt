@@ -24,7 +24,7 @@ import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSet
 /** M3E 主题页面组，与 MiuixPageSet 并列注册。 */
 object Material3ExpressivePageSet : ZhiPageSet {
 
-    override val id: String = "m3_expressive"
+    override val id: String = com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
 
     override val name: String = "MD3 Expressive"
 

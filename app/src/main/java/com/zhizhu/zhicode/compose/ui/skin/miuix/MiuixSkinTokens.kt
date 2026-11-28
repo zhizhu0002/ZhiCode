@@ -3,6 +3,7 @@ package com.zhizhu.zhicode.compose.ui.skin.miuix
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.zhizhu.zhicode.compose.theme.ZhiColors
+import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.core.SkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -35,6 +36,7 @@ internal fun rememberMiuixSkinTokens(): SkinTokens {
             captionSize = text.footnote2.fontSize,
             innerCorner = pageSet.innerCorner,
             cardCorner = pageSet.cardCorner,
+            floatingCorner = ZhiRadius.floating,
         )
     }
 }
