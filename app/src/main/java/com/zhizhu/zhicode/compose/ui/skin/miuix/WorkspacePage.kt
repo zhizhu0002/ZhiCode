@@ -65,7 +65,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -93,6 +92,8 @@ import com.zhizhu.zhicode.compose.ui.ZhiOverlayHost
 import com.zhizhu.zhicode.compose.ui.ZhiSideDrawer
 import com.zhizhu.zhicode.compose.ui.ZhiSidebarHost
 import com.zhizhu.zhicode.compose.ui.ZhiTopBar
+import com.zhizhu.zhicode.compose.ui.core.NavBarShadowRoom
+import com.zhizhu.zhicode.compose.ui.core.navBarHideOnVerticalDrag
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ZhiDebugHud
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -531,47 +532,4 @@ internal fun WorkspacePage(
         }
     }
 }
-}
-
-/** 胶囊隐藏时额外多移出的距离，用来把**阴影**也一起送出屏幕。 */
-private val NavBarShadowRoom = 24.dp
-
-internal fun Modifier.navBarHideOnVerticalDrag(
-    progress: androidx.compose.runtime.MutableFloatState,
-    exitPx: Float,
-    scrollTick: IntArray,
-): Modifier = this.pointerInput(exitPx) {
-    awaitPointerEventScope {
-        val safety = exitPx.coerceAtLeast(1f)
-        var startProgress = 0f
-        var anchorY = Float.NaN
-        // 按下时的滚动计数。按住期间若它变了，说明列表在滚、这一下归列表管。
-        var tickAtPress = 0
-        while (true) {
-            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-            val change = event.changes.firstOrNull() ?: continue
-
-            if (change.pressed) {
-                val y = change.position.y
-                if (anchorY.isNaN()) {
-                    anchorY = y
-                    startProgress = progress.floatValue
-                    tickAtPress = scrollTick[0]
-                } else {
-                    val listMoved = scrollTick[0] != tickAtPress
-                    if (listMoved) {
-                        anchorY = y
-                        startProgress = progress.floatValue
-                    } else {
-                        // 手指向下 → 隐藏（进度增大），每一像素都反映到进度上。
-                        val delta = (y - anchorY) / safety
-                        progress.floatValue = (startProgress + delta).coerceIn(0f, 1f)
-                    }
-                }
-            } else if (!anchorY.isNaN()) {
-                // 抬手：保留当前进度，不回弹、不补齐。
-                anchorY = Float.NaN
-            }
-        }
-    }
 }

@@ -101,7 +101,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiOverlayHost
 import com.zhizhu.zhicode.compose.ui.brandSignatureMarquee
 import com.zhizhu.zhicode.compose.ui.iconForTab
 
-import com.zhizhu.zhicode.compose.ui.skin.miuix.navBarHideOnVerticalDrag
+import com.zhizhu.zhicode.compose.ui.core.navBarHideOnVerticalDrag
 import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.ZhiDebugHud
 
 /** M3E 主工作区，四种导航形态见实现。 */
