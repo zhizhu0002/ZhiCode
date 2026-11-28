@@ -112,7 +112,7 @@ private val CardGap = 6.dp
 
 /** 卡片内部水平/垂直内边距。 */
 private val CardPaddingH = 12.dp
-private val CardPaddingV = 10.dp
+private val CardPaddingV = 12.dp
 
 /** 工具行左侧的状态字形占位宽（字形 20 + 间距 8 → 28 让正文与摘要对齐）。 */
 private val GlyphGutter = 28.dp
@@ -143,7 +143,7 @@ private fun Modifier.cardLongPress(onLongPress: () -> Unit): Modifier =
 internal fun M3eEmptyState() {
     val scheme = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 80.dp, bottom = 40.dp, start = 24.dp, end = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 40.dp, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -165,7 +165,7 @@ internal fun M3eEmptyState() {
 internal fun M3eTranscriptLoadingState() {
     val scheme = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 80.dp, bottom = 40.dp, start = 24.dp, end = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 40.dp, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -1121,7 +1121,7 @@ internal fun M3eNoticeBar(
                     .heightIn(min = 40.dp)
                     .background(accent),
             )
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                 if (!title.isNullOrEmpty()) {
                     Text(
                         text = title,

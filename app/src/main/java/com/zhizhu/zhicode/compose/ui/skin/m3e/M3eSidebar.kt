@@ -423,7 +423,7 @@ private fun M3eSidebar(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .background(scheme.surfaceContainer)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -510,7 +510,7 @@ private fun M3eSidebar(
                                                 browseDir = entry.path
                                                 addPathDraft = entry.path
                                             }
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -700,7 +700,7 @@ private fun WorkspaceHeaderRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 2.dp, top = 7.dp, bottom = 5.dp),
+                    .padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -867,7 +867,7 @@ private fun SessionRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SessionRowMinHeight)
-                    .padding(start = 22.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (session.busy) {
