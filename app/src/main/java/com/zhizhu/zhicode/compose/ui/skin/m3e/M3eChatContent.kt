@@ -15,17 +15,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.zhizhu.zhicode.compose.model.TaskState
+import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
@@ -51,7 +45,6 @@ import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import com.zhizhu.zhicode.compose.ui.LocalNavBarProgress
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
-import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ZhiAnchoredMenuHost
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
@@ -160,8 +153,7 @@ internal fun M3eChatContent(
             ) {
                 M3eAgentStatusCard(
                     status = state.workingStatus.orEmpty(),
-                    taskCount = state.tasks.size,
-                    doneCount = state.tasks.count { it.state == TaskState.DONE },
+                    tasks = state.tasks,
                     onExpand = viewModel::openTaskList,
                     wide = wide,
                     glass = glass,
@@ -187,67 +179,33 @@ internal fun M3eChatContent(
     }
 }
 
-/** 悬浮的任务进度卡，M3E 形态。 */
+/**
+ * 悬浮的任务进度卡。
+ *
+ * 只负责「套外壳」：把外壳的圆角/模糊/内缩交给 [FloatingBottomShell]，
+ * 内容交给 [M3eAgentProgressCard] —— 后者与 Miuix 版是**两套独立实现**，
+ * 组件、字阶、圆角、动效来源全都不同（见它的 KDoc 对照表）。
+ */
 @Composable
 private fun M3eAgentStatusCard(
     status: String,
-    taskCount: Int,
-    doneCount: Int,
+    tasks: List<AgentTask>,
     onExpand: () -> Unit,
     wide: Boolean,
     glass: Glass,
 ) {
-    val scheme = MaterialTheme.colorScheme
     FloatingBottomShell(
         wide = wide,
         glass = glass,
         verticalPadding = 8.dp,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            shape = m3eSegmentShape(0, 1),
-            color = scheme.surfaceContainerHigh,
-            onClick = onExpand,
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = ZhiIcons.skill,
-                        contentDescription = null,
-                        tint = scheme.primary,
-                        modifier = Modifier.size(M3eDimens.IconSmall),
-                    )
-                    Text(
-                        text = "任务进度 $doneCount / $taskCount",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = scheme.onSurface,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 8.dp),
-                    )
-                    Text(
-                        text = "点开",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = scheme.primary,
-                    )
-                }
-                if (status.isNotBlank()) {
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                LinearWavyProgressIndicator(
-                    progress = { if (taskCount == 0) 0f else doneCount.toFloat() / taskCount },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                )
-            }
+        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+            M3eAgentProgressCard(
+                status = status,
+                tasks = tasks,
+                onExpand = onExpand,
+                embedded = true,
+            )
         }
     }
 }

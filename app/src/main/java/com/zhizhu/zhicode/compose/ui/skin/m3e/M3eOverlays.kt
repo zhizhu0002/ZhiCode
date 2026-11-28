@@ -173,17 +173,15 @@ internal fun M3eTaskOverlay(tasks: List<AgentTask>, open: Boolean, onDismiss: ()
                     M3eSegmentedItem(0, 1) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                when (task.state) {
-                                    // M3E LoadingIndicator：形状持续变形，非匀速转圈
-                                    TaskState.RUNNING -> androidx.compose.material3.LoadingIndicator(
-                                        modifier = Modifier.padding(end = 8.dp),
-                                    )
-                                    TaskState.DONE -> androidx.compose.material3.Icon(ZhiIcons.done, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    TaskState.PENDING -> androidx.compose.material3.Icon(ZhiIcons.pending, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Text(task.title, style = MaterialTheme.typography.titleMedium)
+                                // 与进度卡走**同一个**指示器，状态语义不会两处不一致。
+                                M3eTaskStatusIndicator(state = task.state)
+                                Text(
+                                    text = task.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
                             }
-                            if (task.detail.isNotBlank()) ZhiMarkdown(task.detail, modifier = Modifier.padding(start = 28.dp, top = 6.dp))
+                            if (task.detail.isNotBlank()) ZhiMarkdown(task.detail, modifier = Modifier.padding(start = 24.dp, top = 6.dp))
                         }
                     }
                 }
