@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +64,7 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_MAX
 import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
 import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.theme.presetById
+import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiSegmentedTabs
@@ -302,7 +302,7 @@ private fun PresetRow(selectedId: String, onSelect: (ThemePreset) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { preset ->
                     Column(Modifier.weight(1f).clickable { onSelect(preset) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(9.dp)).background(Color(preset.seedArgb)).then(if (preset.id == selectedId) Modifier.border(2.dp, scheme.onSurface, RoundedCornerShape(9.dp)) else Modifier))
+                        Box(Modifier.fillMaxWidth().height(32.dp).clip(ZhiSquircle(ZhiRadius.actionKey)).background(Color(preset.seedArgb)).then(if (preset.id == selectedId) Modifier.border(2.dp, scheme.onSurface, ZhiSquircle(ZhiRadius.actionKey)) else Modifier))
                         Text(preset.name, color = if (preset.id == selectedId) scheme.primary else scheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.footnote2, modifier = Modifier.padding(top = 3.dp))
                     }
                 }

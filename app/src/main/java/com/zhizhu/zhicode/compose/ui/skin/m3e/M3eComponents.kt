@@ -175,7 +175,7 @@ internal object M3eDimens {
 
 
     /** 列表项上下留白。 */
-    val RowSpaceV = 10.dp
+    val RowSpaceV = 12.dp
 
     /** 图标与文字的间距。 */
     val LeadingSpace = 16.dp
@@ -186,14 +186,14 @@ internal object M3eDimens {
     /** 分段列表项之间的缝。 */
     val SegmentGap = 2.dp
 
-    /** 分段列表外角。 */
-    val SegmentOuter = 16.dp
+    /** 分段列表外角。走 `shapes.largeIncreased`（20dp），不是 `large`（16dp）。 */
+    val SegmentOuter = 20.dp
 
     /** 分段列表内角。 */
     val SegmentInner = 4.dp
 
-    /** 分段列表项按下时的圆角。 */
-    val SegmentPressed = 16.dp
+    /** 分段列表项按下时的圆角。与 [SegmentOuter] 同档，按压时不「收角」。 */
+    val SegmentPressed = 20.dp
 
     /**
      * 图标尺寸档位，取自 `XSmall/Small/Medium/Large/XLargeIconButtonTokens.IconSize`。

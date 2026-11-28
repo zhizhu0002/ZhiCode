@@ -65,6 +65,7 @@ import com.zhizhu.zhicode.compose.data.FridaStatus
 import com.zhizhu.zhicode.compose.data.SandboxApp
 import com.zhizhu.zhicode.compose.data.SandboxInspection
 import com.zhizhu.zhicode.compose.data.SandboxRepository
+import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
@@ -72,6 +73,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiFilledIconButton
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
+import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSubPage
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
@@ -1051,7 +1053,7 @@ private fun AppIcon(app: SandboxApp) {
     Box(
         modifier = Modifier
             .size(44.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(ZhiSquircle(ZhiRadius.inner))
             .background(scheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
@@ -1060,7 +1062,7 @@ private fun AppIcon(app: SandboxApp) {
                 painter = remember(bitmap) { BitmapPainter(bitmap.asImageBitmap()) },
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)),
+                modifier = Modifier.size(44.dp).clip(ZhiSquircle(ZhiRadius.inner)),
             )
         } else {
             Text(
