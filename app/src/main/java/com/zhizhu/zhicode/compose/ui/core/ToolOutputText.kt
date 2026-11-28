@@ -1,6 +1,8 @@
-package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
+package com.zhizhu.zhicode.compose.ui.core
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,13 +16,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import java.util.LinkedHashMap
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiColors
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 工具输出的有界、懒渲染文本视图。 */
 
@@ -57,6 +58,7 @@ private fun OutputWindow(text: String, diffMode: Boolean) {
     var showAll by remember(text) { mutableStateOf(false) }
     val index = remember(text) { ToolTextIndexCache.getOrBuild(text) }
     val window = remember(index, showAll) { index.window(showAll) }
+    val tokens = LocalSkinTokens.current
 
     LazyColumn(
         modifier = Modifier
@@ -81,11 +83,7 @@ private fun OutputWindow(text: String, diffMode: Boolean) {
                     if (diffMode) {
                         DiffLine(line)
                     } else {
-                        Text(
-                            text = line.ifEmpty { " " },
-                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                            fontFamily = FontFamily.Monospace,
-                        )
+                        LineText(text = line, color = tokens.onSurface)
                     }
                 }
             }
@@ -99,22 +97,20 @@ private fun OutputWindow(text: String, diffMode: Boolean) {
 
 @Composable
 private fun DiffLine(line: String) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     val (foreground, background) = when {
         line.startsWith("+++") || line.startsWith("---") ->
-            scheme.onSurfaceVariantSummary to Color.Transparent
+            tokens.onSurfaceVariant to Color.Transparent
         line.startsWith("+") -> ZhiColors.green() to ZhiColors.greenContainer()
         line.startsWith("-") -> ZhiColors.red() to ZhiColors.redContainer()
-        line.startsWith("@@") -> scheme.primary to Color.Transparent
+        line.startsWith("@@") -> tokens.primary to Color.Transparent
         line.startsWith("diff ") || line.startsWith("index ") || line.startsWith("new file") ->
-            scheme.onSurfaceVariantSummary to Color.Transparent
-        else -> scheme.onSurface to Color.Transparent
+            tokens.onSurfaceVariant to Color.Transparent
+        else -> tokens.onSurface to Color.Transparent
     }
-    Text(
-        text = line.ifEmpty { " " },
+    LineText(
+        text = line,
         color = foreground,
-        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-        fontFamily = FontFamily.Monospace,
         modifier = Modifier
             .fillMaxWidth()
             .background(background)
@@ -122,22 +118,36 @@ private fun DiffLine(line: String) {
     )
 }
 
+/**
+ * 等宽文本的基元。
+ *
+ * 用 `BasicText` 而不是任一主题的 `Text`：这里是 core，不能依赖任何皮肤；
+ * 而且行内颜色/字号全部显式给出，`BasicText` 正好只做排版不做主题注入。
+ */
+@Composable
+private fun LineText(text: String, color: Color, modifier: Modifier = Modifier) {
+    val tokens = LocalSkinTokens.current
+    BasicText(
+        text = text.ifEmpty { " " },
+        style = TextStyle(
+            color = color,
+            fontSize = tokens.labelSize,
+            fontFamily = FontFamily.Monospace,
+        ),
+        modifier = modifier,
+    )
+}
+
 @Composable
 private fun MoreLinesRow(hidden: Int, onClick: () -> Unit) {
-    val scheme = MiuixTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        color = Color.Transparent,
-        contentColor = scheme.onSurfaceVariantSummary,
+    val tokens = LocalSkinTokens.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(top = 4.dp, bottom = 2.dp),
     ) {
-        Text(
-            text = "还有 $hidden 行 · 点按显示全部",
-            color = scheme.onSurfaceVariantSummary,
-            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-        )
+        LineText(text = "还有 $hidden 行 · 点按显示全部", color = tokens.onSurfaceVariant)
     }
 }
 

@@ -160,6 +160,14 @@ fun ChatList(
     debugMode: Boolean = false,
     /** 与 [debugMode] 配套：对话流末尾内联的任务清单。 */
     debugTasks: List<AgentTask> = emptyList(),
+    /**
+     * 卡片层渲染插槽。
+     *
+     * 默认是 Miuix 的实现（[MiuixChatCards]）—— 现有调用方不用改。
+     * M3E 对话区会传 [com.zhizhu.zhicode.compose.ui.skin.m3e.M3eChatCards]，
+     * 于是同一个列表外壳能渲染两套完全不同的卡片，见 [com.zhizhu.zhicode.compose.ui.core.ChatCards]。
+     */
+    cards: com.zhizhu.zhicode.compose.ui.core.ChatCards = MiuixChatCards,
 ) {
     ZhiFrameTrace.countRecompose("ChatList")
     val listState = rememberLazyListState()
@@ -609,17 +617,17 @@ fun ChatList(
                 if (state.transcript.isEmpty()) {
                     // 三态而不是两态：空列表可能是「新会话」也可能是「正在载入」。
                     item(key = "empty-or-loading") {
-                        if (state.transcriptLoading) TranscriptLoadingState() else EmptyState()
+                        if (state.transcriptLoading) cards.loadingState() else cards.emptyState()
                     }
                 }
                 // ---- 顶部：还有更早 / 已经到头 
                 if (state.transcriptHasOlder) {
                     item(key = "older-loader", contentType = "older-loader") {
-                        OlderLoader(loading = state.transcriptLoadingOlder)
+                        cards.olderLoader(state.transcriptLoadingOlder)
                     }
                 } else if (state.transcript.isNotEmpty()) {
                     item(key = "transcript-start", contentType = "transcript-start") {
-                        TranscriptStartHint()
+                        cards.startHint()
                     }
                 }
             items(
@@ -703,26 +711,20 @@ fun ChatList(
                                         }
                                     }
                                     when (shown.kind) {
-                                        ChatKind.USER -> UserBubble(shown, longPress)
-                                        ChatKind.ASSISTANT -> AssistantCard(
-                                            item = shown,
-                                            onToggleThinking = { onToggleThinking(item.id) },
-                                            onLongPress = longPress,
+                                        ChatKind.USER -> cards.userBubble(shown, longPress)
+                                        ChatKind.ASSISTANT -> cards.assistantCard(
+                                            shown,
+                                            { onToggleThinking(item.id) },
+                                            longPress,
                                         )
-                                        ChatKind.TOOL_GROUP -> ToolBatch(
-                                            item = shown,
-                                            // 传**原始** id：折叠动作要写到 state 上，用 shown 的 id 会指向同一条
-                                            // （id 不变），但语义上更清楚的是"动的是哪一条消息"。
-                                            onToggleTool = onToggleTool,
-                                            // 组键由界面从 toolId 推导（见 ToolGrouping），所以这里传的是
-                                            // **哪一组**，而不是"整批的成员列表要收起"。
-                                            onToggleGroup = { groupKey -> onToggleGroup(item.id, groupKey) },
-                                            // `⋯` 是**单个工具**的操作，所以传的是那一行的 id，
-                                            // 而不是整组（以前传整组，于是点单行弹出整组菜单）。
-                                            onToolAction = { toolId, label -> onToolAction(item, toolId, label) },
+                                        ChatKind.TOOL_GROUP -> cards.toolBatch(
+                                            shown,
+                                            onToggleTool,
+                                            { groupKey -> onToggleGroup(item.id, groupKey) },
+                                            { toolId, label -> onToolAction(item, toolId, label) },
                                         )
-                                        ChatKind.ERROR -> ErrorCard(shown)
-                                        ChatKind.INFO -> InfoCard(shown)
+                                        ChatKind.ERROR -> cards.errorCard(shown)
+                                        ChatKind.INFO -> cards.infoCard(shown)
                                     }
                                     } // Column（调试条 + 消息卡，竖排）
                                     } // Row（多选勾选框 + Column）
@@ -745,7 +747,7 @@ fun ChatList(
             // 尾部被淘汰过：末尾给一个明确的"回到最新"，否则用户往下滚只会停在历史中间。
             if (state.transcriptHasNewer) {
                 item(key = "jump-to-latest", contentType = "jump-to-latest") {
-                    JumpToLatest(onJumpToLatest = onLoadLatestState)
+                    cards.jumpToLatest(onLoadLatestState)
                 }
             } else if (state.composerBusy && state.pendingInputs.isEmpty() && lastItem?.kind == ChatKind.USER) {
                 item(key = "awaiting-model", contentType = "awaiting-model") {

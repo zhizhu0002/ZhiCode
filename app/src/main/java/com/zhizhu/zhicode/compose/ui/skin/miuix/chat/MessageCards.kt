@@ -1,5 +1,7 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
+import com.zhizhu.zhicode.compose.ui.core.DiffLines
+import com.zhizhu.zhicode.compose.ui.core.OutputLines
 import com.zhizhu.zhicode.compose.ui.core.MaxInitialMarkdownChars
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary

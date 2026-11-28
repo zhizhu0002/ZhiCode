@@ -1,0 +1,39 @@
+package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
+
+import com.zhizhu.zhicode.compose.ui.core.ChatCards
+
+/**
+ * 对话流的 Miuix 卡片集。
+ *
+ * 每个槽位都指向 `MessageCards.kt` 里那个同名函数 —— 那些函数本身就是 Miuix 的
+ * 实现（`Card(cornerRadius = token)` + `MiuixTheme.textStyles` + `ZhiSquircle`）。
+ * 这里只是把它们包成 [ChatCards]，让列表外壳能在不关心 skin 的前提下调用。
+ *
+ * 与 M3E 的对应物 `skin/m3e/M3eChatCards` 是两份独立实现：组件词汇、字阶、
+ * 圆角来源、动效来源全都不同，不是同一份代码换色。
+ */
+internal val MiuixChatCards: ChatCards = ChatCards(
+    emptyState = { EmptyState() },
+    loadingState = { TranscriptLoadingState() },
+    olderLoader = { loading -> OlderLoader(loading = loading) },
+    startHint = { TranscriptStartHint() },
+    jumpToLatest = { onClick -> JumpToLatest(onJumpToLatest = onClick) },
+    userBubble = { item, onLongPress -> UserBubble(item, onLongPress) },
+    assistantCard = { item, onToggleThinking, onLongPress ->
+        AssistantCard(
+            item = item,
+            onToggleThinking = onToggleThinking,
+            onLongPress = onLongPress,
+        )
+    },
+    toolBatch = { item, onToggleTool, onToggleGroup, onToolAction ->
+        ToolBatch(
+            item = item,
+            onToggleTool = onToggleTool,
+            onToggleGroup = onToggleGroup,
+            onToolAction = onToolAction,
+        )
+    },
+    errorCard = { item -> ErrorCard(item) },
+    infoCard = { item -> InfoCard(item) },
+)

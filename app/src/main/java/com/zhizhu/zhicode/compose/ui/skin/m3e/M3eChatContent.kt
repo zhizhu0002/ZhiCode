@@ -126,6 +126,8 @@ internal fun M3eChatContent(
             topInset = TopBarInsetCompact,
             debugMode = state.debugAppMode,
             debugTasks = if (state.debugAppMode) state.tasks else emptyList(),
+            // 卡片层换成 M3E 自己的实现（见 M3eChatCards 的 KDoc）。
+            cards = M3eChatCards,
         )
 
         Column(
