@@ -13,21 +13,40 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 /** 当前是否深色主题。 */
 val LocalZhiDark = compositionLocalOf { false }
 
-/** 全局统一圆角。 */
+/**
+ * 全局统一圆角。
+ *
+ * 数值刻意与 **M3 Expressive 形状档位**一一对应（见 UI-SPEC.md §4.1），
+ * 这样自绘组件与 M3 内置组件（`ListItem` / `Card` / `Sheet` / `Dialog` / `Menu`）
+ * 的角落在同一层级上，同屏不会出现两套角。
+ *
+ * 这里保留 `Dp` 而不是直接暴露 `MaterialTheme.shapes.*`，因为绝大多数调用点是
+ * `ZhiSquircle(dp)` / `cornerRadius = dp` / `RoundedCornerShape(topEnd = dp, …)`
+ * 这类**要数值**的场合；`CornerBasedShape` 无法反推回 `Dp`。
+ * 需要 `Shape` 的地方请直接用 `MaterialTheme.shapes.*`，别再包一层。
+ *
+ * 历史上这些值取自 `MochiBaseline` —— 那是 Mochi 主题的常量表，
+ * 数值恰好相同，但来源不对：主题切换时 M3 组件走档位、自绘组件走 Mochi 的表，
+ * 两者会悄悄不同步。现已解耦。
+ */
 object ZhiRadius {
-    val floating = MochiBaseline.cornerLargeIncreased
+    /** = `shapes.largeIncreased`（20dp）：浮层、Sheet、侧边面板。 */
+    val floating = 20.dp
 
-    /** 文字按钮（`Button` / `TextButton`）—— 12dp，等于 Mochi 的 `medium`。 */
-    val button = MochiBaseline.cornerMedium
+    /** = `shapes.medium`（12dp）：文字按钮、中等容器。 */
+    val button = 12.dp
 
-    /** 卡片、面板、弹窗、列表行 —— **16dp**，等于 Mochi 的 `large`。 */
-    val card = MochiBaseline.cornerLarge
+    /** = `shapes.large`（16dp）：卡片、面板、弹窗、列表行。 */
+    val card = 16.dp
 
-    val inner = MochiBaseline.cornerMedium
+    /** = `shapes.medium`（12dp）：卡片内部再嵌一层的小块。 */
+    val inner = 12.dp
 
-    val square = MochiBaseline.cornerExtraSmall
+    /** = `shapes.extraSmall`（4dp）。 */
+    val square = 4.dp
 
-    val actionKey = MochiBaseline.cornerSmall
+    /** = `shapes.small`（8dp）：小块操作键。 */
+    val actionKey = 8.dp
 }
 
 object ZhiSpacing {

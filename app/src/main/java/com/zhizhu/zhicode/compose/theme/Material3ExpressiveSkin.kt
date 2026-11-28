@@ -1,20 +1,15 @@
 package com.zhizhu.zhicode.compose.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -27,14 +22,23 @@ fun ZhiMaterial3ExpressiveTheme(
 ) {
     val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
     val colors = rememberZhiM3eColors(theme = theme, isDark = isDark)
-    val shapes = remember { zhiM3eShapes() }
-    val typography = remember { zhiM3eTypography() }
 
+    /*
+     * 刻意**不传** `shapes` 与 `typography`，见 UI-SPEC.md §2.1 / §2.2：
+     *
+     * - `shapes`：M3 的内部组件（ListItem / Card / Sheet / Dialog / Menu）直接引
+     *   `ShapeTokens` / `ListTokens` 的档位，外面再传只会改外层，组件内部仍用自己的档位，
+     *   结果是同一屏出现两套角。
+     *
+     * - `typography`：`Typography()` 的 15 个角色已经是完整层级，逐处覆盖会「自己长出
+     *   一套字号」，和组件默认值对不上。需要强调时在调用点传 `fontWeight`，不改主题。
+     *
+     * 历史上这里传过二者，其中 shapes 传的是 4/8/12/16/28 —— 与 M3 基线完全一致，
+     * 等于白传；typography 则把 7 个角色的字重调粗，是实质偏离。
+     */
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
-        shapes = shapes,
-        typography = typography,
         content = content,
     )
 }
@@ -127,25 +131,4 @@ private fun rememberZhiM3eColors(theme: ThemeSettings, isDark: Boolean): ColorSc
             )
         }
     }
-}
-
-private fun zhiM3eShapes(): Shapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-)
-
-private fun zhiM3eTypography(): Typography {
-    val base = Typography()
-    return base.copy(
-        displayLarge = base.displayLarge.copy(fontWeight = FontWeight.Bold),
-        displayMedium = base.displayMedium.copy(fontWeight = FontWeight.Bold),
-        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold),
-        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    )
 }
