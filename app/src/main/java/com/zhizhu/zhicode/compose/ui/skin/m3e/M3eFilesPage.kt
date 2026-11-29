@@ -63,6 +63,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.model.FileRoot
@@ -72,7 +73,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
-import com.zhizhu.zhicode.compose.ui.panes.breadcrumbItems
+import com.zhizhu.zhicode.compose.ui.core.breadcrumbCrumbs
 import com.zhizhu.zhicode.compose.ui.panes.fileInfoLine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -482,17 +483,18 @@ private fun M3eSortMenu(
 }
 
 @Composable
-private fun M3eBreadcrumbBar(
+internal fun M3eBreadcrumbBar(
     filePath: String,
     onNavigate: (String) -> Unit,
+    horizontalPadding: Dp = M3eFileSidePadding,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val items = remember(filePath) { breadcrumbItems(filePath) }
+    val items = remember(filePath) { breadcrumbCrumbs(filePath) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = M3eFileSidePadding, vertical = 4.dp),
+            .padding(horizontal = horizontalPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -505,7 +507,7 @@ private fun M3eBreadcrumbBar(
                 onClick = { onNavigate(item.path) },
             ) {
                 Text(
-                    text = item.text.orEmpty(),
+                    text = item.label,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

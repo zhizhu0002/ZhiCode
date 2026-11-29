@@ -1,5 +1,11 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
@@ -73,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
@@ -90,6 +97,40 @@ internal fun M3eMiuixPopupBridge(content: @Composable () -> Unit) {
     ) { _ ->
         content()
     }
+}
+
+/** 二级页里的一层。 */
+internal data class M3ePage(val id: String, val depth: Int)
+
+/**
+ * 二级页的层级转场。
+ *
+ * 进深一层时新页从右侧滑入、旧页向左轻移并淡出；退回时方向相反。
+ * [page] 本身只描述「现在是哪一层」，[content] 要能按传进来的层画出内容。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun M3ePageStack(
+    page: M3ePage,
+    content: @Composable (M3ePage) -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val advancing = targetState.depth > initialState.depth
+            val inSpec = motion.defaultSpatialSpec<IntOffset>()
+            val outSpec = motion.fastSpatialSpec<IntOffset>()
+            (
+                slideInHorizontally(inSpec) { width -> if (advancing) width else -width } +
+                    fadeIn(motion.defaultEffectsSpec())
+                ) togetherWith (
+                slideOutHorizontally(outSpec) { width -> if (advancing) -width else width } +
+                    fadeOut(motion.fastEffectsSpec())
+                )
+        },
+        label = "m3ePageStack",
+    ) { shown -> content(shown) }
 }
 
 /** 二级页脚手架：可折叠大标题 + Tonal 返回圆钮 + 底部反馈位。 */

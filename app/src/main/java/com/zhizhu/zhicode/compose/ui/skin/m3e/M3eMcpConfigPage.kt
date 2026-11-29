@@ -92,76 +92,79 @@ internal fun M3eMcpConfigPage(
     }
     BackHandler(enabled = form != null, onBack = requestCancelForm)
 
-    if (form == null) {
-        M3eSubPageScaffold(
-            title = "MCP 服务器",
-            onBack = onDismiss,
-            actions = {
-                TextButton(onClick = onOpenImport) { Text("导入") }
-                TextButton(onClick = onNew) { Text("新增") }
-            },
-        ) { padding, _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                M3eServerList(
-                    config = config,
-                    onEdit = onEdit,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onTest = onTest,
-                    onTestAll = onTestAll,
-                    onQueryChange = onQueryChange,
-                    onShowError = { name, detail -> errorDetail = name to detail },
-                )
-            }
-        }
-    } else {
-        val draft = shownForm ?: return
-        var tab by remember { mutableIntStateOf(0) }
-        M3eSubPageScaffold(
-            title = if (draft.isEditing) "编辑 MCP 服务器" else "添加 MCP 服务器",
-            onBack = requestCancelForm,
-            actions = {
-                TextButton(onClick = onSave, enabled = draft.saveable && !saving) { Text("保存") }
-            },
-        ) { padding, _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                SingleChoiceSegmentedButtonRow(
+    val page = if (form == null) M3ePage("mcp.list", 0) else M3ePage("mcp.form", 1)
+    M3ePageStack(page) { shown ->
+        val draft = if (shown.id == "mcp.form") shownForm else null
+        if (draft == null) {
+            M3eSubPageScaffold(
+                title = "MCP 服务器",
+                onBack = onDismiss,
+                actions = {
+                    TextButton(onClick = onOpenImport) { Text("导入") }
+                    TextButton(onClick = onNew) { Text("新增") }
+                },
+            ) { padding, _ ->
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = M3eDimens.RowPaddingH, vertical = 8.dp),
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    McpFormTabs.forEachIndexed { index, label ->
-                        SegmentedButton(
-                            shape = SegmentedButtonDefaults.itemShape(index, McpFormTabs.size),
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            label = { Text(label, maxLines = 1) },
+                    M3eServerList(
+                        config = config,
+                        onEdit = onEdit,
+                        onToggle = onToggle,
+                        onDelete = onDelete,
+                        onTest = onTest,
+                        onTestAll = onTestAll,
+                        onQueryChange = onQueryChange,
+                        onShowError = { name, detail -> errorDetail = name to detail },
+                    )
+                }
+            }
+        } else {
+            var tab by remember { mutableIntStateOf(0) }
+            M3eSubPageScaffold(
+                title = if (draft.isEditing) "编辑 MCP 服务器" else "添加 MCP 服务器",
+                onBack = requestCancelForm,
+                actions = {
+                    TextButton(onClick = onSave, enabled = draft.saveable && !saving) { Text("保存") }
+                },
+            ) { padding, _ ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = M3eDimens.RowPaddingH, vertical = 8.dp),
+                    ) {
+                        McpFormTabs.forEachIndexed { index, label ->
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(index, McpFormTabs.size),
+                                selected = tab == index,
+                                onClick = { tab = index },
+                                label = { Text(label, maxLines = 1) },
+                            )
+                        }
+                    }
+                    if (tab == 0) {
+                        M3eConnectionForm(draft = draft, onChange = onDraftChange)
+                    } else {
+                        M3eToolsTab(
+                            draft = draft,
+                            status = config.status[draft.name]
+                                ?: draft.originalName?.let { config.status[it] },
+                            testing = config.testing.contains(draft.name),
+                            onTest = { onTest(draft.name) },
+                            onToolOptionsChange = { tool, enabled, approval ->
+                                onToolOptionsChange(draft.name, tool, enabled, approval)
+                            },
                         )
                     }
-                }
-                if (tab == 0) {
-                    M3eConnectionForm(draft = draft, onChange = onDraftChange)
-                } else {
-                    M3eToolsTab(
-                        draft = draft,
-                        status = config.status[draft.name]
-                            ?: draft.originalName?.let { config.status[it] },
-                        testing = config.testing.contains(draft.name),
-                        onTest = { onTest(draft.name) },
-                        onToolOptionsChange = { tool, enabled, approval ->
-                            onToolOptionsChange(draft.name, tool, enabled, approval)
-                        },
-                    )
                 }
             }
         }

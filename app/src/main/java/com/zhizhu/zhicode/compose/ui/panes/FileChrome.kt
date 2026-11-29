@@ -24,13 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.termux.app.zhicode.core.FileOps
-import com.termux.shared.termux.TermuxConstants
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.model.FileFormat
 import com.zhizhu.zhicode.compose.model.FileRoot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.ZhiSegmentedTabs
+import com.zhizhu.zhicode.compose.ui.core.breadcrumbCrumbs
 import com.zhizhu.zhicode.compose.ui.WorkspaceTabRowHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -96,26 +96,9 @@ internal fun FileBreadcrumbBar(filePath: String, onNavigate: (String) -> Unit, m
     )
 }
 
-internal fun breadcrumbItems(filePath: String): List<BreadcrumbItem> {
-    val normalized = filePath.trimEnd('/').ifEmpty { "/" }
-    val appRoot = TermuxConstants.TERMUX_DATA_DIR_PATH.trimEnd('/')
-    val sharedRoot = "/storage/emulated/0"
-    val isSharedPath = normalized == sharedRoot || normalized.startsWith("$sharedRoot/")
-    val start = when {
-        normalized == appRoot || normalized.startsWith("$appRoot/") -> appRoot
-        isSharedPath -> sharedRoot
-        else -> "/"
-    }
-    val rest = if (normalized == start) "" else normalized.removePrefix(if (start == "/") "/" else "$start/")
-    val startLabel = if (start == sharedRoot) "sdcard" else start.substringAfterLast('/').ifEmpty { "/" }
-    val items = mutableListOf(BreadcrumbItem(start, startLabel))
-    var path = if (start == "/") "" else start
-    rest.split('/').filter(String::isNotEmpty).forEach {
-        path += "/$it"
-        items += BreadcrumbItem(path, it)
-    }
-    return items
-}
+/** 文件页要的 Miuix 形状；路径切分在 `ui/core/Breadcrumb.kt`。 */
+private fun breadcrumbItems(filePath: String): List<BreadcrumbItem> =
+    breadcrumbCrumbs(filePath).map { BreadcrumbItem(it.path, it.label) }
 
 @Composable
 internal fun FileListRow(

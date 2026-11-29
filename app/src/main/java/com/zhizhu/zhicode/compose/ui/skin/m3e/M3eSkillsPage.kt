@@ -120,51 +120,54 @@ internal fun M3eSkillsPage(
     }
     BackHandler(onBack = onBack)
 
-    val detail = if (state.detail != null) shownDetail else null
-    if (detail == null) {
-        M3eSubPageScaffold(
-            title = "技能",
-            onBack = onDismiss,
-            actions = {
-                TextButton(onClick = { showAddSheet = true }) { Text("添加") }
-            },
-        ) { padding, _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                M3eSkillListBody(
-                    state = state,
-                    onQueryChange = onQueryChange,
-                    onOpenDetail = onOpenDetail,
-                    onEdit = onEdit,
-                    onAttach = onAttach,
-                    onDelete = onDelete,
-                )
+    val page = if (state.detail == null) M3ePage("skills.list", 0) else M3ePage("skills.detail", 1)
+    M3ePageStack(page) { shown ->
+        val open = if (shown.id == "skills.detail") shownDetail else null
+        if (open == null) {
+            M3eSubPageScaffold(
+                title = "技能",
+                onBack = onDismiss,
+                actions = {
+                    TextButton(onClick = { showAddSheet = true }) { Text("添加") }
+                },
+            ) { padding, _ ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    M3eSkillListBody(
+                        state = state,
+                        onQueryChange = onQueryChange,
+                        onOpenDetail = onOpenDetail,
+                        onEdit = onEdit,
+                        onAttach = onAttach,
+                        onDelete = onDelete,
+                    )
+                }
             }
-        }
-    } else {
-        M3eSubPageScaffold(
-            title = detail.entry.name,
-            onBack = onCloseDetail,
-            actions = {
-                TextButton(onClick = onNewFile) { Text("新建文件") }
-            },
-        ) { padding, _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                M3eSkillDetailBody(
-                    detail = detail,
-                    onEdit = onEdit,
-                    onDeleteFile = { deleteTarget = it },
-                    onDeleteSkill = { onDelete(detail.entry) },
-                )
+        } else {
+            M3eSubPageScaffold(
+                title = open.entry.name,
+                onBack = onCloseDetail,
+                actions = {
+                    TextButton(onClick = onNewFile) { Text("新建文件") }
+                },
+            ) { padding, _ ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    M3eSkillDetailBody(
+                        detail = open,
+                        onEdit = onEdit,
+                        onDeleteFile = { deleteTarget = it },
+                        onDeleteSkill = { onDelete(open.entry) },
+                    )
+                }
             }
         }
     }
