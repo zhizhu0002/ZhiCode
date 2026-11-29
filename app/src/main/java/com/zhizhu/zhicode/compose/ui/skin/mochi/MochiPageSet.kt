@@ -102,6 +102,13 @@ object MochiPageSet : ZhiPageSet {
         )
     }
 
+    // ------------------------------------------------------------------ 引导页
+
+    @Composable
+    override fun Oobe(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
+        MochiOobePage(state = state, viewModel = viewModel)
+    }
+
     // ------------------------------------------------------------------ 关于与更新
 
     @Composable
