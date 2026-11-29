@@ -5,12 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -83,36 +78,4 @@ fun Modifier.pressSink(
             scaleY = scale
         }
     )
-}
-
-@Composable
-fun Modifier.selfPressSink(pressedScale: Float = 0.97f): Modifier {
-    var pressed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = skinMotion().pressSpec,
-        label = "selfPressSink",
-    )
-    return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .pointerInput(Unit) {
-            // 不用 `detectTapGestures`：它会把**整个点击**接管过去
-            awaitPointerEventScope {
-                while (true) {
-                    val down = awaitPointerEvent(PointerEventPass.Initial)
-                        .changes.firstOrNull { it.pressed } ?: continue
-                    if (!pressed) pressed = true
-                    // 等这一次手势结束（抬起或被取消）。
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null || !change.pressed) break
-                    }
-                    pressed = false
-                }
-            }
-        }
 }

@@ -1,11 +1,7 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,6 +51,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,8 +71,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
@@ -87,9 +86,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.settings.SliderValueEditDialog
 import kotlin.math.roundToInt
 
 /** 为 M3E 页面内的 Miuix 浮层提供透明 popupHost，使两套 UI 共存于同一窗口。 */
@@ -112,10 +113,9 @@ internal data class M3ePage(val id: String, val depth: Int)
 /**
  * 二级页的层级转场。
  *
- * 进深一层时新页从右侧滑入、旧页向左轻移并淡出；退回时方向相反。
- * [page] 本身只描述「现在是哪一层」，[content] 要能按传进来的层画出内容。
+ * 嵌在 NavDisplay 的整屏转场内部，所以这里只留横向位移：
+ * 两层同时对整屏做缩放与透明，会各开一张离屏缓冲，帧率直接崩。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun M3ePageStack(
     page: M3ePage,
@@ -128,30 +128,21 @@ internal fun M3ePageStack(
             val advancing = targetState.depth >= initialState.depth
             val inSpec = motion.defaultSpatialSpec<IntOffset>()
             val outSpec = motion.defaultSpatialSpec<IntOffset>()
-            val inScale = motion.defaultSpatialSpec<Float>()
-            val outScale = motion.defaultSpatialSpec<Float>()
             val enter = if (advancing) {
-                slideInHorizontally(inSpec) { width -> width } + fadeIn(motion.defaultEffectsSpec())
+                slideInHorizontally(inSpec) { width -> width }
             } else {
-                slideInHorizontally(inSpec) { width -> -width / 2 } +
-                    scaleIn(inScale, initialScale = M3eStackCoveredScale) +
-                    fadeIn(motion.defaultEffectsSpec())
+                slideInHorizontally(inSpec) { width -> -width / 2 }
             }
             val exit = if (advancing) {
-                slideOutHorizontally(outSpec) { width -> -width / 2 } +
-                    scaleOut(outScale, targetScale = M3eStackCoveredScale) +
-                    fadeOut(motion.fastEffectsSpec())
+                slideOutHorizontally(outSpec) { width -> -width / 2 }
             } else {
-                slideOutHorizontally(outSpec) { width -> width } + fadeOut(motion.fastEffectsSpec())
+                slideOutHorizontally(outSpec) { width -> width }
             }
             enter togetherWith exit
         },
         label = "m3ePageStack",
     ) { shown -> content(shown) }
 }
-
-/** 被覆盖页缩小到的比例。 */
-private const val M3eStackCoveredScale = 0.7f
 
 /** 二级页脚手架：可折叠大标题 + Tonal 返回圆钮 + 底部反馈位。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -642,6 +633,8 @@ internal fun M3eSliderRow(
     valueTextFor: ((Float) -> String)? = null,
     /** ± 的步长；<= 0 时不画 ± 按钮。 */
     step: Float = 1f,
+    /** 编辑弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
+    dialogScale: Float = 1f,
 ) {
     val scheme = MaterialTheme.colorScheme
     // 拖动中的草稿。null = 没在拖动，显示外部真值。
@@ -656,17 +649,22 @@ internal fun M3eSliderRow(
         if (commitValue != null) commitValue(next) else onValueChange(next)
         draft = null
     }
-    // ± 到边界就停在边界，并立即落盘。
-    val decrease: (() -> Unit)? = if (step > 0f && shown > valueRange.start) {
-        { commit((shown - step).coerceAtLeast(valueRange.start)) }
+    // 外部传进来的值可能在范围外：夹回并落盘，与 ZalithLauncher2 的兜底一致。
+    LaunchedEffect(Unit) {
+        if (value !in valueRange) commit(value.coerceIn(valueRange))
+    }
+    // ± 恒在：到边界就停在边界，按钮位置不跳动。
+    val decrease: (() -> Unit)? = if (step > 0f) {
+        { commit(shown.stepByM3e(-step, valueRange)) }
     } else {
         null
     }
-    val increase: (() -> Unit)? = if (step > 0f && shown < valueRange.endInclusive) {
-        { commit((shown + step).coerceAtMost(valueRange.endInclusive)) }
+    val increase: (() -> Unit)? = if (step > 0f) {
+        { commit(shown.stepByM3e(step, valueRange)) }
     } else {
         null
     }
+    var dialogOpen by remember { mutableStateOf(false) }
 
     M3eSegmentedItem(index = index, count = count) {
         Column(
@@ -707,7 +705,7 @@ internal fun M3eSliderRow(
                     .collect { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Slider(
+                M3eIndicatorSlider(
                     value = shown.coerceIn(valueRange.start, valueRange.endInclusive),
                     onValueChange = ::change,
                     onValueChangeFinished = {
@@ -719,24 +717,96 @@ internal fun M3eSliderRow(
                     steps = steps,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(12.dp))
                 M3eValueChip(
                     text = valueTextFor?.invoke(shown) ?: valueText,
+                    modifier = Modifier.padding(start = 12.dp),
                     unit = unit,
+                    onTextClick = { dialogOpen = true },
                     onDecrease = decrease,
                     onIncrease = increase,
                 )
             }
         }
     }
+
+    if (dialogOpen) {
+        SliderValueEditDialog(
+            title = title,
+            value = value,
+            valueRange = valueRange,
+            scale = dialogScale,
+            unit = unit,
+            onConfirm = ::commit,
+            onDismiss = { dialogOpen = false },
+        )
+    }
 }
 
-/** 滑杆右侧的数值胶囊：± 直接改值，到边界即停在边界。 */
+/**
+ * 滑杆本体，照 ZalithLauncher2 的 `IndicatorSlider`：
+ * 把 material3 滑杆上下各裁掉一段，只留细细的一条。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun M3eIndicatorSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    modifier: Modifier = Modifier,
+) {
+    /** 滑杆顶部需要裁切的像素。 */
+    val topCut = with(LocalDensity.current) { 8.dp.roundToPx() }
+    /** 滑杆底部需要裁切的像素。 */
+    val bottomCut = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val interactionSource = remember { MutableInteractionSource() }
+    val colors = SliderDefaults.colors()
+    val state = remember(valueRange, steps) {
+        SliderState(value = value, steps = steps, trackRange = valueRange)
+    }
+    LaunchedEffect(value) {
+        if (state.value != value) state.value = value
+    }
+    Layout(
+        modifier = modifier,
+        content = {
+            Slider(
+                state = state,
+                onValueChange = onValueChange,
+                onValueChangeFinished = onValueChangeFinished,
+                interactionSource = interactionSource,
+                thumb = {
+                    SliderDefaults.Thumb(
+                        interactionSource = interactionSource,
+                        colors = colors,
+                        enabled = true,
+                        thumbSize = DpSize(4.dp, 18.5.dp),
+                    )
+                },
+            )
+        },
+    ) { measurables, constraints ->
+        val placeable = measurables.first().measure(constraints)
+        val newHeight = (placeable.height - topCut - bottomCut).coerceAtLeast(0)
+        layout(placeable.width, newHeight) {
+            placeable.place(0, -topCut)
+        }
+    }
+}
+
+/** 胶囊内 ± 的一步：按十进制加减再夹回范围。 */
+private fun Float.stepByM3e(delta: Float, range: ClosedFloatingPointRange<Float>): Float =
+    java.math.BigDecimal(toDouble()).add(java.math.BigDecimal(delta.toDouble())).toFloat()
+        .coerceIn(range.start, range.endInclusive)
+
+/** 滑杆右侧的数值胶囊：数值文字可点开编辑弹窗，`±` 直接改值，到边界即停在边界。 */
 @Composable
 internal fun M3eValueChip(
     text: String,
     modifier: Modifier = Modifier,
     unit: String = "",
+    onTextClick: (() -> Unit)? = null,
     onDecrease: (() -> Unit)? = null,
     onIncrease: (() -> Unit)? = null,
 ) {
@@ -751,51 +821,57 @@ internal fun M3eValueChip(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-            )
-            if (unit.isNotEmpty()) {
+            Row(
+                modifier = Modifier.then(
+                    if (onTextClick != null) Modifier.clickable(onClick = onTextClick) else Modifier,
+                ),
+            ) {
                 Text(
-                    text = unit,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                 )
+                if (unit.isNotEmpty()) {
+                    Text(
+                        text = unit,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                }
             }
             if (onDecrease != null && onIncrease != null) {
-                M3eChipStepButton(mirrored = true, onClick = onDecrease)
-                M3eChipStepButton(mirrored = false, onClick = onIncrease)
+                Spacer(Modifier.width(8.dp))
+                M3eChipStepButton(icon = ZhiIcons.stepLeft, onClick = onDecrease)
+                Spacer(Modifier.width(8.dp))
+                M3eChipStepButton(icon = ZhiIcons.stepRight, onClick = onIncrease)
             }
         }
     }
 }
 
 @Composable
-private fun M3eChipStepButton(mirrored: Boolean, onClick: () -> Unit) {
+private fun M3eChipStepButton(icon: Painter, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .padding(horizontal = 8.dp)
             .size(M3eChipStepSize)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = ZhiIcons.arrowRight,
+            painter = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .size(M3eChipStepIconSize)
-                .graphicsLayer { if (mirrored) scaleX = -1f },
+            modifier = Modifier.size(M3eChipStepIconSize),
         )
     }
 }
 
-/** 胶囊内 ± 按钮的触达框。 */
+/** 胶囊内 ± 按钮的触达框，与 ZalithLauncher2 的 `IconButton(26.dp)` 同尺寸。 */
 private val M3eChipStepSize = 26.dp
 
-/** 胶囊内 ± 箭头的大小。 */
-private val M3eChipStepIconSize = 16.dp
+/** 胶囊内 ± 箭头的大小，等于 `IconButton` 的默认图标尺寸。 */
+private val M3eChipStepIconSize = 24.dp
+
 
 @Composable
 internal fun M3eTextFieldDialogRow(

@@ -439,6 +439,8 @@ internal fun ProviderSlider(
     valueTextFor: ((Float) -> String)? = null,
     /** ± 的步长。 */
     step: Float = 1f,
+    /** 编辑弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
+    dialogScale: Float = 1f,
 ) {
     if (useExpressiveComponents()) {
         M3eSliderRow(
@@ -455,12 +457,13 @@ internal fun ProviderSlider(
             unit = unit,
             valueTextFor = valueTextFor,
             step = step,
+            dialogScale = dialogScale,
         )
     } else {
         SettingsSliderRow(
             title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
             valueText = valueText, summary = summary, icon = ZhiIcons.tune, plate = SettingsPlateColors.green,
-            unit = unit, valueTextFor = valueTextFor, step = step,
+            unit = unit, valueTextFor = valueTextFor, step = step, dialogScale = dialogScale,
         )
     }
 }

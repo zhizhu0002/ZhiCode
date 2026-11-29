@@ -72,6 +72,12 @@ object ZhiIcons {
     /** 向右的小箭头（"查看全部"这类跳转）。与 [expand] 同源，都是同一个 `›`。 */
     val arrowRight: Painter @Composable get() = vector(ZhiMaterialIcons.ChevronRight)
 
+    /** 滑杆胶囊里的 `‹`：与 ZalithLauncher2 同一枚实心三角。 */
+    val stepLeft: Painter @Composable get() = vector(ZhiMaterialIcons.ArrowLeftRounded)
+
+    /** 滑杆胶囊里的 `›`：与 ZalithLauncher2 同一枚实心三角。 */
+    val stepRight: Painter @Composable get() = vector(ZhiMaterialIcons.ArrowRightRounded)
+
     // ── 通用 ────────────────────────────────────────────────────────────────
 
     val close: Painter @Composable get() = vector(ZhiMaterialIcons.Close)

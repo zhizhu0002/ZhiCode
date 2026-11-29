@@ -31,6 +31,7 @@ import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -81,6 +82,7 @@ import com.zhizhu.zhicode.compose.ui.LocalNavBarScrollTick
 import com.zhizhu.zhicode.compose.ui.LocalNavBarTravelPx
 import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
+import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown
 import com.zhizhu.zhicode.compose.ui.PageFeedback
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.TopBarState
@@ -149,10 +151,18 @@ internal fun WorkspacePage(
     } else {
         0.dp
     }
+    // 胶囊完全可见时的让位量：不受收起与否影响，用给需要连续位移的地方。
+    val floatingNavInsetShown = if (showBottomNavigation && themeSettings.tabBarFloating) {
+        floatingNavigationAvoidance + FloatingNavContentGap
+    } else {
+        0.dp
+    }
     val navBarScrollTick = remember { IntArray(1) }
     val navBarProgressAnim = remember { Animatable(0f) }
     LaunchedEffect(navBarProgressAnim) {
-        snapshotFlow { navBarHideTarget.floatValue }.collect { target ->
+        // 用 collectLatest：新目标立刻取消上一段动画、从当前值续走，
+        // 否则滚动期间每段 150ms 卡一次，跟手会被拖成阶梯。
+        snapshotFlow { navBarHideTarget.floatValue }.collectLatest { target ->
             navBarProgressAnim.animateTo(
                 targetValue = target,
                 animationSpec = ZhiMotion.fadeOutSpec,
@@ -331,6 +341,7 @@ internal fun WorkspacePage(
                 LocalNavBarProgress provides navBarHideProgressState,
                 LocalNavBarTarget provides navBarHideTarget,
                 LocalNavBarScrollTick provides navBarScrollTick,
+                LocalFloatingNavInsetShown provides floatingNavInsetShown,
                 LocalNavBarTravelPx provides with(LocalDensity.current) {
                     (FloatingNavBarHeight + FloatingNavBarGap +
                         navigationBarBottomInsetDp + NavBarShadowRoom).toPx()

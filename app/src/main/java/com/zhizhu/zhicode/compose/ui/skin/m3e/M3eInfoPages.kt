@@ -637,6 +637,7 @@ fun M3eChatDisplayPage(
                         valueTextFor = { "${(it * 100).toInt()}" },
                         unit = "%",
                         step = 0.01f,
+                        dialogScale = 100f,
                         valueRange = ThemeStore.CHAT_FONT_SCALE_MIN..ThemeStore.CHAT_FONT_SCALE_MAX,
                         commitValue = { s -> onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(s)) } },
                         icon = ZhiIcons.tune,

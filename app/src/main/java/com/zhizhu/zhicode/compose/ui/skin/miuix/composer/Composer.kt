@@ -75,7 +75,6 @@ import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
-import com.zhizhu.zhicode.compose.ui.effects.selfPressSink
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.ZhiPendingImageChip
 import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
@@ -382,14 +381,13 @@ fun Composer(
                         square = true,
                         iconSize = 12.dp,
                         size = ComposerActionSize,
-                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp).selfPressSink(),
+                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp),
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .padding(start = 6.dp, bottom = 2.dp)
-                        .selfPressSink()
                         .combinedClickable(
                             enabled = canSend,
                             onClick = {},

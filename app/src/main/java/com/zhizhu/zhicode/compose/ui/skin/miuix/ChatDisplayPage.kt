@@ -187,6 +187,7 @@ fun ChatDisplayPage(
                 valueTextFor = { "${(it * 100).toInt()}" },
                 unit = "%",
                 step = 0.01f,
+                dialogScale = 100f,
                 // 拖动中不落盘：字号比例要重排整段 Markdown（含代码块与公式位图），
                 // 逐帧落盘会让滑杆发涩。行内草稿负责跟手显示。
                 onValueChange = { },

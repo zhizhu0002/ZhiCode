@@ -63,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -87,6 +88,7 @@ import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.LocalCompactTopInsetOverride
 import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
+import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import com.zhizhu.zhicode.compose.ui.LocalNavBarProgress
 import com.zhizhu.zhicode.compose.ui.LocalNavBarScrollTick
@@ -148,7 +150,9 @@ internal fun M3eWorkspacePage(
     val navBarHideAnim = remember { Animatable(0f) }
     val navBarHideProgressState = navBarHideAnim.asState()
     LaunchedEffect(Unit) {
-        snapshotFlow { navBarHideTarget.floatValue }.collect { target ->
+        // 用 collectLatest：新目标立刻取消上一段动画、从当前值续走，
+        // 否则滚动期间每一段动画都要跑完才接新值，跟手会被拖成阶梯。
+        snapshotFlow { navBarHideTarget.floatValue }.collectLatest { target ->
             navBarHideAnim.animateTo(
                 targetValue = target,
                 animationSpec = navBarMotion.defaultSpatialSpec(),
@@ -166,6 +170,12 @@ internal fun M3eWorkspacePage(
     val floatingNavInset = if (
         showBottomNavigation && themeSettings.tabBarFloating && !navBarCollapsed.value
     ) {
+        floatingAvoidance + FloatingNavContentGap
+    } else {
+        0.dp
+    }
+    // 胶囊完全可见时的让位量：不受收起与否影响，用给需要连续位移的地方。
+    val floatingNavInsetShown = if (showBottomNavigation && themeSettings.tabBarFloating) {
         floatingAvoidance + FloatingNavContentGap
     } else {
         0.dp
@@ -335,6 +345,7 @@ internal fun M3eWorkspacePage(
                         LocalNavBarTarget provides navBarHideTarget,
                         LocalNavBarScrollTick provides navBarScrollTick,
                         LocalNavBarTravelPx provides travelPx,
+                        LocalFloatingNavInsetShown provides floatingNavInsetShown,
                     ) {
                         Box(
                             modifier = Modifier

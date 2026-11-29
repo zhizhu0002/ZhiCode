@@ -324,6 +324,7 @@ fun M3eThemePage(
                         valueTextFor = { (it * 100f).roundToInt().toString() },
                         unit = "%",
                         step = 0.01f,
+                        dialogScale = 100f,
                         valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
                         commitValue = { scale -> onChange { it.copy(uiScale = clampUiScale(scale)) } },
                         icon = ZhiIcons.tune,

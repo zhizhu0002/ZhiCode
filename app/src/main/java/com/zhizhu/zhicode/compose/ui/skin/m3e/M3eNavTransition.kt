@@ -19,10 +19,14 @@ internal object M3eNavTransition {
     /** 被覆盖页横向让出的宽度（相对屏宽）。 */
     private const val CoveredShift = 0.5f
 
+    /**
+     * 临界阻尼、不过冲：`progress` 本身会被 [applyM3e] 夹进 `0..1`，
+     * 欠阻尼的过冲会被这一夹裁掉，画面在终点停一拍再被拉回，看起来就是卡。
+     */
     private val spatial = NavMotion(
-        NavSettleSpec.Spring(dampingRatio = 0.80f, stiffness = 380f, clampOvershoot = false),
-        NavSettleSpec.Spring(dampingRatio = 0.60f, stiffness = 800f, clampOvershoot = false),
-        NavSettleSpec.Spring(dampingRatio = 0.80f, stiffness = 380f, clampOvershoot = false),
+        NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 380f, clampOvershoot = true),
+        NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 380f, clampOvershoot = true),
+        NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 380f, clampOvershoot = true),
     )
 
     private fun lerpF(from: Float, to: Float, fraction: Float): Float =
@@ -40,12 +44,14 @@ internal object M3eNavTransition {
             scaleY = 1f
             translationY = 0f
         } else {
+            // 被覆盖页只做位移与缩放：整屏层带透明度每帧都要离线合成，
+            // 底下还有模糊背板，是掉帧主因。
             val progress = depth.coerceIn(0f, 1f)
             translationX = (if (rtl) 1f else -1f) * progress * width * CoveredShift
             val scale = lerpF(1f, CoveredScale, progress)
             scaleX = scale
             scaleY = scale
-            alpha = 1f - progress
+            alpha = 1f
             translationY = 0f
         }
     }

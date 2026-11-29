@@ -114,7 +114,7 @@ import kotlin.math.roundToInt
  * | `+` 菜单 | `ZhiIconDropdownMenu` | `DropdownMenu` + `IconButton` |
  * | 附件卡 | `Card(cornerRadius = innerCorner)` | `Surface(shape = shapes.medium)` |
  * | 上下文对话框 | `OverlayDialog` + `DialogShell` | `AlertDialog` |
- * | 拖动/按压 | `selfPressSink()` | `Surface(onClick)` 状态层 |
+ * | 拖动/按压 | `SinkFeedback`（控件自带） | `Surface(onClick)` 状态层 |
  * | 字阶 | `MiuixTheme.textStyles` | `MaterialTheme.typography`（零覆盖） |
  * | 动效 | `ZhiMotion.*Spec` | `motionScheme.*SpatialSpec()`（尺寸）/ `*EffectsSpec()`（透明度） |
  *

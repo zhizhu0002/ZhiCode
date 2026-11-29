@@ -96,6 +96,8 @@ internal fun ChatPage(
             state.uiDebugOpen || state.environmentOpen
 
         val settleBar = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset.current
+        // 胶囊完全可见时的让位量：位移要用它算连续值，不能用会突变的 settleBar。
+        val settleBarShown = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown.current
         // 悬浮栏隐藏进度（补间后的显示值）。只在**绘制阶段**读它，不参与布局。
         val navBarProgressState = com.zhizhu.zhicode.compose.ui.LocalNavBarProgress.current
 
@@ -150,8 +152,9 @@ internal fun ChatPage(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val progress = navBarProgressState.value
-                    if (progress > 0f) translationY = settleBar.toPx() * progress
+                    // 视觉偏移恒为 `-settleBarShown * (1 - progress)`：
+                    // settleBar 在收起门限上会从全量跳到 0，直接乘它会整块瞬移。
+                    translationY = settleBar.toPx() - settleBarShown.toPx() * (1f - navBarProgressState.value)
                 }
                 // 悬浮胶囊的高度由这一列自己让开：内容层现在铺到屏幕底边
                 .padding(bottom = settleBar)

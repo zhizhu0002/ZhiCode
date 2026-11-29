@@ -58,7 +58,9 @@ object ZhiMotion {
     /** 连续量（进度、比例）的收敛：`folmeSpring(1.0f, 0.3f)` —— TopAppBar 折叠同款 */
     val progressSpec: AnimationSpec<Float> = folmeSpring(damping = 1.0f, response = 0.3f)
 
-    val pressSpec: SpringSpec<Float> = folmeSpring(damping = 0.95f, response = 0.35f)
+    /** 按压下沉：阈值压到 `0.001f`，否则 `1f → 0.97f` 的行程会被默认 `0.01f` 吃掉三分之一。 */
+    val pressSpec: SpringSpec<Float> =
+        folmeSpring(damping = 0.95f, response = 0.35f, visibilityThreshold = 0.001f)
 
     /** 缩放进入：`spring(0.9f, 438.6f)` —— Miuix 大屏弹窗进入（`scaleIn`）的原参数。 */
     val scaleEnterSpec: FiniteAnimationSpec<Float> =

@@ -48,6 +48,14 @@ internal fun floatingNavSheetInset(): Dp {
     return FloatingNavBarHeight + FloatingNavBarGap + navBarBottom
 }
 
+/**
+ * 胶囊**完全可见**时的让位量。
+ *
+ * [LocalFloatingNavInset] 会随收起与否在 0 与全额之间二元切换，直接拿它算位移，
+ * 切换那一帧会整块瞬移；位移要用这个连续量算。
+ */
+internal val LocalFloatingNavInsetShown = compositionLocalOf<Dp> { 0.dp }
+
 /** 悬浮导航隐藏进度的**目标值**（`0` = 完全可见，`1` = 完全滑出）。 */
 internal val LocalNavBarTarget = compositionLocalOf<MutableFloatState> { mutableFloatStateOf(0f) }
 
