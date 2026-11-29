@@ -311,7 +311,9 @@ internal fun M3eComposer(
                         focusedContainerColor = scheme.surfaceContainerLow,
                         unfocusedContainerColor = scheme.surfaceContainerLow,
                         focusedIndicatorColor = scheme.primary,
-                        unfocusedIndicatorColor = scheme.outlineVariant,
+                        // 静止态用 outline 而不是 outlineVariant：后者在深色主题下
+                        // 几乎等于背景色，等于没有框，只有 focus 时才突然冒出一条蓝边。
+                        unfocusedIndicatorColor = scheme.outline,
                         cursorColor = scheme.primary,
                     ),
                     // 单行起、随内容长高；不用 2 行起（那是 Miuix 版的观感）。

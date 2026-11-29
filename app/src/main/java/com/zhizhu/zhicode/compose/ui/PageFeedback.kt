@@ -27,7 +27,7 @@ import com.zhizhu.zhicode.compose.theme.ZhiSpacing
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 @Composable
 fun PageFeedback(
@@ -36,7 +36,7 @@ fun PageFeedback(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     // 淡出期间还要显示旧文案，否则会看到"一截空条滑走"（同 MessageBar）。
     var shown by remember { mutableStateOf(message) }
     var shownError by remember { mutableStateOf(isError) }
@@ -72,14 +72,14 @@ fun PageFeedback(
                     // （单行文案 + 10dp 内边距只有约 41dp）。
                     .defaultMinSize(minHeight = ZhiSpacing.minTouchTarget),
                 shape = ZhiSquircle(ZhiRadius.card),
-                color = if (shownError) scheme.errorContainer else scheme.surfaceContainerHigh,
-                contentColor = if (shownError) scheme.error else scheme.onSurface,
+                color = if (shownError) tokens.errorContainer else tokens.containerHigh,
+                contentColor = if (shownError) tokens.error else tokens.onSurface,
                 shadowElevation = 8.dp,
             ) {
                 Text(
                     text = text,
-                    color = if (shownError) scheme.error else scheme.onSurface,
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    color = if (shownError) tokens.error else tokens.onSurface,
+                    fontSize = tokens.labelSize,
                     maxLines = MAX_LINES,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.R
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 /** CC Switch 供应商图标资源规格。 */
 data class ProviderBrandIconSpec(
@@ -152,21 +152,21 @@ fun ProviderBrandIconBox(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     val spec = ProviderBrandIcons.resolve(icon)
     val shape = RoundedCornerShape(8.dp)
     val boxBg = when {
-        spec == null -> scheme.secondaryContainer
+        spec == null -> tokens.secondaryContainer
         spec.tile -> Color.Transparent
         spec.needsLightBacking -> Color.White
-        else -> scheme.surfaceContainerHigh
+        else -> tokens.containerHigh
     }
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
             .background(boxBg)
-            .border(0.75.dp, scheme.outline.copy(alpha = 0.25f), shape),
+            .border(0.75.dp, tokens.divider, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (spec != null) {
@@ -174,14 +174,14 @@ fun ProviderBrandIconBox(
                 painter = painterResource(spec.resId),
                 contentDescription = name,
                 contentScale = if (spec.tile) ContentScale.Crop else ContentScale.Fit,
-                colorFilter = if (spec.tintable) ColorFilter.tint(scheme.onBackground) else null,
+                colorFilter = if (spec.tintable) ColorFilter.tint(tokens.onSurface) else null,
                 modifier = if (spec.tile) Modifier.size(size) else Modifier.size(size * 0.68f),
             )
         } else {
             Text(
                 text = name.trim().take(1).uppercase().ifEmpty { "?" },
-                color = scheme.primary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                color = tokens.primary,
+                fontSize = tokens.bodySize,
                 fontWeight = FontWeight.SemiBold,
             )
         }

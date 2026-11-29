@@ -38,6 +38,10 @@ internal class SkinTokens(
     val onSurfaceVariant: Color,
     /** 强调色（链接、可点动作）。 */
     val primary: Color,
+    /** 错误文字色。 */
+    val error: Color,
+    /** 错误条填充色。 */
+    val errorContainer: Color,
     /** 比底板高一层的容器（代码块、引用块）。 */
     val containerHigh: Color,
     /** 再高一层的容器（内嵌代码、行内块）。 */
@@ -74,6 +78,8 @@ private val FallbackTokens = SkinTokens(
     onSurface = Color(0xFF1A1A1A),
     onSurfaceVariant = Color(0xFF6E6E76),
     primary = Color(0xFF3182FF),
+    error = Color(0xFFD93025),
+    errorContainer = Color(0xFFFFDAD6),
     containerHigh = Color(0xFFFAFAFC),
     containerHighest = Color(0xFFF7F7F8),
     secondaryContainer = Color(0xFFF2F2F4),

@@ -24,6 +24,8 @@ internal fun rememberM3eSkinTokens(): SkinTokens {
             onSurface = scheme.onSurface,
             onSurfaceVariant = scheme.onSurfaceVariant,
             primary = scheme.primary,
+            error = scheme.error,
+            errorContainer = scheme.errorContainer,
             containerHigh = scheme.surfaceContainerHigh,
             containerHighest = scheme.surfaceContainerHighest,
             secondaryContainer = scheme.secondaryContainer,

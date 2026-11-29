@@ -25,7 +25,7 @@ import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 @Composable
 fun MessageBar(
@@ -35,7 +35,7 @@ fun MessageBar(
     wide: Boolean,
     glass: Glass,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     // 淡出期间还要显示旧文案，所以要自己留一份。
     var shown by remember { mutableStateOf(message) }
     var shownError by remember { mutableStateOf(isError) }
@@ -84,8 +84,8 @@ fun MessageBar(
                 ) {
                     Text(
                         text = text,
-                        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                        color = scheme.onSurface,
+                        fontSize = tokens.labelSize,
+                        color = tokens.onSurface,
                         maxLines = MAX_LINES,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -25,6 +25,8 @@ internal fun rememberMiuixSkinTokens(): SkinTokens {
             onSurface = scheme.onSurface,
             onSurfaceVariant = scheme.onSurfaceVariantSummary,
             primary = scheme.primary,
+            error = scheme.error,
+            errorContainer = scheme.errorContainer,
             containerHigh = scheme.surfaceContainerHigh,
             containerHighest = scheme.surfaceContainerHighest,
             secondaryContainer = scheme.secondaryContainer,
