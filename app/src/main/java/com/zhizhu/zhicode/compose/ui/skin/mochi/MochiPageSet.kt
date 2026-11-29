@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.DONATE_URL
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
+import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.OWN_LICENSE
 import com.zhizhu.zhicode.compose.model.MemoryState
@@ -255,6 +256,21 @@ object MochiPageSet : ZhiPageSet {
             onBodyChange = viewModel::updateMemoryBody,
             onSave = viewModel::saveMemory,
             onCancelEdit = viewModel::cancelMemoryEdit,
+        )
+    }
+
+    @Composable
+    override fun SearchServices(state: SearchServicesState?, viewModel: WorkspaceViewModel) {
+        MochiSearchServicesPage(
+            state = state,
+            onDismiss = viewModel::closeSearchServices,
+            onNew = viewModel::newSearchService,
+            onEdit = viewModel::editSearchService,
+            onSelect = viewModel::selectSearchService,
+            onDelete = viewModel::deleteSearchService,
+            onDraftChange = viewModel::updateSearchServiceDraft,
+            onSave = viewModel::saveSearchService,
+            onCancelForm = viewModel::cancelSearchServiceForm,
         )
     }
 
