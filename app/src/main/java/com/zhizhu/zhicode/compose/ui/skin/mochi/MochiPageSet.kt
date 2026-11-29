@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.DONATE_URL
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
+import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.OWN_LICENSE
@@ -271,6 +272,22 @@ object MochiPageSet : ZhiPageSet {
             onDraftChange = viewModel::updateSearchServiceDraft,
             onSave = viewModel::saveSearchService,
             onCancelForm = viewModel::cancelSearchServiceForm,
+        )
+    }
+
+    @Composable
+    override fun RoleCards(state: RoleCardsState?, viewModel: WorkspaceViewModel) {
+        MochiRoleCardsPage(
+            state = state,
+            onDismiss = viewModel::closeRoleCards,
+            onNew = viewModel::newRoleCard,
+            onEdit = viewModel::editRoleCard,
+            onSelect = viewModel::selectRoleCard,
+            onDisable = viewModel::disableRoleCard,
+            onDelete = viewModel::deleteRoleCard,
+            onDraftChange = viewModel::updateRoleCardDraft,
+            onSave = viewModel::saveRoleCard,
+            onCancelEditor = viewModel::cancelRoleCardEditor,
         )
     }
 
