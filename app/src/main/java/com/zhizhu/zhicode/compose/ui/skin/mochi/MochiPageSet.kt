@@ -24,6 +24,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.updateNotesMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.MiuixPageSet
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSet
+import com.zhizhu.zhicode.compose.data.ThemeSettings
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.list.MochiListRow
@@ -189,6 +190,15 @@ object MochiPageSet : ZhiPageSet {
     }
 
     // ------------------------------------------------------------------ 隐私
+
+    @Composable
+    override fun ChatDisplay(theme: ThemeSettings, viewModel: WorkspaceViewModel) {
+        MochiChatDisplayPage(
+            theme = theme,
+            onBack = viewModel::closeChatDisplay,
+            onChange = viewModel::updateThemeSettings,
+        )
+    }
 
     @Composable
     override fun Prompts(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
