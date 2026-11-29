@@ -25,6 +25,7 @@ import com.zhizhu.zhicode.compose.model.UpdateUiState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
+import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.updateNotesMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.MiuixPageSet
@@ -63,6 +64,41 @@ object MochiPageSet : ZhiPageSet {
             onBrandSignatureChange = { next ->
                 viewModel.updateThemeSettings { it.copy(topBrandSignature = next.trim()) }
             },
+        )
+    }
+
+    // ------------------------------------------------------------------ 独立页面
+
+    @Composable
+    override fun WideTopBar(
+        state: WorkspaceUiState,
+        viewModel: WorkspaceViewModel,
+        onOpenSidebar: () -> Unit,
+        onSettings: () -> Unit,
+        modifier: Modifier,
+    ) {
+        MochiWideTopBar(
+            state = state,
+            modifier = modifier,
+            onOpenSidebar = onOpenSidebar,
+            onSettings = onSettings,
+        )
+    }
+
+    @Composable
+    override fun UiDebug(
+        state: WorkspaceUiState,
+        viewModel: WorkspaceViewModel,
+        glass: Glass,
+        onExportSession: (String) -> Unit,
+        onImportSession: () -> Unit,
+    ) {
+        MochiUiDebugPage(
+            state = state,
+            viewModel = viewModel,
+            onBack = viewModel::closeUiDebug,
+            onExportSession = onExportSession,
+            onImportSession = onImportSession,
         )
     }
 
