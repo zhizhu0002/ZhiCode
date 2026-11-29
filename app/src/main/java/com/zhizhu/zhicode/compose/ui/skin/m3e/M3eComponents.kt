@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.lerp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -50,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,11 +62,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
@@ -153,6 +163,9 @@ internal fun M3eSubPageScaffold(
 
 /** M3E 尺寸档位，数值取自 material3 tokens。 */
 internal object M3eDimens {
+
+    /** 行尾数字输入框宽度。 */
+    val NumberFieldWidth = 88.dp
 
     /** 单行列表项高度。 */
     val RowSingle = 56.dp
@@ -560,9 +573,20 @@ internal fun M3eSliderRow(
     steps: Int = 0,
     summary: String? = null,
     icon: Painter? = null,
-    onValueClick: (() -> Unit)? = null,
+    /** 拖动结束时才回调；为 null 时每次移动都走 [onValueChange]。 */
+    commitValue: ((Float) -> Unit)? = null,
+    /** 拖动中把草稿值格式化成只读胶囊文字。 */
+    valueTextFor: ((Float) -> String)? = null,
+    /** 输入框里显示的文本（不含单位，便于直接解析）。为 null 时显示只读胶囊。 */
+    inputText: ((Float) -> String)? = null,
+    /** 输入框回车或失焦时回调原文。 */
+    onInputCommit: ((String) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // 拖动中的草稿。null = 没在拖动，显示外部真值。
+    var draft by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(value) { draft = null }
+    val shown = draft ?: value
     M3eSegmentedItem(index = index, count = count) {
         Column(
             modifier = Modifier
@@ -593,29 +617,72 @@ internal fun M3eSliderRow(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = scheme.primaryContainer,
-                    contentColor = scheme.onPrimaryContainer,
-                    modifier = if (onValueClick != null) Modifier.clickable(onClick = onValueClick) else Modifier,
-                ) {
-                    Text(
-                        text = valueText,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
+                if (inputText != null && onInputCommit != null) {
+                    M3eNumberField(text = inputText(shown), onCommit = onInputCommit)
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = scheme.primaryContainer,
+                        contentColor = scheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = valueTextFor?.invoke(shown) ?: valueText,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
             Slider(
-                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-                onValueChange = onValueChange,
+                value = shown.coerceIn(valueRange.start, valueRange.endInclusive),
+                onValueChange = { next ->
+                    if (commitValue != null) draft = next
+                    onValueChange(next)
+                },
+                onValueChangeFinished = {
+                    val pending = draft
+                    if (commitValue != null && pending != null) commitValue(pending)
+                    draft = null
+                },
                 valueRange = valueRange,
                 steps = steps,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
+}
+
+/** 行尾的数字输入框：回车或失焦时把原文交给 [onCommit]。 */
+@Composable
+private fun M3eNumberField(
+    text: String,
+    onCommit: (String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    var draft by remember(text) { mutableStateOf(text) }
+    val focusManager = LocalFocusManager.current
+    BasicTextField(
+        value = draft,
+        onValueChange = { draft = it },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.labelLarge.copy(color = scheme.onSurface),
+        cursorBrush = SolidColor(scheme.primary),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = {
+            onCommit(draft)
+            focusManager.clearFocus()
+        }),
+        modifier = Modifier
+            .width(M3eDimens.NumberFieldWidth)
+            .onFocusChanged { if (!it.isFocused) onCommit(draft) }
+            .border(1.dp, m3eFieldBorder(), shape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    )
 }
 
 @Composable

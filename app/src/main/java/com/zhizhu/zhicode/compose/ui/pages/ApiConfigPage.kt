@@ -269,6 +269,16 @@ private fun ApiProfileList(
                     summary = "达到当前模型上下文窗口的 ${config.autoCompactPercent}% 时触发压缩",
                     startAction = { ProviderPlate(icon = ZhiIcons.tune, color = SettingsPlateColors.green) },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    inputText = { it.toInt().toString() },
+                    onInputCommit = { typed ->
+                        typed.trim().toIntOrNull()?.let { pct ->
+                            onUpdateContextAndPrompt(
+                                config.autoCompact,
+                                pct.coerceIn(COMPACT_PERCENT_MIN, COMPACT_PERCENT_MAX),
+                                config.customSystemPrompt,
+                            )
+                        }
+                    },
                 )
             }
             ProviderPromptField(

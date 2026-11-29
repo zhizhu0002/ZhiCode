@@ -420,7 +420,7 @@ private fun AboutContent(
                     Spacer(Modifier.height(12.dp))
 
                     AboutGlassCard(enableBlur, backdrop, blendColors) {
-                        SettingsReadOnly(title = "开发者", valueText = "zhizhu0002")
+                        SettingsReadOnly(title = "开发者", valueText = "zhizhu0002 · xc3")
                         SettingsReadOnly(title = "开源许可证", valueText = "$OWN_LICENSE License")
                         SettingsEntry(
                             title = "第三方开源项目",

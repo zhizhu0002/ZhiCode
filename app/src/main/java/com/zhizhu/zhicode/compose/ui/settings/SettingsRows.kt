@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
@@ -54,6 +55,8 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
+/** 行尾数字输入框宽度。 */
+private val SettingsNumberFieldWidth = 88.dp
 
 /** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card]，间距照官方 `SettingsPage` */
 @Composable
@@ -216,8 +219,7 @@ internal fun SettingsValuePill(
     text: String,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-) {
-    val scheme = MiuixTheme.colorScheme
+) {    val scheme = MiuixTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
@@ -252,6 +254,25 @@ internal fun SettingsValuePill(
     }
 }
 
+/** 行尾的数字输入框：失焦时把原文交给 [onCommit]。 */
+@Composable
+internal fun SettingsNumberField(
+    text: String,
+    onCommit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var draft by remember(text) { mutableStateOf(text) }
+    ZhiTextField(
+        value = draft,
+        onValueChange = { draft = it },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier
+            .width(SettingsNumberFieldWidth)
+            .onFocusChanged { if (!it.isFocused) onCommit(draft) },
+    )
+}
+
 @Composable
 internal fun SettingsSliderRow(
     title: String,
@@ -273,6 +294,10 @@ internal fun SettingsSliderRow(
     onValueClick: (() -> Unit)? = null,
     /** 把浮点值格式化成胶囊文字的**唯一**实现。 */
     valueTextFor: ((Float) -> String)? = null,
+    /** 行尾输入框里显示的文本。为 null 时显示只读胶囊。 */
+    inputText: ((Float) -> String)? = null,
+    /** 行尾输入框失焦时回调原文。 */
+    onInputCommit: ((String) -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
 
@@ -283,10 +308,14 @@ internal fun SettingsSliderRow(
 
     val shown = draft ?: value
     val endActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        SettingsValuePill(
-            text = valueTextFor?.invoke(shown) ?: valueText,
-            onClick = onValueClick,
-        )
+        if (inputText != null && onInputCommit != null) {
+            SettingsNumberField(text = inputText(shown), onCommit = onInputCommit)
+        } else {
+            SettingsValuePill(
+                text = valueTextFor?.invoke(shown) ?: valueText,
+                onClick = onValueClick,
+            )
+        }
     }
     val bottom: @Composable () -> Unit = {
         Slider(

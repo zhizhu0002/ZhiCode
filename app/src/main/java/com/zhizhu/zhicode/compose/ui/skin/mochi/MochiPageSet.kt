@@ -80,7 +80,7 @@ object MochiPageSet : ZhiPageSet {
             }
 
             MochiListSection(header = "开源与许可") {
-                MochiListRow(title = "开发者", value = "zhizhu0002")
+                MochiListRow(title = "开发者", value = "zhizhu0002 · xc3")
                 MochiListRow(title = "开源许可证", value = "$OWN_LICENSE License")
                 MochiListRow(
                     title = "第三方开源项目",

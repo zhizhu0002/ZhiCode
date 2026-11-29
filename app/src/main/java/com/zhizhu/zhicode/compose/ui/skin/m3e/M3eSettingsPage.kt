@@ -150,6 +150,16 @@ fun M3eSettingsPage(
                                 valueRange = WEB_RESULTS_MIN.toFloat()..WEB_RESULTS_MAX.toFloat(),
                                 steps = WEB_RESULTS_MAX - WEB_RESULTS_MIN - 1,
                                 onValueChange = { onChange(draft.copy(webSearchMaxResults = it.toInt())) },
+                                inputText = { it.toInt().toString() },
+                                onInputCommit = { typed ->
+                                    typed.trim().toIntOrNull()?.let { n ->
+                                        onChange(
+                                            draft.copy(
+                                                webSearchMaxResults = n.coerceIn(WEB_RESULTS_MIN, WEB_RESULTS_MAX),
+                                            ),
+                                        )
+                                    }
+                                },
                                 icon = ZhiIcons.listCount,
                             )
                             M3eSliderRow(
@@ -162,6 +172,16 @@ fun M3eSettingsPage(
                                 valueRange = WEB_TIMEOUT_MIN_SEC.toFloat()..WEB_TIMEOUT_MAX_SEC.toFloat(),
                                 steps = WEB_TIMEOUT_MAX_SEC - WEB_TIMEOUT_MIN_SEC - 1,
                                 onValueChange = { onChange(draft.copy(webSearchTimeoutSec = it.toInt())) },
+                                inputText = { it.toInt().toString() },
+                                onInputCommit = { typed ->
+                                    typed.trim().toIntOrNull()?.let { n ->
+                                        onChange(
+                                            draft.copy(
+                                                webSearchTimeoutSec = n.coerceIn(WEB_TIMEOUT_MIN_SEC, WEB_TIMEOUT_MAX_SEC),
+                                            ),
+                                        )
+                                    }
+                                },
                                 icon = ZhiIcons.timeout,
                             )
                         }

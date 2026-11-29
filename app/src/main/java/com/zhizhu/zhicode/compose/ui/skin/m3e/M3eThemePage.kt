@@ -58,6 +58,7 @@ import com.zhizhu.zhicode.compose.theme.THEME_PRESETS
 import com.zhizhu.zhicode.compose.theme.ThemePreset
 import com.zhizhu.zhicode.compose.theme.UI_SCALE_MAX
 import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
+import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
@@ -76,7 +77,6 @@ fun M3eThemePage(
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    var scaleDialogOpen by remember { mutableStateOf(false) }
 
     M3eSubPageScaffold(
         title = "主题设置",
@@ -321,48 +321,23 @@ fun M3eThemePage(
                         summary = "调整全局界面密度，不影响系统字体设置",
                         value = theme.uiScale,
                         valueText = formatUiScale(theme.uiScale),
+                        valueTextFor = { formatUiScale(it) },
                         valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
-                        onValueChange = { scale -> onChange { it.copy(uiScale = scale) } },
-                        onValueClick = { scaleDialogOpen = true },
+                        onValueChange = { },
+                        commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
+                        inputText = { (it * 100f).roundToInt().toString() },
+                        onInputCommit = { typed ->
+                            typed.trim().toIntOrNull()?.let { pct ->
+                                onChange { s ->
+                                    s.copy(uiScale = clampUiScale(pct / 100f))
+                                }
+                            }
+                        },
                         icon = ZhiIcons.tune,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
             }
-        }
-    }
-
-    if (scaleDialogOpen) {
-        val minPct = (UI_SCALE_MIN * 100f).roundToInt()
-        val maxPct = (UI_SCALE_MAX * 100f).roundToInt()
-        var text by remember { mutableStateOf((theme.uiScale * 100f).roundToInt().toString()) }
-        val num = text.trim().toIntOrNull()
-        val valid = num != null && num in minPct..maxPct
-        M3eDialogShell(
-            title = "界面缩放（$minPct%–$maxPct%）",
-            onDismissRequest = { scaleDialogOpen = false },
-            actions = {
-                TextButton(onClick = { scaleDialogOpen = false }) { Text("取消") }
-                Button(
-                    enabled = num != null,
-                    onClick = {
-                        num?.let {
-                            val clamped = it.coerceIn(minPct, maxPct)
-                            scaleDialogOpen = false
-                            onChange { s -> s.copy(uiScale = clamped / 100f) }
-                        }
-                    },
-                ) {
-                    Text("确定")
-                }
-            },
-        ) {
-            M3eDialogTextField(
-                value = text,
-                onValueChange = { text = it },
-                hint = "整数百分比",
-                isError = !valid,
-            )
         }
     }
 }

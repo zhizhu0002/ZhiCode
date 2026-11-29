@@ -69,6 +69,7 @@ import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
 import com.zhizhu.zhicode.compose.ui.settings.SettingsLoadingHint
+import com.zhizhu.zhicode.compose.ui.settings.SettingsNumberField
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSubPage
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextDraft
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextField
@@ -434,13 +435,35 @@ internal fun ProviderSlider(
     summary: String,
     startAction: @Composable () -> Unit,
     insideMargin: PaddingValues,
+    /** 行尾输入框里显示的文本；为 null 时显示只读胶囊。 */
+    inputText: ((Float) -> String)? = null,
+    /** 行尾输入框失焦时回调原文。 */
+    onInputCommit: ((String) -> Unit)? = null,
 ) {
     if (useExpressiveComponents()) {
-        M3eSliderRow(0, 1, title, value, valueText, valueRange, onValueChange, steps, summary, icon = ZhiIcons.tune)
+        M3eSliderRow(
+            index = 0,
+            count = 1,
+            title = title,
+            value = value,
+            valueText = valueText,
+            valueRange = valueRange,
+            onValueChange = onValueChange,
+            steps = steps,
+            summary = summary,
+            icon = ZhiIcons.tune,
+            inputText = inputText,
+            onInputCommit = onInputCommit,
+        )
     } else {
         SliderPreference(
             title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
             valueText = valueText, summary = summary, startAction = startAction, insideMargin = insideMargin,
+            endActions = if (inputText != null && onInputCommit != null) {
+                { SettingsNumberField(text = inputText(value), onCommit = onInputCommit) }
+            } else {
+                null
+            },
         )
     }
 }
