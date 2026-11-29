@@ -18,9 +18,6 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
-import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
-import ui.feice.mochi.theme.MochiMaterials
-import ui.feice.mochi.theme.mochiGlassMaterials
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
@@ -44,25 +41,14 @@ fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
             colors = rememberZhiColors(theme, isDark),
             textStyles = zhiTextStyles(),
         ) {
-            // 麻薯（Mochi）主题再包一层，位置在这里是**有讲究的**：见 MochiSkin.kt
-            ZhiMochiTheme(
-                theme = theme,
-                /* 材质：只有 Mochi 组 + 用户显式打开时才给玻璃。 */
-                materials = remember(theme.mochiGlass) {
-                    if (theme.mochiGlass) mochiGlassMaterials() else MochiMaterials()
-                },
-            ) {
-                CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(theme.pageSetId)) {
-                    // Miuix 侧的共享渲染取值（Markdown / 图片 / 工具输出的取色与字号）。
-                    // M3E 主题会把同一字段换成自己的值，因此内层永远是「最后生效的那个」。
-                    CompositionLocalProvider(
-                        LocalSkinTokens provides rememberMiuixSkinTokens(),
-                    ) {
-                        ZhiMaterial3ExpressiveTheme(theme = theme) {
-                            ProvideMochiOverscroll {
-                                content()
-                            }
-                        }
+            CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(theme.pageSetId)) {
+                // Miuix 侧的共享渲染取值（Markdown / 图片 / 工具输出的取色与字号）。
+                // M3E 主题会把同一字段换成自己的值，因此内层永远是「最后生效的那个」。
+                CompositionLocalProvider(
+                    LocalSkinTokens provides rememberMiuixSkinTokens(),
+                ) {
+                    ZhiMaterial3ExpressiveTheme(theme = theme) {
+                        content()
                     }
                 }
             }

@@ -6,7 +6,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
-import com.zhizhu.zhicode.compose.ui.skin.mochi.MochiPageSet
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
@@ -492,21 +491,16 @@ const val MIUIX_PAGE_SET_ID: String = "miuix"
 /** 见 [MIUIX_PAGE_SET_ID] 的说明。 */
 const val M3E_PAGE_SET_ID: String = "m3_expressive"
 
-/** 见 [MIUIX_PAGE_SET_ID] 的说明。 */
-const val MOCHI_PAGE_SET_ID: String = "mochi"
-
 /** 皮肤族。 */
 enum class ZhiSkin {
     Miuix,
-    M3e,
-    Mochi;
+    M3e;
 
     companion object {
 
         /** 未知 id 回落到 [Miuix]。 */
         fun byId(id: String?): ZhiSkin = when (id) {
             M3E_PAGE_SET_ID -> M3e
-            MOCHI_PAGE_SET_ID -> Mochi
             else -> Miuix
         }
     }
@@ -515,7 +509,7 @@ enum class ZhiSkin {
 object ZhiPageSets {
 
     /** 全部可用组。 */
-    val all: List<ZhiPageSet> = listOf(MiuixPageSet, Material3ExpressivePageSet, MochiPageSet)
+    val all: List<ZhiPageSet> = listOf(MiuixPageSet, Material3ExpressivePageSet)
 
     val default: ZhiPageSet get() = all.first()
 

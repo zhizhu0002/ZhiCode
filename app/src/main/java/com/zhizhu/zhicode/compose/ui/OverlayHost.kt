@@ -17,7 +17,6 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.TaskListOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePermissionOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePlanApprovalOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eOverlayHost
-import com.zhizhu.zhicode.compose.ui.skin.mochi.MochiOverlayHost
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.pages.ZhiSkin
 
@@ -47,8 +46,6 @@ internal fun ZhiOverlayHost(
             )
             M3eOverlayHost(state = state, viewModel = viewModel)
         }
-
-        ZhiSkin.Mochi -> MochiOverlayHost(state = state, viewModel = viewModel)
 
         ZhiSkin.Miuix -> {
             PermissionOverlay(request = state.permissionRequest, onDecision = viewModel::resolvePermission)

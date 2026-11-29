@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.pages.ZhiSkin
-import com.zhizhu.zhicode.compose.ui.skin.mochi.MochiSkinMotion
 
 /** 当前皮肤的动效档位：进场走常规档，退场走快档。 */
 internal interface SkinMotion {
@@ -88,7 +87,6 @@ internal fun LazyItemScope.animatedItem(motion: SkinMotion): Modifier =
 @Composable
 internal fun skinMotion(): SkinMotion = when (LocalZhiPageSet.current.skin) {
     ZhiSkin.Miuix -> MiuixSkinMotion
-    ZhiSkin.Mochi -> MochiSkinMotion
     ZhiSkin.M3e -> {
         val scheme = MaterialTheme.motionScheme
         remember(scheme) { M3eSkinMotion(scheme) }

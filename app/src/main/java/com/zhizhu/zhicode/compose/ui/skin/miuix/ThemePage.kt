@@ -89,8 +89,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import com.zhizhu.zhicode.compose.data.MochiAppearance
-import com.zhizhu.zhicode.compose.ui.pages.MOCHI_PAGE_SET_ID
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.Colors
@@ -226,20 +224,6 @@ fun ThemePage(
                                 summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
                                 enabled = shaderSupported, icon = ZhiIcons.layers, plate = SettingsPlateColors.blue,
                             )
-                            /* Mochi 液态玻璃 —— 与上面那一项是**两条独立管线**。 */
-                            if (theme.pageSetId == MOCHI_PAGE_SET_ID) SettingsToggle(
-                                title = "液态玻璃",
-                                checked = theme.mochiGlass,
-                                onCheckedChange = { on -> onChange { it.copy(mochiGlass = on) } },
-                                summary = if (shaderSupported) {
-                                    "麻薯页面专用的折射玻璃，更耗电"
-                                } else {
-                                    "需要 Android 13 RuntimeShader 支持"
-                                },
-                                enabled = shaderSupported,
-                                icon = ZhiIcons.layers,
-                                plate = SettingsPlateColors.purple,
-                            )
                             /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
                         }
                     }
@@ -253,7 +237,6 @@ fun ThemePage(
                                     summary = when (set.id) {
                                         "miuix" -> "小米风格 Miuix（当前工程默认）"
                                         "m3_expressive" -> "Material 3 Expressive（弹性动效与分段圆角卡片）"
-                                        "mochi" -> "麻薯 Mochi（关于 / 更新 / 隐私页轻量替代）"
                                         else -> null
                                     },
                                     endActions = {
@@ -268,21 +251,6 @@ fun ThemePage(
                                     onClick = { onChange { it.copy(pageSetId = set.id) } },
                                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 )
-                            }
-                            /* 外观只换配色与控件色调，布局和动效仍是一套。 */
-                            if (theme.pageSetId == MOCHI_PAGE_SET_ID) {
-                                SettingsGroup("外观") {
-                                    ZhiSegmentedTabs(
-                                        tabs = MochiAppearance.entries.map { it.label },
-                                        selectedIndex = theme.mochiAppearanceValue.ordinal,
-                                        onSelect = { index ->
-                                            val picked = MochiAppearance.entries[index]
-                                            if (picked.ordinal != theme.mochiAppearanceValue.ordinal) {
-                                                onChange { it.copy(mochiAppearance = picked.name) }
-                                            }
-                                        },
-                                    )
-                                }
                             }
                         }
                     }
