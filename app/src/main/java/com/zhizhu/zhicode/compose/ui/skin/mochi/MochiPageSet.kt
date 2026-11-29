@@ -17,6 +17,7 @@ import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
+import com.zhizhu.zhicode.compose.model.SkillsState
 import com.zhizhu.zhicode.compose.model.OWN_LICENSE
 import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.MemoryState
@@ -350,6 +351,37 @@ object MochiPageSet : ZhiPageSet {
             onImportCancel = viewModel::cancelMcpImport,
             onTestAll = viewModel::testAllMcpServers,
             onQueryChange = viewModel::setMcpQuery,
+        )
+    }
+
+    @Composable
+    override fun Skills(state: SkillsState?, viewModel: WorkspaceViewModel) {
+        MochiSkillsPage(
+            state = state,
+            onDismiss = viewModel::closeSkills,
+            onQueryChange = viewModel::setSkillQuery,
+            onNew = viewModel::newSkill,
+            onNewUrl = viewModel::newSkillUrl,
+            onOpenDetail = viewModel::openSkillDetail,
+            onCloseDetail = viewModel::closeSkillDetail,
+            onEdit = viewModel::editSkill,
+            onAttach = viewModel::attachSkill,
+            onDelete = viewModel::deleteSkill,
+            onCreateDraftChange = viewModel::updateSkillCreateDraft,
+            onCreate = viewModel::createSkill,
+            onCancelCreate = viewModel::cancelSkillCreate,
+            onBodyChange = viewModel::updateSkillBody,
+            onSave = viewModel::saveSkill,
+            onCancelEdit = viewModel::cancelSkillEdit,
+            onNewFile = viewModel::newSkillFile,
+            onFileDraftChange = viewModel::updateSkillFileDraft,
+            onSaveFile = viewModel::saveSkillFile,
+            onCancelFile = viewModel::cancelSkillFileDraft,
+            onImportFile = viewModel::importSkillFromUri,
+            onDeleteFile = viewModel::deleteSkillFile,
+            onUrlDraftChange = viewModel::updateSkillUrlDraft,
+            onUrlImport = viewModel::importSkillFromUrl,
+            onCancelUrl = viewModel::cancelSkillUrl,
         )
     }
 
