@@ -18,6 +18,7 @@ import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.OWN_LICENSE
+import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.PROJECT_URL
 import com.zhizhu.zhicode.compose.model.UpdatePhase
@@ -326,6 +327,29 @@ object MochiPageSet : ZhiPageSet {
             onDraftChange = viewModel::updateSearchServiceDraft,
             onSave = viewModel::saveSearchService,
             onCancelForm = viewModel::cancelSearchServiceForm,
+        )
+    }
+
+    @Composable
+    override fun McpConfig(config: McpConfigState?, viewModel: WorkspaceViewModel) {
+        MochiMcpConfigPage(
+            config = config,
+            onDismiss = viewModel::closeMcpConfig,
+            onNew = viewModel::newMcpServer,
+            onEdit = viewModel::editMcpServer,
+            onToggle = viewModel::toggleMcpServer,
+            onDelete = viewModel::deleteMcpServer,
+            onDraftChange = viewModel::updateMcpDraft,
+            onSave = viewModel::saveMcpServer,
+            onCancelForm = viewModel::cancelMcpForm,
+            onTest = viewModel::testMcpServer,
+            onToolOptionsChange = viewModel::setMcpToolOptions,
+            onOpenImport = viewModel::openMcpImport,
+            onImportTextChange = viewModel::updateMcpImportText,
+            onImportConfirm = viewModel::importMcpJson,
+            onImportCancel = viewModel::cancelMcpImport,
+            onTestAll = viewModel::testAllMcpServers,
+            onQueryChange = viewModel::setMcpQuery,
         )
     }
 
