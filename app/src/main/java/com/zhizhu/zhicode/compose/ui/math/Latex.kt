@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import androidx.compose.ui.unit.TextUnit
 import ru.noties.jlatexmath.JLatexMathAndroid
 import ru.noties.jlatexmath.JLatexMathDrawable
@@ -96,7 +96,7 @@ fun LatexFormula(
     val context = LocalContext.current
     val density = LocalDensity.current
     // 默认用正文色：公式是正文的一部分，不该自己有颜色主张。
-    val resolvedColor = if (color == Color.Unspecified) MiuixTheme.colorScheme.onSurface else color
+    val resolvedColor = if (color == Color.Unspecified) LocalSkinTokens.current.onSurface else color
     val bitmap = remember(latex, fontSize, resolvedColor) {
         val px = with(density) { fontSize.toPx() }
         LatexRenderer.bitmap(context, latex, px, resolvedColor.toArgb())

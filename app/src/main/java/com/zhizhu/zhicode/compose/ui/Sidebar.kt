@@ -400,7 +400,6 @@ fun ZhiSidebar(
                         onAddWorkspace(addPathDraft.trim(), "")
                         addDialogOpen = false
                     },
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {
@@ -600,7 +599,6 @@ fun ZhiSidebar(
                         activeRenameTarget?.let { onRenameWorkspace(it.path, renameLabelDraft.trim()) }
                         renamingWorkspace = null
                     },
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

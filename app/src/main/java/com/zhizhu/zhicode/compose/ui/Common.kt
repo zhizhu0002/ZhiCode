@@ -24,6 +24,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -448,6 +452,22 @@ fun ZhiSegmentedTabs(
     // 只向 Miuix 转发合法下标；调用方若在列表更新后暂时拿到旧下标，
     // 不应把越界值传入组件或触发一次无效的回调。
     val selectTab = rememberUpdatedState(onSelect)
+    if (LocalZhiPageSet.current.isM3e) {
+        Box(modifier = modifier) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { index, label ->
+                    SegmentedButton(
+                        selected = index == safeSelectedIndex,
+                        onClick = { if (index != safeSelectedIndex) selectTab.value(index) },
+                        shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
+                    ) {
+                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        return
+    }
     // TabRow 自己拥有横向懒列表；把 state 稳定地留在 wrapper 内，避免每次上层
     // 流式状态变化都重建横向滚动位置，也让选中项自动保持在可见区。
     val tabListState = rememberLazyListState()
@@ -798,6 +818,29 @@ fun ZhiAnchoredActionMenu(
     renderInRootScaffold: Boolean = true,
 ) {
     if (labels.isEmpty()) return
+
+    // M3E 走 material3 的 DropdownMenu。
+    if (LocalZhiPageSet.current.isM3e) {
+        Box(modifier) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = open,
+                onDismissRequest = onDismiss,
+                offset = fingerOffset ?: DpOffset.Zero,
+            ) {
+                labels.forEachIndexed { index, label ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(label) },
+                        onClick = {
+                            onSelect(index)
+                            onDismiss()
+                        },
+                    )
+                }
+            }
+        }
+        return
+    }
+
     // 每次重组重建即可：OverlayDropdownPopup 内部用 rememberUpdatedState(entries)
     val entries = listOf(
         DropdownEntry(

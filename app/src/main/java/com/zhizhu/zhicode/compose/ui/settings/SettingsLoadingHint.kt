@@ -10,11 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 @Composable
 internal fun SettingsLoadingHint(text: String = "正在读取…") {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -24,8 +24,8 @@ internal fun SettingsLoadingHint(text: String = "正在读取…") {
         CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
         Text(
             text = text,
-            color = scheme.onSurfaceVariantSummary,
-            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+            color = tokens.onSurfaceVariant,
+            fontSize = tokens.labelSize,
         )
     }
 }

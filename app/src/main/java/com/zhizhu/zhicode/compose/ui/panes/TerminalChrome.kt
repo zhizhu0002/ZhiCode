@@ -1,8 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.panes
 
-import android.content.Context
 import android.content.res.Configuration
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.getValue
@@ -111,12 +109,6 @@ internal fun rememberTerminalState(host: TermuxTerminalPane): State<TermuxTermin
         onDispose { host.removeObserver(observer) }
     }
     return holder
-}
-
-/** 与原来一样的短提示。 */
-internal fun toast(context: Context, message: String?) {
-    if (message.isNullOrEmpty()) return
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
 /** 终端面板头部右侧的三个动作：☰ 会话列表、⌨ 切键盘、⋮ 快捷动作。 */

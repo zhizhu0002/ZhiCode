@@ -416,7 +416,6 @@ internal fun SettingsNumberDialog(
                     text = "确定",
                     onClick = { parsed?.let { if (it in range) onConfirm(it) } },
                     enabled = valid,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             },
         ) {

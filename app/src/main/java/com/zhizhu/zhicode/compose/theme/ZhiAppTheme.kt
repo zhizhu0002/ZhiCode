@@ -22,7 +22,9 @@ import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.mochiGlassMaterials
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
+import com.zhizhu.zhicode.compose.ui.skin.miuix.rememberMiuixSkinTokens
 
 @Composable
 fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
@@ -51,9 +53,15 @@ fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
                 },
             ) {
                 CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(theme.pageSetId)) {
-                    ZhiMaterial3ExpressiveTheme(theme = theme) {
-                        ProvideMochiOverscroll {
-                            content()
+                    // Miuix 侧的共享渲染取值（Markdown / 图片 / 工具输出的取色与字号）。
+                    // M3E 主题会把同一字段换成自己的值，因此内层永远是「最后生效的那个」。
+                    CompositionLocalProvider(
+                        LocalSkinTokens provides rememberMiuixSkinTokens(),
+                    ) {
+                        ZhiMaterial3ExpressiveTheme(theme = theme) {
+                            ProvideMochiOverscroll {
+                                content()
+                            }
                         }
                     }
                 }

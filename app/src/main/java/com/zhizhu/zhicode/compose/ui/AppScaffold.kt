@@ -1,7 +1,7 @@
 package com.zhizhu.zhicode.compose.ui
 
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import com.zhizhu.zhicode.compose.ui.pages.m3e.M3eNavTransition
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -248,7 +248,7 @@ private fun ZhiCodeScreen(
     NavDisplay(
         backStack = nav.backStack,
         modifier = Modifier.fillMaxSize(),
-        transition = if (LocalZhiPageSet.current.id == "m3_expressive") {
+        transition = if (LocalZhiPageSet.current.id == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
             M3eNavTransition.transition
         } else {
             NavTransitions.MiuixDefault

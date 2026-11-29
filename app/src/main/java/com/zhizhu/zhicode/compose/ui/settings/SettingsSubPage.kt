@@ -19,11 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -107,13 +103,6 @@ internal fun SettingsPageStack(
         // key 实例本身通过 content 的参数传进来（所以 `when (key.id)` 在调用方那边）。
         entry<SettingsPageKey>(swipeDismiss = swipeBack) { key -> content(key) }
     }
-}
-
-@Composable
-internal fun <T : Any> rememberLastNonNull(value: T?): T? {
-    var last by remember { mutableStateOf<T?>(null) }
-    if (value != null) last = value
-    return last
 }
 
 /** 设置的二级整页（API 配置 / MCP / 技能 / 角色卡 / 记忆），与设置主页同款骨架 */

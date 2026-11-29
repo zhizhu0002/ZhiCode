@@ -4,7 +4,7 @@ import com.termux.app.zhicode.model.SessionConfig
 import com.zhizhu.zhicode.compose.model.AppSettings
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
-import com.zhizhu.zhicode.compose.ui.composer.formatContextPercentLabel
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.formatContextPercentLabel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
