@@ -12,13 +12,14 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,10 +27,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -39,11 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -54,8 +56,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -130,6 +135,9 @@ private val ActionIconSize = 18.dp
 /** 附件卡的固定宽度（一行放两个半：文件名能显示 8~10 个汉字）。 */
 private val AttachmentChipWidth = 160.dp
 
+/** 供应商 pill 的最大宽度，超出的名字滚动显示。 */
+private val ProfileChipMaxWidth = 120.dp
+
 /** 附件卡里图标块边长。 */
 private val AttachmentBadge = 32.dp
 
@@ -182,6 +190,11 @@ internal fun M3eComposer(
     /* 发送键可用性：从输入框状态派生，只在「空/非空」翻转时让读它的地方失效。 */
     val canSend by remember(textState) {
         derivedStateOf { textState.field.text.isNotBlank() }
+    }
+
+    /* 占位文字的显示条件，同样只在翻转时失效。 */
+    val hasText by remember(textState) {
+        derivedStateOf { textState.field.text.isNotEmpty() }
     }
 
     /* 输入触发：`/` 命令 与 `@` 文件引用。 */
@@ -302,36 +315,42 @@ internal fun M3eComposer(
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     // 输入框：状态与 Miuix 版共用，切换皮肤不丢草稿。
+                    val inputFocus = remember { FocusRequester() }
                     Surface(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { inputFocus.requestFocus() },
                         shape = MaterialTheme.shapes.largeIncreased,
                         color = Color.Transparent,
                         border = BorderStroke(1.dp, m3eFieldBorder()),
                     ) {
-                        TextField(
+                        BasicTextField(
                             state = textState.field,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .onFocusChanged { onFocusChanged(it.isFocused) },
-                            placeholder = {
-                                Text(
-                                    text = "描述任务或向 ZhiCode 提问",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            },
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            shape = MaterialTheme.shapes.largeIncreased,
-                            colors = TextFieldDefaults.colors(
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                cursorColor = scheme.primary,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                .focusRequester(inputFocus)
+                                .onFocusChanged { onFocusChanged(it.isFocused) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                            cursorBrush = SolidColor(scheme.primary),
                             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             enabled = !state.stopping,
+                            decorator = TextFieldDecorator { innerTextField ->
+                                Box {
+                                    if (!hasText) {
+                                        Text(
+                                            text = "描述任务或向 ZhiCode 提问",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
                         )
                     }
 
@@ -483,11 +502,12 @@ internal fun M3eComposer(
                     }
                     ComposerPickerAnchor { maxMenuHeight ->
                         M3ePickerChip(
-                            label = m3eShorten(state.profileName.ifBlank { "未配置" }, if (wide) 18 else 10),
+                            label = state.profileName.ifBlank { "未配置" },
                             onClick = {
                                 keyboard?.hide()
                                 onModelChip()
                             },
+                            modifier = Modifier.widthIn(max = ProfileChipMaxWidth),
                         )
                         ProviderPopupMenu(
                             picker = state.modelPicker,
@@ -709,7 +729,7 @@ private fun M3ePickerChip(
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f, fill = false).basicMarquee(),
             )
             Icon(
                 painter = ZhiIcons.collapse,
@@ -1213,7 +1233,3 @@ private fun M3ePanelSurface(
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) { content() }
     }
 }
-
-/** 长串截断，保留尾部省略号。 */
-private fun m3eShorten(value: String, max: Int): String =
-    if (value.length <= max) value else value.substring(0, max - 1) + "…"
