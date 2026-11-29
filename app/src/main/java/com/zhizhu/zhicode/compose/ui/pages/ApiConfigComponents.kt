@@ -433,14 +433,12 @@ internal fun ProviderSlider(
     steps: Int,
     valueText: String,
     summary: String,
-    /** 精确输入对话框的取值范围；为 null 时显示只读文字、行不可点。 */
-    dialogRange: IntRange? = null,
-    /** 对话框输入框的单位后缀。 */
-    dialogUnit: String = "%",
-    /** 把滑杆值换成对话框里的整数初值。 */
-    dialogInitial: ((Float) -> Int)? = null,
-    /** 对话框确定后回传整数。 */
-    onDialogConfirm: ((Int) -> Unit)? = null,
+    /** 单位后缀，"%" / "条" / "秒"。 */
+    unit: String = "",
+    /** 把滑杆值换成胶囊里的数值文字（不含单位）。 */
+    valueTextFor: ((Float) -> String)? = null,
+    /** ± 的步长。 */
+    step: Float = 1f,
 ) {
     if (useExpressiveComponents()) {
         M3eSliderRow(
@@ -454,17 +452,15 @@ internal fun ProviderSlider(
             steps = steps,
             summary = summary,
             icon = ZhiIcons.tune,
-            dialogRange = dialogRange,
-            dialogUnit = dialogUnit,
-            dialogInitial = dialogInitial,
-            onDialogConfirm = onDialogConfirm,
+            unit = unit,
+            valueTextFor = valueTextFor,
+            step = step,
         )
     } else {
         SettingsSliderRow(
             title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
             valueText = valueText, summary = summary, icon = ZhiIcons.tune, plate = SettingsPlateColors.green,
-            dialogRange = dialogRange, dialogUnit = dialogUnit,
-            dialogInitial = dialogInitial, onDialogConfirm = onDialogConfirm,
+            unit = unit, valueTextFor = valueTextFor, step = step,
         )
     }
 }

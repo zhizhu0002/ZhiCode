@@ -321,14 +321,11 @@ fun M3eThemePage(
                         summary = "调整全局界面密度，不影响系统字体设置",
                         value = theme.uiScale,
                         valueText = formatUiScale(theme.uiScale),
-                        valueTextFor = { formatUiScale(it) },
+                        valueTextFor = { (it * 100f).roundToInt().toString() },
+                        unit = "%",
+                        step = 0.01f,
                         valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
-                        commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
-                        dialogRange = (UI_SCALE_MIN * 100f).roundToInt()..(UI_SCALE_MAX * 100f).roundToInt(),
-                        dialogInitial = { (it * 100f).roundToInt() },
-                        onDialogConfirm = { pct ->
-                            onChange { s -> s.copy(uiScale = clampUiScale(pct / 100f)) }
-                        },
+                        commitValue = { scale -> onChange { it.copy(uiScale = clampUiScale(scale)) } },
                         icon = ZhiIcons.tune,
                     )
                 }

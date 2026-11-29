@@ -150,16 +150,8 @@ fun M3eSettingsPage(
                                 valueRange = WEB_RESULTS_MIN.toFloat()..WEB_RESULTS_MAX.toFloat(),
                                 steps = WEB_RESULTS_MAX - WEB_RESULTS_MIN - 1,
                                 commitValue = { onChange(draft.copy(webSearchMaxResults = it.toInt())) },
-                                dialogRange = WEB_RESULTS_MIN..WEB_RESULTS_MAX,
-                                dialogUnit = "条",
-                                dialogInitial = { it.toInt() },
-                                onDialogConfirm = { n ->
-                                    onChange(
-                                        draft.copy(
-                                            webSearchMaxResults = n.coerceIn(WEB_RESULTS_MIN, WEB_RESULTS_MAX),
-                                        ),
-                                    )
-                                },
+                                unit = "条",
+                                valueTextFor = { it.toInt().toString() },
                                 icon = ZhiIcons.listCount,
                             )
                             M3eSliderRow(
@@ -172,16 +164,8 @@ fun M3eSettingsPage(
                                 valueRange = WEB_TIMEOUT_MIN_SEC.toFloat()..WEB_TIMEOUT_MAX_SEC.toFloat(),
                                 steps = WEB_TIMEOUT_MAX_SEC - WEB_TIMEOUT_MIN_SEC - 1,
                                 commitValue = { onChange(draft.copy(webSearchTimeoutSec = it.toInt())) },
-                                dialogRange = WEB_TIMEOUT_MIN_SEC..WEB_TIMEOUT_MAX_SEC,
-                                dialogUnit = "秒",
-                                dialogInitial = { it.toInt() },
-                                onDialogConfirm = { n ->
-                                    onChange(
-                                        draft.copy(
-                                            webSearchTimeoutSec = n.coerceIn(WEB_TIMEOUT_MIN_SEC, WEB_TIMEOUT_MAX_SEC),
-                                        ),
-                                    )
-                                },
+                                unit = "秒",
+                                valueTextFor = { it.toInt().toString() },
                                 icon = ZhiIcons.timeout,
                             )
                         }

@@ -269,15 +269,8 @@ private fun ApiProfileList(
                     steps = COMPACT_PERCENT_MAX - COMPACT_PERCENT_MIN - 1,
                     valueText = "${config.autoCompactPercent}%",
                     summary = "达到当前模型上下文窗口的 ${config.autoCompactPercent}% 时触发压缩",
-                    dialogRange = COMPACT_PERCENT_MIN..COMPACT_PERCENT_MAX,
-                    dialogInitial = { it.toInt() },
-                    onDialogConfirm = { pct ->
-                        onUpdateContextAndPrompt(
-                            config.autoCompact,
-                            pct.coerceIn(COMPACT_PERCENT_MIN, COMPACT_PERCENT_MAX),
-                            config.customSystemPrompt,
-                        )
-                    },
+                    unit = "%",
+                    valueTextFor = { it.toInt().toString() },
                 )
             }
             ProviderPromptField(

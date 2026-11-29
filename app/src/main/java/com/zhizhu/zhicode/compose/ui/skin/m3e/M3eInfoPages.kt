@@ -634,15 +634,11 @@ fun M3eChatDisplayPage(
                         title = "正文字号比例",
                         value = fontScale,
                         valueText = "${(fontScale * 100).toInt()}%",
-                        valueTextFor = { "${(it * 100).toInt()}%" },
+                        valueTextFor = { "${(it * 100).toInt()}" },
+                        unit = "%",
+                        step = 0.01f,
                         valueRange = ThemeStore.CHAT_FONT_SCALE_MIN..ThemeStore.CHAT_FONT_SCALE_MAX,
                         commitValue = { s -> onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(s)) } },
-                        dialogRange = (ThemeStore.CHAT_FONT_SCALE_MIN * 100).toInt()..
-                            (ThemeStore.CHAT_FONT_SCALE_MAX * 100).toInt(),
-                        dialogInitial = { (it * 100).toInt() },
-                        onDialogConfirm = { pct ->
-                            onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(pct / 100f)) }
-                        },
                         icon = ZhiIcons.tune,
                     )
                 }

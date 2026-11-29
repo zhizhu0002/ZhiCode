@@ -2,13 +2,15 @@ package com.zhizhu.zhicode.compose.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,9 +22,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
+import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
@@ -37,12 +42,12 @@ import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
-import com.zhizhu.zhicode.compose.ui.effects.pressSink
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
@@ -211,45 +216,82 @@ internal fun SettingsToggle(
     )
 }
 
+/** 滑杆右侧的数值胶囊：± 直接改值，到边界即停在边界。 */
 @Composable
-internal fun SettingsValuePill(
+internal fun SettingsValueChip(
     text: String,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {    val scheme = MiuixTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
+    unit: String = "",
+    enabled: Boolean = true,
+    onDecrease: (() -> Unit)? = null,
+    onIncrease: (() -> Unit)? = null,
+) {
+    val scheme = MiuixTheme.colorScheme
     Surface(
-        modifier = modifier
-            .then(
-                if (onClick == null) {
-                    Modifier
-                } else {
-                    Modifier
-                        .clickable(
-                            interactionSource = source,
-                            indication = null,
-                            onClick = onClick,
-                        )
-                        .pressSink(source)
-                }
-            ),
-        shape = CircleShape,
-        color = scheme.secondaryContainer,
-        contentColor = scheme.onSecondaryContainer,
+        modifier = modifier,
+        shape = ZhiSquircle(ZhiRadius.inner),
+        color = scheme.primary,
+        contentColor = scheme.onPrimary,
     ) {
-        Text(
-            text = text,
-            // `tnum` 在 Miuix 的 Text 上通过 TextStyle 的 fontFeatureSettings 传下去。
-            style = androidx.compose.ui.text.TextStyle(
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                fontWeight = FontWeight.Medium,
-                fontFeatureSettings = "tnum",
-            ),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = text,
+                // `tnum` 在 Miuix 的 Text 上通过 TextStyle 的 fontFeatureSettings 传下去。
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+            )
+            if (unit.isNotEmpty()) {
+                Text(
+                    text = unit,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                )
+            }
+            if (onDecrease != null && onIncrease != null) {
+                ChipStepButton(icon = ZhiIcons.arrowRight, mirrored = true, enabled = enabled, onClick = onDecrease)
+                ChipStepButton(icon = ZhiIcons.arrowRight, mirrored = false, enabled = enabled, onClick = onIncrease)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipStepButton(
+    icon: Painter,
+    mirrored: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 8.dp)
+            .size(ValueChipStepSize)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = icon,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .size(ValueChipStepIconSize)
+                .graphicsLayer { if (mirrored) scaleX = -1f },
         )
     }
 }
+
+/** 胶囊内 ± 按钮的触达框。 */
+private val ValueChipStepSize = 26.dp
+
+/** 胶囊内 ± 箭头的大小。 */
+private val ValueChipStepIconSize = 16.dp
 
 @Composable
 internal fun SettingsSliderRow(
@@ -263,106 +305,84 @@ internal fun SettingsSliderRow(
     showKeyPoints: Boolean = false,
     keyPoints: List<Float>? = null,
     magnetThreshold: Float = 0.02f,
-    onClick: (() -> Unit)? = null,
-    holdDownState: Boolean = false,
     icon: Painter? = null,
     plate: Color? = null,
     commitValue: ((Float) -> Unit)? = null,
-    /** 把浮点值格式化成行尾文字的**唯一**实现。 */
+    /** 单位后缀，"%" / "条" / "秒"。 */
+    unit: String = "",
+    /** 把浮点值格式化成胶囊里的数值文字（不含单位）。 */
     valueTextFor: ((Float) -> String)? = null,
-    /** 精确输入对话框的取值范围；为 null 时行不可点。 */
-    dialogRange: IntRange? = null,
-    /** 对话框输入框的单位后缀。 */
-    dialogUnit: String = "%",
-    /** 把滑杆值换成对话框里的整数初值。 */
-    dialogInitial: ((Float) -> Int)? = null,
-    /** 对话框确定后回传整数。 */
-    onDialogConfirm: ((Int) -> Unit)? = null,
+    /** ± 的步长；<= 0 时不画 ± 按钮。 */
+    step: Float = 1f,
 ) {
     val scheme = MiuixTheme.colorScheme
 
     // 拖动中的临时值。null = 没有正在进行的拖动，此时显示外部真值。
     var draft by remember { mutableStateOf<Float?>(null) }
-    // 外部值变了（比如弹窗精确输入）就丢掉草稿，否则草稿会一直压着真值。
+    // 外部值变了就丢掉草稿，否则草稿会一直压着真值。
     LaunchedEffect(value) { draft = null }
 
     val shown = draft ?: value
-    val endActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        Text(
-            text = valueTextFor?.invoke(shown) ?: valueText,
-            fontSize = MiuixTheme.textStyles.body2.fontSize,
-            color = scheme.onSurfaceVariantActions,
-            maxLines = 1,
-        )
+    fun change(next: Float) {
+        if (commitValue != null) {
+            draft = next
+            onValueChange(next)
+        } else {
+            onValueChange(next)
+        }
     }
-    val bottom: @Composable () -> Unit = {
-        Slider(
-            value = shown,
-            onValueChange = { next ->
-                if (commitValue != null) {
-                    draft = next
-                    onValueChange(next)
-                } else {
-                    onValueChange(next)
-                }
-            },
-            onValueChangeFinished = {
-                val pending = draft
-                if (commitValue != null && pending != null) commitValue(pending)
-                draft = null
-            },
-            valueRange = valueRange,
-            steps = steps,
-            showKeyPoints = showKeyPoints,
-            keyPoints = keyPoints,
-            magnetThreshold = magnetThreshold,
-            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    fun commit(next: Float) {
+        if (commitValue != null) commitValue(next) else onValueChange(next)
+        draft = null
     }
-
-    val dialogOpen = dialogRange != null && onDialogConfirm != null && dialogInitial != null
-    var open by remember { mutableStateOf(false) }
-    val rowClick = onClick ?: if (dialogOpen) ({ open = true }) else null
-
-    if (rowClick != null) {
-        ArrowPreference(
-            title = title,
-            summary = summary,
-            summaryColor = hintColors(warn = false),
-            startAction = plateStartAction(icon, plate),
-            endActions = endActions,
-            bottomAction = bottom,
-            onClick = rowClick,
-            holdDownState = holdDownState || open,
-        )
+    // ± 到边界就停在边界，并立即落盘。
+    val decrease: (() -> Unit)? = if (step > 0f && shown > valueRange.start) {
+        { commit((shown - step).coerceAtLeast(valueRange.start)) }
     } else {
-        BasicComponent(
-            title = title,
-            titleColor = BasicComponentDefaults.titleColor(color = scheme.onBackground),
-            summary = summary,
-            summaryColor = hintColors(warn = false),
-            startAction = plateStartAction(icon, plate),
-            endActions = endActions,
-            bottomAction = bottom,
-        )
+        null
+    }
+    val increase: (() -> Unit)? = if (step > 0f && shown < valueRange.endInclusive) {
+        { commit((shown + step).coerceAtMost(valueRange.endInclusive)) }
+    } else {
+        null
     }
 
-    if (dialogOpen && open) {
-        SettingsNumberDialog(
-            show = true,
-            title = title,
-            initial = dialogInitial!!(shown),
-            range = dialogRange!!,
-            onConfirm = { typed ->
-                open = false
-                onDialogConfirm!!(typed)
-            },
-            onDismiss = { open = false },
-            suffix = dialogUnit,
-            summary = summary,
-        )
+    val bottom: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Slider(
+                value = shown,
+                onValueChange = ::change,
+                onValueChangeFinished = {
+                    val pending = draft
+                    if (commitValue != null && pending != null) commitValue(pending)
+                    draft = null
+                },
+                valueRange = valueRange,
+                steps = steps,
+                showKeyPoints = showKeyPoints,
+                keyPoints = keyPoints,
+                magnetThreshold = magnetThreshold,
+                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(12.dp))
+            SettingsValueChip(
+                text = valueTextFor?.invoke(shown) ?: valueText,
+                unit = unit,
+                onDecrease = decrease,
+                onIncrease = increase,
+            )
+        }
     }
+
+    BasicComponent(
+        title = title,
+        titleColor = BasicComponentDefaults.titleColor(color = scheme.onBackground),
+        summary = summary,
+        summaryColor = hintColors(warn = false),
+        startAction = plateStartAction(icon, plate),
+        bottomAction = bottom,
+    )
 }
 
 /** 入口型设置项（点后离开设置页去做别的事）。 */

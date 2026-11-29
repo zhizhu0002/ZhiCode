@@ -184,7 +184,9 @@ fun ChatDisplayPage(
                 summary = "只改聊天正文；按钮与图标的大小由「界面缩放」控制，两者互不影响",
                 value = theme.chatFontScale,
                 valueText = "${(theme.chatFontScale * 100).toInt()}%",
-                valueTextFor = { "${(it * 100).toInt()}%" },
+                valueTextFor = { "${(it * 100).toInt()}" },
+                unit = "%",
+                step = 0.01f,
                 // 拖动中不落盘：字号比例要重排整段 Markdown（含代码块与公式位图），
                 // 逐帧落盘会让滑杆发涩。行内草稿负责跟手显示。
                 onValueChange = { },
@@ -199,12 +201,6 @@ fun ChatDisplayPage(
                     ThemeStore.CHAT_FONT_SCALE_MAX,
                 ),
                 magnetThreshold = 0.01f,
-                dialogRange = (ThemeStore.CHAT_FONT_SCALE_MIN * 100).toInt()..
-                    (ThemeStore.CHAT_FONT_SCALE_MAX * 100).toInt(),
-                dialogInitial = { (it * 100).toInt() },
-                onDialogConfirm = { pct ->
-                    onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(pct / 100f)) }
-                },
                 icon = ZhiIcons.tune,
                 plate = SettingsPlateColors.orange,
             )

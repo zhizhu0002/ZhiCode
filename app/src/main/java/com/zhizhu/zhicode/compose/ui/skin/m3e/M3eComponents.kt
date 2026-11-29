@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
@@ -635,29 +636,39 @@ internal fun M3eSliderRow(
     icon: Painter? = null,
     /** 拖动结束时才回调；为 null 时每次移动都走 [onValueChange]。 */
     commitValue: ((Float) -> Unit)? = null,
-    /** 拖动中把草稿值格式化成行尾文字。 */
+    /** 单位后缀，"%" / "条" / "秒"。 */
+    unit: String = "",
+    /** 把浮点值格式化成胶囊里的数值文字（不含单位）。 */
     valueTextFor: ((Float) -> String)? = null,
-    /** 精确输入对话框的取值范围；为 null 时行不可点。 */
-    dialogRange: IntRange? = null,
-    /** 对话框输入框的单位后缀。 */
-    dialogUnit: String = "%",
-    /** 把滑杆值换成对话框里的整数初值。 */
-    dialogInitial: ((Float) -> Int)? = null,
-    /** 对话框确定后回传整数。 */
-    onDialogConfirm: ((Int) -> Unit)? = null,
+    /** ± 的步长；<= 0 时不画 ± 按钮。 */
+    step: Float = 1f,
 ) {
     val scheme = MaterialTheme.colorScheme
     // 拖动中的草稿。null = 没在拖动，显示外部真值。
     var draft by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(value) { draft = null }
     val shown = draft ?: value
-    val dialogOpen = dialogRange != null && onDialogConfirm != null && dialogInitial != null
-    var open by remember { mutableStateOf(false) }
-    M3eSegmentedItem(
-        index = index,
-        count = count,
-        onClick = if (dialogOpen) ({ open = true }) else null,
-    ) {
+    fun change(next: Float) {
+        if (commitValue != null) draft = next
+        onValueChange(next)
+    }
+    fun commit(next: Float) {
+        if (commitValue != null) commitValue(next) else onValueChange(next)
+        draft = null
+    }
+    // ± 到边界就停在边界，并立即落盘。
+    val decrease: (() -> Unit)? = if (step > 0f && shown > valueRange.start) {
+        { commit((shown - step).coerceAtLeast(valueRange.start)) }
+    } else {
+        null
+    }
+    val increase: (() -> Unit)? = if (step > 0f && shown < valueRange.endInclusive) {
+        { commit((shown + step).coerceAtMost(valueRange.endInclusive)) }
+    } else {
+        null
+    }
+
+    M3eSegmentedItem(index = index, count = count) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -686,21 +697,6 @@ internal fun M3eSliderRow(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = valueTextFor?.invoke(shown) ?: valueText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-                if (dialogOpen) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        painter = ZhiIcons.arrowRight,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(M3eDimens.IconSmall),
-                    )
-                }
             }
             Spacer(Modifier.height(6.dp))
             // 按格触发触感：跳过挂载时的首次发射。
@@ -710,76 +706,96 @@ internal fun M3eSliderRow(
                     .drop(1)
                     .collect { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
             }
-            Slider(
-                value = shown.coerceIn(valueRange.start, valueRange.endInclusive),
-                onValueChange = { next ->
-                    if (commitValue != null) draft = next
-                    onValueChange(next)
-                },
-                onValueChangeFinished = {
-                    val pending = draft
-                    if (commitValue != null && pending != null) commitValue(pending)
-                    draft = null
-                },
-                valueRange = valueRange,
-                steps = steps,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = shown.coerceIn(valueRange.start, valueRange.endInclusive),
+                    onValueChange = ::change,
+                    onValueChangeFinished = {
+                        val pending = draft
+                        if (commitValue != null && pending != null) commitValue(pending)
+                        draft = null
+                    },
+                    valueRange = valueRange,
+                    steps = steps,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                M3eValueChip(
+                    text = valueTextFor?.invoke(shown) ?: valueText,
+                    unit = unit,
+                    onDecrease = decrease,
+                    onIncrease = increase,
+                )
+            }
         }
     }
-
-    if (dialogOpen && open) {
-        M3eNumberDialog(
-            title = title,
-            initial = dialogInitial!!(shown),
-            range = dialogRange!!,
-            suffix = dialogUnit,
-            summary = summary,
-            onConfirm = { typed ->
-                open = false
-                onDialogConfirm!!(typed)
-            },
-            onDismiss = { open = false },
-        )
-    }
 }
 
-/** 整数输入的对话框：取值范围外的输入不提交。 */
+/** 滑杆右侧的数值胶囊：± 直接改值，到边界即停在边界。 */
 @Composable
-internal fun M3eNumberDialog(
-    title: String,
-    initial: Int,
-    range: IntRange,
-    suffix: String,
-    onConfirm: (Int) -> Unit,
-    onDismiss: () -> Unit,
-    summary: String? = null,
+internal fun M3eValueChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    unit: String = "",
+    onDecrease: (() -> Unit)? = null,
+    onIncrease: (() -> Unit)? = null,
 ) {
-    var text by remember(initial) { mutableStateOf(initial.toString()) }
-    val parsed = text.trim().toIntOrNull()
-    val valid = parsed != null && parsed in range
-    M3eDialogShell(
-        title = title,
-        onDismissRequest = onDismiss,
-        prompt = summary?.takeIf { it.isNotBlank() },
-        actions = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-            Button(
-                enabled = valid,
-                onClick = { parsed?.let(onConfirm) },
-            ) { Text("确定") }
-        },
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = scheme.primary,
+        contentColor = scheme.onPrimary,
     ) {
-        M3eDialogTextField(
-            value = text,
-            onValueChange = { text = it },
-            hint = "${range.first} – ${range.last}",
-            singleLine = true,
-            isError = !valid,
-            supportingText = "$suffix",
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+            if (unit.isNotEmpty()) {
+                Text(
+                    text = unit,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
+            if (onDecrease != null && onIncrease != null) {
+                M3eChipStepButton(mirrored = true, onClick = onDecrease)
+                M3eChipStepButton(mirrored = false, onClick = onIncrease)
+            }
+        }
+    }
+}
+
+@Composable
+private fun M3eChipStepButton(mirrored: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 8.dp)
+            .size(M3eChipStepSize)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = ZhiIcons.arrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .size(M3eChipStepIconSize)
+                .graphicsLayer { if (mirrored) scaleX = -1f },
         )
     }
 }
+
+/** 胶囊内 ± 按钮的触达框。 */
+private val M3eChipStepSize = 26.dp
+
+/** 胶囊内 ± 箭头的大小。 */
+private val M3eChipStepIconSize = 16.dp
 
 @Composable
 internal fun M3eTextFieldDialogRow(

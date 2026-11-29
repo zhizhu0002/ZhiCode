@@ -353,12 +353,8 @@ private fun NetworkPage(
                 summary = "服务未单独指定条数时用它",
                 icon = ZhiIcons.listCount,
                 plate = SettingsPlateColors.blue,
-                dialogRange = WEB_RESULTS_MIN..WEB_RESULTS_MAX,
-                dialogUnit = "条",
-                dialogInitial = { it.toInt() },
-                onDialogConfirm = { n ->
-                    onChange(draft.copy(webSearchMaxResults = n.coerceIn(WEB_RESULTS_MIN, WEB_RESULTS_MAX)))
-                },
+                unit = "条",
+                valueTextFor = { it.toInt().toString() },
             )
 
             SettingsSliderRow(
@@ -371,12 +367,8 @@ private fun NetworkPage(
                 summary = "支持 ${WEB_TIMEOUT_MIN_SEC}-${WEB_TIMEOUT_MAX_SEC} 秒",
                 icon = ZhiIcons.timeout,
                 plate = SettingsPlateColors.blue,
-                dialogRange = WEB_TIMEOUT_MIN_SEC..WEB_TIMEOUT_MAX_SEC,
-                dialogUnit = "秒",
-                dialogInitial = { it.toInt() },
-                onDialogConfirm = { n ->
-                    onChange(draft.copy(webSearchTimeoutSec = n.coerceIn(WEB_TIMEOUT_MIN_SEC, WEB_TIMEOUT_MAX_SEC)))
-                },
+                unit = "秒",
+                valueTextFor = { it.toInt().toString() },
             )
         }
     }
