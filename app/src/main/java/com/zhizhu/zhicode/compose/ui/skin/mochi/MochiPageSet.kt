@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.BuildConfig
+import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.DONATE_URL
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.RoleCardsState
@@ -351,6 +352,25 @@ object MochiPageSet : ZhiPageSet {
             onImportCancel = viewModel::cancelMcpImport,
             onTestAll = viewModel::testAllMcpServers,
             onQueryChange = viewModel::setMcpQuery,
+        )
+    }
+
+    @Composable
+    override fun ApiConfig(config: ApiConfigState?, viewModel: WorkspaceViewModel) {
+        MochiApiConfigPage(
+            config = config,
+            onDismiss = viewModel::closeApiConfig,
+            onNew = viewModel::newApiProfile,
+            onEdit = viewModel::editApiProfile,
+            onSelect = viewModel::selectApiProfile,
+            onDelete = viewModel::deleteApiProfile,
+            onDraftChange = viewModel::updateApiProfileDraft,
+            onSave = viewModel::saveApiProfile,
+            onCancelForm = viewModel::cancelApiProfileForm,
+            onApplyPreset = viewModel::applyApiPreset,
+            onFetchDraftModels = viewModel::fetchDraftModelCatalog,
+            onUpdateContextAndPrompt = viewModel::updateContextAndPromptFromApiConfig,
+            onOpenPrompts = viewModel::openPrompts,
         )
     }
 
