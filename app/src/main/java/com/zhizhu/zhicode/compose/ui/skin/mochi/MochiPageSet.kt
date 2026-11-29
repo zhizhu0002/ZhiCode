@@ -24,6 +24,7 @@ import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateUiState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.editor.EditorViewModel
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
@@ -107,6 +108,11 @@ object MochiPageSet : ZhiPageSet {
     @Composable
     override fun Oobe(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
         MochiOobePage(state = state, viewModel = viewModel)
+    }
+
+    @Composable
+    override fun Editor(viewModel: EditorViewModel, onExit: () -> Unit) {
+        MochiEditorPage(viewModel = viewModel, onExit = onExit)
     }
 
     // ------------------------------------------------------------------ 关于与更新
