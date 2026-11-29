@@ -1899,6 +1899,12 @@ class WorkspaceViewModel(
             runSlashCommand(text)
             return
         }
+        // 编辑态：改写原消息并从这里重新生成，而不是在末尾追加。
+        val editingId = _state.value.editingMessageId
+        if (editingId != null) {
+            editAndResend(editingId, text)
+            return
+        }
         /* 「只发不回复」在引擎忙的时候**没有意义**：那时本来就不发 startTurn */
         if (!waitForReply && !engine.isBusy()) {
             val userItem = ChatItem(
@@ -2005,9 +2011,45 @@ class WorkspaceViewModel(
         startTurn(buildPromptWithTextAttachments(text), imageBlocks)
     }
 
+    /** 改写一条历史用户消息，并丢掉它之后的所有条目后重新生成。 */
+    private fun editAndResend(messageId: String, text: String) {
+        val transcript = _state.value.transcript
+        val index = transcript.indexOfFirst { it.id == messageId }
+        if (index < 0) {
+            _state.update { it.copy(editingMessageId = null, message = "找不到要编辑的消息") }
+            return
+        }
+        if (engine.isBusy()) {
+            _state.update { it.copy(message = "正在生成，等这一轮结束再改", messageIsError = true) }
+            return
+        }
+        val kept = transcript.subList(0, index)
+        val edited = transcript[index].copy(body = text)
+        clearAttachments()
+        _state.update {
+            it.copy(
+                composerText = "",
+                composerTextEpoch = it.composerTextEpoch + 1,
+                editingMessageId = null,
+                slashQuery = null,
+                slashMatches = emptyList(),
+                transcript = kept + edited,
+                composerBusy = true,
+                workingStatus = "正在思考…",
+                busySessionIds = it.busySessionIds + it.activeSessionId,
+                scrollToBottomToken = it.scrollToBottomToken + 1,
+            )
+        }
+        startTurn(buildPromptWithTextAttachments(text))
+    }
+
+    /** 退出编辑态；已写进输入框的草稿保留。 */
+    fun cancelEditMessage() {
+        _state.update { it.copy(editingMessageId = null) }
+    }
+
     /** 把一条提示词交给真实引擎。 */
-    private fun startTurn(prompt: String, extraContent: JSONArray? = null) {
-        // 记下这一轮属于哪个会话。放在这里而不是各调用点：`startTurn` 是**唯一漏斗**
+    private fun startTurn(prompt: String, extraContent: JSONArray? = null) {        // 记下这一轮属于哪个会话。放在这里而不是各调用点：`startTurn` 是**唯一漏斗**
         // （普通消息与 /init 都走它），只需维护一处；错误迟到时靠它判断该不该落地。
         turnSessionId = _state.value.activeSessionId
         // 这一轮的起点，用于在回合结束时算出耗时（见 onEngineTurnComplete）。
@@ -4856,7 +4898,14 @@ class WorkspaceViewModel(
                             send()
                         }
                     }
-                    "编辑后发送" -> _state.update { it.copy(composerText = target.body, composerTextEpoch = it.composerTextEpoch + 1, message = "已放回输入框，可编辑后发送") }
+                    "编辑后发送" -> _state.update {
+                        it.copy(
+                            composerText = target.body,
+                            composerTextEpoch = it.composerTextEpoch + 1,
+                            editingMessageId = target.id,
+                            message = "正在编辑这条消息，发送后改写它",
+                        )
+                    }
                     "重试上一问", "重新生成" -> retryLastUserPrompt(target)
                     "删除" -> confirmDeleteTranscriptMessage(target)
                     else -> _state.update { it.copy(message = "不支持的操作：${option.label}") }
@@ -5066,6 +5115,8 @@ class WorkspaceViewModel(
                 transcriptLoadingOlder = false,
                 modelPicker = null,
                 modelThinkingPicker = null,
+                // 编辑目标属于上一条会话，切走就必须失效。
+                editingMessageId = null,
             )
         }
         coroutineScope {

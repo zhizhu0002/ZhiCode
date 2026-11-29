@@ -367,6 +367,8 @@ data class WorkspaceUiState(
     val transcriptRevision: Int = 0,
     val tab: WorkspaceTab = WorkspaceTab.CHAT,
     val composerText: String = "",
+    /** 正在编辑的历史消息 id；非空时发送＝改写这条而不是新增。 */
+    val editingMessageId: String? = null,
     val composerBusy: Boolean = false,
     /** 停止指令**已经发出**、但还没收到引擎的回合结束确认。 */
     val stopping: Boolean = false,

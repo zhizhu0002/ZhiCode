@@ -282,6 +282,7 @@ private fun ComposerHost(
         // 长按发送键：只发进对话流，不触发模型回复。
         onSendWithoutReply = { viewModel.sendWithoutReplyFromComposerText(textState) },
         onStop = viewModel::stop,
+        onCancelEdit = viewModel::cancelEditMessage,
         onRemoveAttachment = { viewModel.removeAttachment(it.id) },
         // `+` 菜单的四个动作
         onAttachFile = viewModel::openAttachPicker,

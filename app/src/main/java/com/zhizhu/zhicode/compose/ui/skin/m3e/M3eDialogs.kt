@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -96,10 +97,14 @@ internal fun M3eDialogTextField(
     supportingText: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    // 边框用 Modifier.border 自己画，不依赖 OutlinedTextField 的指示线。
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, if (isError) scheme.error else m3eFieldBorder(), shape),
         placeholder = { Text(hint, style = MaterialTheme.typography.bodyMedium) },
         textStyle = MaterialTheme.typography.bodyLarge,
         singleLine = singleLine,
@@ -109,10 +114,12 @@ internal fun M3eDialogTextField(
         supportingText = supportingText?.let {
             { Text(it, style = MaterialTheme.typography.bodySmall) }
         },
-        shape = MaterialTheme.shapes.small,
+        shape = shape,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = scheme.primary,
-            unfocusedBorderColor = scheme.outline,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
+            disabledBorderColor = Color.Transparent,
+            errorBorderColor = Color.Transparent,
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
         ),

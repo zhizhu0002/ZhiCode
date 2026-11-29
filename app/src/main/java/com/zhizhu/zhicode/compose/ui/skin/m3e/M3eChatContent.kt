@@ -253,6 +253,7 @@ private fun M3eComposerHost(
         onSend = { viewModel.sendFromComposerText(textState) },
         onSendWithoutReply = { viewModel.sendWithoutReplyFromComposerText(textState) },
         onStop = viewModel::stop,
+        onCancelEdit = viewModel::cancelEditMessage,
         onRemoveAttachment = { viewModel.removeAttachment(it.id) },
         onAttachFile = viewModel::openAttachPicker,
         onPickImage = { pickImage.launch(M3eImageMimeTypes.single()) },

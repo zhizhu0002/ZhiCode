@@ -37,6 +37,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
@@ -170,6 +171,7 @@ internal fun M3eComposer(
     onAddProvider: () -> Unit = {},
     onManageProviders: () -> Unit = {},
     onCompactContext: () -> Unit = {},
+    onCancelEdit: () -> Unit = {},
     debugMode: Boolean = false,
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
@@ -234,6 +236,15 @@ internal fun M3eComposer(
             )
         }
 
+        // 编辑历史消息时，输入器上方挂一条「正在编辑」提示。
+        AnimatedVisibility(
+            visible = state.editingMessageId != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            M3eEditingBanner(onCancel = onCancelEdit)
+        }
+
         M3eComposerShell(wide = wide, glass = glass) {
             Column(
                 modifier = Modifier
@@ -286,16 +297,12 @@ internal fun M3eComposer(
                     }
                 }
 
-                // 输入行：M3E 的 outlined text field。
-                //
-                // 用 `TextFieldState` 重载（material3 1.5 起提供）：文字所有权仍归
-                // [ComposerTextState]，与 Miuix 版共用同一份状态，切换 skin 不丢草稿。
-                // 输入框自带的边框。
+                // 输入框：状态与 Miuix 版共用，切换皮肤不丢草稿。
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.largeIncreased,
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, scheme.outline.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, m3eFieldBorder()),
                 ) {
                     TextField(
                         state = textState.field,
@@ -642,8 +649,37 @@ private fun M3eIconActionButton(
     }
 }
 
-// ---------------------------------------------------------------- chip
+/** 编辑态提示条。 */
+@Composable
+private fun M3eEditingBanner(onCancel: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = MaterialTheme.shapes.large,
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "正在编辑消息",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onCancel) {
+                Icon(
+                    painter = ZhiIcons.close,
+                    contentDescription = "取消编辑",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
 
+// ---------------------------------------------------------------- chip
 /** 模型 / 供应商选择 chip。M3E 里是 `shapes.small` 的 tonal 小块，不是胶囊。 */
 @Composable
 private fun M3ePickerChip(

@@ -3,6 +3,8 @@ package com.zhizhu.zhicode.compose.ui.skin.m3e
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.core.SkinTokens
 import androidx.compose.ui.unit.dp
@@ -43,4 +45,11 @@ internal fun rememberM3eSkinTokens(): SkinTokens {
             floatingCorner = 32.dp, // = shapes.extraLargeIncreased（全宽浮层档）
         )
     }
+}
+
+/** 输入框描边色。 */
+@Composable
+internal fun m3eFieldBorder(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return lerp(scheme.outline, scheme.onSurface, 0.3f)
 }

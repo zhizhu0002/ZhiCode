@@ -92,6 +92,8 @@ import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
 import com.zhizhu.zhicode.compose.model.formatTokenCountShort
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import androidx.compose.material3.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -144,6 +146,7 @@ fun Composer(
     onAddProvider: () -> Unit = {},
     onManageProviders: () -> Unit = {},
     onCompactContext: () -> Unit = {},
+    onCancelEdit: () -> Unit = {},
     debugMode: Boolean = false,
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
@@ -193,6 +196,39 @@ fun Composer(
             // 横向内缩**不在这里**做：交给 FloatingBottomShell（Common.kt）统一处理。
             .padding(top = 4.dp, bottom = 10.dp),
     ) {
+
+        /* 编辑历史消息时的提示条。 */
+        AnimatedVisibility(
+            visible = state.editingMessageId != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = ZhiSquircle(ZhiRadius.card),
+                color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "正在编辑消息",
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onCancelEdit) {
+                        top.yukonga.miuix.kmp.basic.Icon(
+                            painter = ZhiIcons.close,
+                            contentDescription = "取消编辑",
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
 
         /* 排队中的预输入。 */
         AnimatedVisibility(
