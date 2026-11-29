@@ -150,7 +150,7 @@ internal fun M3eChatContent(
             val shellMotion = MaterialTheme.motionScheme
             AnimatedVisibility(
                 visible = floating,
-                enter = slideInVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
+                enter = slideInVertically(shellMotion.defaultSpatialSpec()) { it / 2 } +
                     fadeIn(shellMotion.defaultEffectsSpec()),
                 exit = slideOutVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
                     fadeOut(shellMotion.fastEffectsSpec()),

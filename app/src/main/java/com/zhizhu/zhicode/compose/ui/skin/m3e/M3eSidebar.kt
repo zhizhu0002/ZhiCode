@@ -1,5 +1,4 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -79,9 +78,10 @@ import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.SidebarState
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import java.io.File
 import androidx.compose.ui.unit.Dp
-
 @Composable
 internal fun M3eSidebarHost(
     state: WorkspaceUiState,
@@ -109,7 +109,6 @@ internal fun M3eSidebarHost(
         modifier = modifier,
     )
 }
-
 @Composable
 private fun M3eSidebar(
     state: SidebarState,
@@ -132,6 +131,7 @@ private fun M3eSidebar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val itemMotion = skinMotion()
     var searchVisible by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var addDialogOpen by remember { mutableStateOf(false) }
@@ -176,7 +176,6 @@ private fun M3eSidebar(
             emptyList()
         }
     }
-
     Surface(modifier = modifier, color = scheme.surfaceContainerLow) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Row(
@@ -247,7 +246,6 @@ private fun M3eSidebar(
                     iconSize = 19.dp,
                 )
             }
-
             // 搜索框进/出：位置与尺寸走 spatial，透明度走 effects
             val motion = MaterialTheme.motionScheme
             AnimatedVisibility(
@@ -265,7 +263,6 @@ private fun M3eSidebar(
                         .padding(horizontal = SidebarInset, vertical = 4.dp),
                 )
             }
-
             LazyColumn(
                 modifier = Modifier
                     .weight(1f, fill = true)
@@ -279,8 +276,7 @@ private fun M3eSidebar(
                             text = if (query.isBlank()) "暂无会话，点击工作区右侧 + 开始对话" else "没有匹配的工作区或会话",
                             color = scheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier
-                                .animateItem()
+                            modifier = animatedItem(itemMotion)
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
@@ -300,7 +296,7 @@ private fun M3eSidebar(
                                 renamingWorkspace = group
                             },
                             onRemove = { onRemoveWorkspace(group.path) },
-                            modifier = Modifier.animateItem(),
+                            modifier = animatedItem(itemMotion),
                         )
                     }
                     if (group.expanded) {
@@ -317,7 +313,7 @@ private fun M3eSidebar(
                                 onActions = { onSessionActions(session) },
                                 onSelectAction = onSessionActionSelect,
                                 onDismissActions = onDismissSessionActions,
-                                modifier = Modifier.animateItem(),
+                                modifier = animatedItem(itemMotion),
                             )
                         }
                         if (group.hiddenCount > 0) {
@@ -326,9 +322,8 @@ private fun M3eSidebar(
                                     text = "显示更多会话 (${group.hiddenCount})",
                                     color = scheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier
+                                    modifier = animatedItem(itemMotion)
                                         .fillMaxWidth()
-                                        .animateItem()
                                         .clip(RoundedCornerShape(SidebarRowCorner))
                                         .clickable {
                                             watermarks[group.key] = (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) + COLLAPSED_SESSION_LIMIT
@@ -342,9 +337,8 @@ private fun M3eSidebar(
                                     text = "收起部分会话",
                                     color = scheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier
+                                    modifier = animatedItem(itemMotion)
                                         .fillMaxWidth()
-                                        .animateItem()
                                         .clip(RoundedCornerShape(SidebarRowCorner))
                                         .clickable { watermarks.remove(group.key) }
                                         .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -354,7 +348,6 @@ private fun M3eSidebar(
                     }
                 }
             }
-
             Text(
                 text = "更多",
                 style = MaterialTheme.typography.labelMedium,
@@ -378,7 +371,6 @@ private fun M3eSidebar(
             }
         }
     }
-
     if (addDialogOpen) {
         M3eDialogShell(
             title = "选择工作区目录",
@@ -550,7 +542,6 @@ private fun M3eSidebar(
             }
         }
     }
-
     val activeRenameTarget = renamingWorkspace
     if (activeRenameTarget != null) {
         M3eDialogShell(
@@ -575,7 +566,6 @@ private fun M3eSidebar(
         }
     }
 }
-
 @Composable
 private fun SidebarIconButton(
     icon: Painter,
@@ -592,7 +582,6 @@ private fun SidebarIconButton(
         )
     }
 }
-
 @Composable
 private fun SidebarMenuCheck(checked: Boolean) {
     if (checked) {
@@ -601,7 +590,6 @@ private fun SidebarMenuCheck(checked: Boolean) {
         Spacer(Modifier.size(M3eDimens.IconSmall))
     }
 }
-
 @Composable
 private fun SidebarSearchField(
     query: String,
@@ -650,7 +638,6 @@ private fun SidebarSearchField(
         }
     }
 }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkspaceHeaderRow(
@@ -706,7 +693,6 @@ private fun WorkspaceHeaderRow(
                         withStyle(
                             SpanStyle(
                                 color = scheme.onSurfaceVariant.copy(alpha = 0.78f),
-
                                 fontWeight = FontWeight.Normal,
                             ),
                         ) {
@@ -739,7 +725,6 @@ private fun WorkspaceHeaderRow(
         )
     }
 }
-
 @Composable
 private fun WorkspaceMenu(
     expanded: Boolean,
@@ -771,7 +756,6 @@ private fun WorkspaceMenu(
         }
     }
 }
-
 @Composable
 private fun SidebarGroup(content: @Composable ColumnScope.() -> Unit) {
     Card(
@@ -782,7 +766,6 @@ private fun SidebarGroup(content: @Composable ColumnScope.() -> Unit) {
         content = content,
     )
 }
-
 @Composable
 private fun SidebarRow(
     label: String,
@@ -820,7 +803,6 @@ private fun SidebarRow(
         )
     }
 }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SessionRow(
@@ -897,7 +879,6 @@ private fun SessionRow(
         )
     }
 }
-
 @Composable
 private fun SessionActionMenu(
     state: WorkspaceUiState,
@@ -917,7 +898,6 @@ private fun SessionActionMenu(
         }
     }
 }
-
 private val SidebarInset = 12.dp
 private val SidebarRowInsideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 private val SidebarRowMinHeight = M3eDimens.RowSingle

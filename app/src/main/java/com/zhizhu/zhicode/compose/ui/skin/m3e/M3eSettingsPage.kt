@@ -149,16 +149,16 @@ fun M3eSettingsPage(
                                 summary = "服务未单独指定条数时使用",
                                 valueRange = WEB_RESULTS_MIN.toFloat()..WEB_RESULTS_MAX.toFloat(),
                                 steps = WEB_RESULTS_MAX - WEB_RESULTS_MIN - 1,
-                                onValueChange = { onChange(draft.copy(webSearchMaxResults = it.toInt())) },
-                                inputText = { it.toInt().toString() },
-                                onInputCommit = { typed ->
-                                    typed.trim().toIntOrNull()?.let { n ->
-                                        onChange(
-                                            draft.copy(
-                                                webSearchMaxResults = n.coerceIn(WEB_RESULTS_MIN, WEB_RESULTS_MAX),
-                                            ),
-                                        )
-                                    }
+                                commitValue = { onChange(draft.copy(webSearchMaxResults = it.toInt())) },
+                                dialogRange = WEB_RESULTS_MIN..WEB_RESULTS_MAX,
+                                dialogUnit = "条",
+                                dialogInitial = { it.toInt() },
+                                onDialogConfirm = { n ->
+                                    onChange(
+                                        draft.copy(
+                                            webSearchMaxResults = n.coerceIn(WEB_RESULTS_MIN, WEB_RESULTS_MAX),
+                                        ),
+                                    )
                                 },
                                 icon = ZhiIcons.listCount,
                             )
@@ -171,16 +171,16 @@ fun M3eSettingsPage(
                                 summary = "支持 ${WEB_TIMEOUT_MIN_SEC}-${WEB_TIMEOUT_MAX_SEC} 秒",
                                 valueRange = WEB_TIMEOUT_MIN_SEC.toFloat()..WEB_TIMEOUT_MAX_SEC.toFloat(),
                                 steps = WEB_TIMEOUT_MAX_SEC - WEB_TIMEOUT_MIN_SEC - 1,
-                                onValueChange = { onChange(draft.copy(webSearchTimeoutSec = it.toInt())) },
-                                inputText = { it.toInt().toString() },
-                                onInputCommit = { typed ->
-                                    typed.trim().toIntOrNull()?.let { n ->
-                                        onChange(
-                                            draft.copy(
-                                                webSearchTimeoutSec = n.coerceIn(WEB_TIMEOUT_MIN_SEC, WEB_TIMEOUT_MAX_SEC),
-                                            ),
-                                        )
-                                    }
+                                commitValue = { onChange(draft.copy(webSearchTimeoutSec = it.toInt())) },
+                                dialogRange = WEB_TIMEOUT_MIN_SEC..WEB_TIMEOUT_MAX_SEC,
+                                dialogUnit = "秒",
+                                dialogInitial = { it.toInt() },
+                                onDialogConfirm = { n ->
+                                    onChange(
+                                        draft.copy(
+                                            webSearchTimeoutSec = n.coerceIn(WEB_TIMEOUT_MIN_SEC, WEB_TIMEOUT_MAX_SEC),
+                                        ),
+                                    )
                                 },
                                 icon = ZhiIcons.timeout,
                             )

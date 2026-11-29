@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.effects
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.platform.LocalView
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 
 @Composable
@@ -70,7 +72,11 @@ fun Modifier.pressSink(
     pressedScale: Float = 0.97f,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale = if (pressed) pressedScale else 1f
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = skinMotion().pressSpec,
+        label = "pressSink",
+    )
     return this.then(
         Modifier.graphicsLayer {
             scaleX = scale
@@ -82,9 +88,13 @@ fun Modifier.pressSink(
 @Composable
 fun Modifier.selfPressSink(pressedScale: Float = 0.97f): Modifier {
     var pressed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = skinMotion().pressSpec,
+        label = "selfPressSink",
+    )
     return this
         .graphicsLayer {
-            val scale = if (pressed) pressedScale else 1f
             scaleX = scale
             scaleY = scale
         }

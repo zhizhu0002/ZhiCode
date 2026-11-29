@@ -1,6 +1,8 @@
 package com.zhizhu.zhicode.compose.ui
 
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
@@ -45,6 +47,13 @@ object ZhiMotion {
     /** 颜色/透明度淡变：与淡出同一条（150ms + `SinOutEasing`）。 */
     val colorSpec: FiniteAnimationSpec<Color> =
         tween(FADE_OUT_MILLIS, easing = SinOutEasing)
+
+    /** 循环闪烁（光标、呼吸点）：与淡入同一条曲线。 */
+    val pulseSpec: DurationBasedAnimationSpec<Float> =
+        tween(FADE_IN_MILLIS, easing = SinOutEasing)
+
+    /** `AnimatedContent` 的内容尺寸转场。 */
+    val sizeTransform: SizeTransform = SizeTransform(sizeAnimationSpec = { _, _ -> sizeSpec })
 
     /** 连续量（进度、比例）的收敛：`folmeSpring(1.0f, 0.3f)` —— TopAppBar 折叠同款 */
     val progressSpec: AnimationSpec<Float> = folmeSpring(damping = 1.0f, response = 0.3f)

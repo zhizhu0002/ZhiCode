@@ -2,7 +2,6 @@ package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -152,8 +151,7 @@ internal fun M3eWorkspacePage(
         snapshotFlow { navBarHideTarget.floatValue }.collect { target ->
             navBarHideAnim.animateTo(
                 targetValue = target,
-                // 导航栏随滚动收起/展开，位置变化走 spatial 的 fast 档
-                animationSpec = navBarMotion.fastSpatialSpec(),
+                animationSpec = navBarMotion.defaultSpatialSpec(),
             )
         }
     }

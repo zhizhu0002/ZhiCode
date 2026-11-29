@@ -323,15 +323,11 @@ fun M3eThemePage(
                         valueText = formatUiScale(theme.uiScale),
                         valueTextFor = { formatUiScale(it) },
                         valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
-                        onValueChange = { },
                         commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
-                        inputText = { (it * 100f).roundToInt().toString() },
-                        onInputCommit = { typed ->
-                            typed.trim().toIntOrNull()?.let { pct ->
-                                onChange { s ->
-                                    s.copy(uiScale = clampUiScale(pct / 100f))
-                                }
-                            }
+                        dialogRange = (UI_SCALE_MIN * 100f).roundToInt()..(UI_SCALE_MAX * 100f).roundToInt(),
+                        dialogInitial = { (it * 100f).roundToInt() },
+                        onDialogConfirm = { pct ->
+                            onChange { s -> s.copy(uiScale = clampUiScale(pct / 100f)) }
                         },
                         icon = ZhiIcons.tune,
                     )
@@ -374,7 +370,7 @@ private fun M3ePresetPaletteCard(
                         val interaction = remember { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
                         val corner by animateDpAsState(
-                            targetValue = if (pressed) 20.dp else 16.dp,
+                            targetValue = if (pressed) M3eDimens.SegmentPressed else M3eDimens.SegmentInner,
                             animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                             label = "presetCorner",
                         )

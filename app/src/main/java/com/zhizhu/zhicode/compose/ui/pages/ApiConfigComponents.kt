@@ -69,7 +69,8 @@ import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
 import com.zhizhu.zhicode.compose.ui.settings.SettingsLoadingHint
-import com.zhizhu.zhicode.compose.ui.settings.SettingsNumberField
+import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
+import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSubPage
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextDraft
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextField
@@ -83,7 +84,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -433,12 +433,14 @@ internal fun ProviderSlider(
     steps: Int,
     valueText: String,
     summary: String,
-    startAction: @Composable () -> Unit,
-    insideMargin: PaddingValues,
-    /** 行尾输入框里显示的文本；为 null 时显示只读胶囊。 */
-    inputText: ((Float) -> String)? = null,
-    /** 行尾输入框失焦时回调原文。 */
-    onInputCommit: ((String) -> Unit)? = null,
+    /** 精确输入对话框的取值范围；为 null 时显示只读文字、行不可点。 */
+    dialogRange: IntRange? = null,
+    /** 对话框输入框的单位后缀。 */
+    dialogUnit: String = "%",
+    /** 把滑杆值换成对话框里的整数初值。 */
+    dialogInitial: ((Float) -> Int)? = null,
+    /** 对话框确定后回传整数。 */
+    onDialogConfirm: ((Int) -> Unit)? = null,
 ) {
     if (useExpressiveComponents()) {
         M3eSliderRow(
@@ -452,18 +454,17 @@ internal fun ProviderSlider(
             steps = steps,
             summary = summary,
             icon = ZhiIcons.tune,
-            inputText = inputText,
-            onInputCommit = onInputCommit,
+            dialogRange = dialogRange,
+            dialogUnit = dialogUnit,
+            dialogInitial = dialogInitial,
+            onDialogConfirm = onDialogConfirm,
         )
     } else {
-        SliderPreference(
+        SettingsSliderRow(
             title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
-            valueText = valueText, summary = summary, startAction = startAction, insideMargin = insideMargin,
-            endActions = if (inputText != null && onInputCommit != null) {
-                { SettingsNumberField(text = inputText(value), onCommit = onInputCommit) }
-            } else {
-                null
-            },
+            valueText = valueText, summary = summary, icon = ZhiIcons.tune, plate = SettingsPlateColors.green,
+            dialogRange = dialogRange, dialogUnit = dialogUnit,
+            dialogInitial = dialogInitial, onDialogConfirm = onDialogConfirm,
         )
     }
 }

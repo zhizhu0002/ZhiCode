@@ -324,7 +324,7 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
             val searchMotion = MaterialTheme.motionScheme
             AnimatedVisibility(
                 visible = searchVisible,
-                enter = slideInVertically(searchMotion.fastSpatialSpec()) { -it } +
+                enter = slideInVertically(searchMotion.defaultSpatialSpec()) { -it } +
                     fadeIn(searchMotion.defaultEffectsSpec()),
                 exit = slideOutVertically(searchMotion.fastSpatialSpec()) { -it } +
                     fadeOut(searchMotion.fastEffectsSpec()),

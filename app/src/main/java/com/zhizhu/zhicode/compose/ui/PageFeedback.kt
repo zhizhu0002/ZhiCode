@@ -53,10 +53,11 @@ fun PageFeedback(
         }
     }
 
+    val motion = skinMotion()
     AnimatedVisibility(
         visible = message != null,
-        enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } + fadeIn(ZhiMotion.fadeInSpec),
-        exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } + fadeOut(ZhiMotion.fadeOutSpec),
+        enter = slideInVertically(motion.enterSpec) { it / 2 } + fadeIn(motion.fadeInSpec),
+        exit = slideOutVertically(motion.exitSpec) { it / 2 } + fadeOut(motion.fadeOutSpec),
         modifier = modifier,
     ) {
         val text = shown ?: return@AnimatedVisibility

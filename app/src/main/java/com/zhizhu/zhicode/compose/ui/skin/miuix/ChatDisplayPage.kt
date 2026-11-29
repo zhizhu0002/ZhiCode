@@ -199,6 +199,12 @@ fun ChatDisplayPage(
                     ThemeStore.CHAT_FONT_SCALE_MAX,
                 ),
                 magnetThreshold = 0.01f,
+                dialogRange = (ThemeStore.CHAT_FONT_SCALE_MIN * 100).toInt()..
+                    (ThemeStore.CHAT_FONT_SCALE_MAX * 100).toInt(),
+                dialogInitial = { (it * 100).toInt() },
+                onDialogConfirm = { pct ->
+                    onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(pct / 100f)) }
+                },
                 icon = ZhiIcons.tune,
                 plate = SettingsPlateColors.orange,
             )

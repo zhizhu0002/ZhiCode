@@ -568,7 +568,7 @@ fun M3eChatDisplayPage(
                                     val interaction = remember { MutableInteractionSource() }
                                     val pressed by interaction.collectIsPressedAsState()
                                     val cellCorner by animateDpAsState(
-                                        targetValue = if (pressed) 20.dp else 16.dp,
+                                        targetValue = if (pressed) M3eDimens.SegmentPressed else M3eDimens.SegmentInner,
                                         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                                         label = "fontCellCorner",
                                     )
@@ -636,12 +636,12 @@ fun M3eChatDisplayPage(
                         valueText = "${(fontScale * 100).toInt()}%",
                         valueTextFor = { "${(it * 100).toInt()}%" },
                         valueRange = ThemeStore.CHAT_FONT_SCALE_MIN..ThemeStore.CHAT_FONT_SCALE_MAX,
-                        onValueChange = { s -> onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(s)) } },
-                        inputText = { (it * 100).toInt().toString() },
-                        onInputCommit = { typed ->
-                            typed.trim().toIntOrNull()?.let { pct ->
-                                onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(pct / 100f)) }
-                            }
+                        commitValue = { s -> onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(s)) } },
+                        dialogRange = (ThemeStore.CHAT_FONT_SCALE_MIN * 100).toInt()..
+                            (ThemeStore.CHAT_FONT_SCALE_MAX * 100).toInt(),
+                        dialogInitial = { (it * 100).toInt() },
+                        onDialogConfirm = { pct ->
+                            onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(pct / 100f)) }
                         },
                         icon = ZhiIcons.tune,
                     )

@@ -47,7 +47,9 @@ import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MAX
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MIN
 import com.zhizhu.zhicode.compose.model.ModelOption
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
-import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPageKey
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPageStack
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
@@ -194,7 +196,7 @@ private fun ApiProfileList(
                 val active = profile.id == config.activeId
                 val titleColor by animateColorAsState(
                     targetValue = if (active) scheme.primary else scheme.onBackground,
-                    animationSpec = ZhiMotion.colorSpec,
+                    animationSpec = skinMotion().colorSpec,
                     label = "apiProfileTitle",
                 )
                 ProviderRow(
@@ -254,8 +256,8 @@ private fun ApiProfileList(
             )
             AnimatedVisibility(
                 visible = config.autoCompact,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = skinMotion().expandIn(),
+                exit = skinMotion().expandOut(),
             ) {
                 ProviderSlider(
                     title = "自动压缩上限（50-100%）",
@@ -267,17 +269,14 @@ private fun ApiProfileList(
                     steps = COMPACT_PERCENT_MAX - COMPACT_PERCENT_MIN - 1,
                     valueText = "${config.autoCompactPercent}%",
                     summary = "达到当前模型上下文窗口的 ${config.autoCompactPercent}% 时触发压缩",
-                    startAction = { ProviderPlate(icon = ZhiIcons.tune, color = SettingsPlateColors.green) },
-                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    inputText = { it.toInt().toString() },
-                    onInputCommit = { typed ->
-                        typed.trim().toIntOrNull()?.let { pct ->
-                            onUpdateContextAndPrompt(
-                                config.autoCompact,
-                                pct.coerceIn(COMPACT_PERCENT_MIN, COMPACT_PERCENT_MAX),
-                                config.customSystemPrompt,
-                            )
-                        }
+                    dialogRange = COMPACT_PERCENT_MIN..COMPACT_PERCENT_MAX,
+                    dialogInitial = { it.toInt() },
+                    onDialogConfirm = { pct ->
+                        onUpdateContextAndPrompt(
+                            config.autoCompact,
+                            pct.coerceIn(COMPACT_PERCENT_MIN, COMPACT_PERCENT_MAX),
+                            config.customSystemPrompt,
+                        )
                     },
                 )
             }
@@ -351,7 +350,7 @@ private fun PresetPickerStep(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .animateContentSize(),
+            .animateContentSize(animationSpec = skinMotion().sizeSpec),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ProviderCard(
@@ -397,7 +396,11 @@ private fun PresetPickerStep(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(visible = query.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = fadeIn(skinMotion().fadeInSpec),
+                exit = fadeOut(skinMotion().fadeOutSpec),
+            ) {
                 ProviderIconButton(
                     icon = ZhiIcons.close,
                     description = "清空搜索",
@@ -417,12 +420,12 @@ private fun PresetPickerStep(
                 val isSelected = tab == selectedTab
                 val chipBg by animateColorAsState(
                     targetValue = if (isSelected) scheme.primary else scheme.surfaceContainer,
-                    animationSpec = ZhiMotion.colorSpec,
+                    animationSpec = skinMotion().colorSpec,
                     label = "presetCatBg",
                 )
                 val chipFg by animateColorAsState(
                     targetValue = if (isSelected) scheme.onPrimary else scheme.onBackground,
-                    animationSpec = ZhiMotion.colorSpec,
+                    animationSpec = skinMotion().colorSpec,
                     label = "presetCatFg",
                 )
                 Box(
@@ -843,8 +846,8 @@ private fun ApiProfileForm(
 
                 AnimatedVisibility(
                     visible = isExpanded,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
+                    enter = skinMotion().expandIn(),
+                    exit = skinMotion().expandOut(),
                 ) {
                     PiModelCardEditor(
                         model = modelCfg,
@@ -949,7 +952,11 @@ private fun ApiProfileForm(
                 },
                 onClick = { advancedExpanded = !advancedExpanded },
             )
-            AnimatedVisibility(visible = advancedExpanded) {
+            AnimatedVisibility(
+                visible = advancedExpanded,
+                enter = fadeIn(skinMotion().fadeInSpec),
+                exit = fadeOut(skinMotion().fadeOutSpec),
+            ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     RequestHeadersKvEditor(
                         rawJson = draft.extraHeaders,
@@ -1092,8 +1099,8 @@ private fun PiModelCardEditor(
             )
             AnimatedVisibility(
                 visible = thinkingMapExpanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = skinMotion().expandIn(),
+                exit = skinMotion().expandOut(),
             ) {
                 val configuredLevels = PiThinkingLevel.entries.filter { it in model.thinkingLevelMap }
                 val remainingLevels = PiThinkingLevel.entries.filter { it !in model.thinkingLevelMap }

@@ -80,6 +80,8 @@ import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.ZhiSmallPill
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.rememberFingerTracker
@@ -520,7 +522,7 @@ fun ChatList(
                 if (members.isEmpty()) return@items
                 Box(
                     modifier = Modifier
-                        .animateItem(fadeOutSpec = null)
+                        .animateItem(placementSpec = skinMotion().enterSpec, fadeOutSpec = null)
                         .padding(end = 14.dp)
                         // 回合容器：反编译版是 `margins(0, dp(10), 0, dp(14))`。
                         .then(
@@ -855,7 +857,7 @@ private fun AnimatedMember(
     LaunchedEffect(Unit) {
         progress.animateTo(
             1f,
-            animationSpec = tween(ZhiMotion.FADE_IN_MILLIS, easing = SinOutEasing),
+            animationSpec = ZhiMotion.fadeInSpec,
         )
         done = true
     }

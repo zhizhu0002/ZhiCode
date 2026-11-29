@@ -55,9 +55,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
-/** 行尾数字输入框宽度。 */
-private val SettingsNumberFieldWidth = 88.dp
-
 /** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card]，间距照官方 `SettingsPage` */
 @Composable
 internal fun SettingsGroup(
@@ -254,30 +251,11 @@ internal fun SettingsValuePill(
     }
 }
 
-/** 行尾的数字输入框：失焦时把原文交给 [onCommit]。 */
-@Composable
-internal fun SettingsNumberField(
-    text: String,
-    onCommit: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var draft by remember(text) { mutableStateOf(text) }
-    ZhiTextField(
-        value = draft,
-        onValueChange = { draft = it },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier
-            .width(SettingsNumberFieldWidth)
-            .onFocusChanged { if (!it.isFocused) onCommit(draft) },
-    )
-}
-
 @Composable
 internal fun SettingsSliderRow(
     title: String,
     value: Float,
-    onValueChange: (Float) -> Unit,
+    onValueChange: (Float) -> Unit = {},
     valueRange: ClosedFloatingPointRange<Float>,
     valueText: String,
     summary: String? = null,
@@ -290,14 +268,16 @@ internal fun SettingsSliderRow(
     icon: Painter? = null,
     plate: Color? = null,
     commitValue: ((Float) -> Unit)? = null,
-    /** 值胶囊是否可点（打开精确输入）。为 null 时胶囊不可点、也不会有箭头。 */
-    onValueClick: (() -> Unit)? = null,
-    /** 把浮点值格式化成胶囊文字的**唯一**实现。 */
+    /** 把浮点值格式化成行尾文字的**唯一**实现。 */
     valueTextFor: ((Float) -> String)? = null,
-    /** 行尾输入框里显示的文本。为 null 时显示只读胶囊。 */
-    inputText: ((Float) -> String)? = null,
-    /** 行尾输入框失焦时回调原文。 */
-    onInputCommit: ((String) -> Unit)? = null,
+    /** 精确输入对话框的取值范围；为 null 时行不可点。 */
+    dialogRange: IntRange? = null,
+    /** 对话框输入框的单位后缀。 */
+    dialogUnit: String = "%",
+    /** 把滑杆值换成对话框里的整数初值。 */
+    dialogInitial: ((Float) -> Int)? = null,
+    /** 对话框确定后回传整数。 */
+    onDialogConfirm: ((Int) -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
 
@@ -308,14 +288,12 @@ internal fun SettingsSliderRow(
 
     val shown = draft ?: value
     val endActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        if (inputText != null && onInputCommit != null) {
-            SettingsNumberField(text = inputText(shown), onCommit = onInputCommit)
-        } else {
-            SettingsValuePill(
-                text = valueTextFor?.invoke(shown) ?: valueText,
-                onClick = onValueClick,
-            )
-        }
+        Text(
+            text = valueTextFor?.invoke(shown) ?: valueText,
+            fontSize = MiuixTheme.textStyles.body2.fontSize,
+            color = scheme.onSurfaceVariantActions,
+            maxLines = 1,
+        )
     }
     val bottom: @Composable () -> Unit = {
         Slider(
@@ -343,7 +321,11 @@ internal fun SettingsSliderRow(
         )
     }
 
-    if (onClick != null) {
+    val dialogOpen = dialogRange != null && onDialogConfirm != null && dialogInitial != null
+    var open by remember { mutableStateOf(false) }
+    val rowClick = onClick ?: if (dialogOpen) ({ open = true }) else null
+
+    if (rowClick != null) {
         ArrowPreference(
             title = title,
             summary = summary,
@@ -351,8 +333,8 @@ internal fun SettingsSliderRow(
             startAction = plateStartAction(icon, plate),
             endActions = endActions,
             bottomAction = bottom,
-            onClick = onClick,
-            holdDownState = holdDownState,
+            onClick = rowClick,
+            holdDownState = holdDownState || open,
         )
     } else {
         BasicComponent(
@@ -363,6 +345,22 @@ internal fun SettingsSliderRow(
             startAction = plateStartAction(icon, plate),
             endActions = endActions,
             bottomAction = bottom,
+        )
+    }
+
+    if (dialogOpen && open) {
+        SettingsNumberDialog(
+            show = true,
+            title = title,
+            initial = dialogInitial!!(shown),
+            range = dialogRange!!,
+            onConfirm = { typed ->
+                open = false
+                onDialogConfirm!!(typed)
+            },
+            onDismiss = { open = false },
+            suffix = dialogUnit,
+            summary = summary,
         )
     }
 }

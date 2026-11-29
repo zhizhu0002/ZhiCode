@@ -73,6 +73,8 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.core.breadcrumbCrumbs
 import com.zhizhu.zhicode.compose.ui.panes.fileInfoLine
 import kotlinx.coroutines.Job
@@ -178,7 +180,7 @@ private fun M3eFileBrowser(
                 transitionSpec = {
                     val forward = targetState
                     (fadeIn(motion.defaultEffectsSpec()) +
-                        slideInHorizontally(motion.fastSpatialSpec()) { w ->
+                        slideInHorizontally(motion.defaultSpatialSpec()) { w ->
                             if (forward) w / 6 else -w / 6
                         }).togetherWith(
                         fadeOut(motion.fastEffectsSpec()) +
@@ -426,7 +428,7 @@ private fun M3eFileBrowser(
                             }
                         },
                         onLongPress = { viewModel.longPressFileEntry(entry) },
-                        modifier = Modifier.animateItem(),
+                        modifier = animatedItem(skinMotion()),
                     )
                 }
             }
