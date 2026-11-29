@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +55,66 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.ui.floatingNavSheetInset
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
+
+/** 消息操作项。 */
+private data class M3eMessageAction(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.painter.Painter,
+    val destructive: Boolean = false,
+)
+
+/** 按文案取图标与危险标记。 */
+@Composable
+private fun m3eMessageActions(labels: List<String>): List<M3eMessageAction> = labels.map { label ->
+    when {
+        label.contains("删除") -> M3eMessageAction(label, ZhiIcons.delete, destructive = true)
+        label.contains("重新生成") -> M3eMessageAction(label, ZhiIcons.refresh)
+        label.contains("编辑") -> M3eMessageAction(label, ZhiIcons.edit)
+        label.contains("再次发送") -> M3eMessageAction(label, ZhiIcons.send)
+        else -> M3eMessageAction(label, ZhiIcons.copy)
+    }
+}
+
+/** 消息操作面板：分段列表 + 图标，删除项走 errorContainer。 */
+@Composable
+internal fun M3eMessageActionSheet(
+    labels: List<String>,
+    open: Boolean,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val actions = m3eMessageActions(labels)
+    M3eSheetHost(open = open, onDismissRequest = onDismiss) {
+        M3eSegmentedColumn(modifier = Modifier.padding(bottom = 8.dp + floatingNavSheetInset())) {
+            actions.forEachIndexed { index, action ->
+                M3eSegmentedItem(
+                    index = index,
+                    count = actions.size,
+                    onClick = {
+                        onSelect(index)
+                        onDismiss()
+                    },
+                    containerColor = if (action.destructive) scheme.errorContainer else scheme.surfaceContainerLow,
+                    contentColor = if (action.destructive) scheme.onErrorContainer else scheme.onSurface,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = action.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(action.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,7 +234,7 @@ internal fun M3eChoiceOverlay(
 /** 抽屉外壳，退场时等滑完再移出组合。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun M3eSheetHost(
+internal fun M3eSheetHost(
     open: Boolean,
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,

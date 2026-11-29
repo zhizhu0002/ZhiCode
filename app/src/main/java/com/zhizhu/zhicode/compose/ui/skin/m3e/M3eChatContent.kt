@@ -45,7 +45,6 @@ import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import com.zhizhu.zhicode.compose.ui.LocalNavBarProgress
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
-import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import androidx.compose.ui.unit.DpOffset
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
@@ -288,31 +287,24 @@ private val M3eSystemFileMimeTypes = arrayOf(listOf("*", "*").joinToString("/"))
 /**
  * 长按动作菜单的宿主。
  *
- * 与 `skin/miuix/ChatPage.kt` 的 `ZhiAnchoredMenuHost` 是同一份判据，但那里不能
- * 直接用 —— 它在 miuix 包里，会让 M3E 反向依赖 Miuix。菜单本体
- * `ZhiAnchoredActionMenu` 本来就在 `ui/Common.kt`（两套皮肤共用），
- * 这里只需要那段「什么时候开、锚在哪」的接线。
+ * 只做「什么时候开、锚在哪一条」的判定，面板本体是
+ * [M3eMessageActionSheet]（底部抽屉，见 `M3eOverlays.kt`）。
  */
 @Composable
 private fun M3eAnchoredMenuHost(
     state: WorkspaceUiState,
     viewModel: WorkspaceViewModel,
     anchorId: String,
-    fingerOffset: DpOffset?,
+    @Suppress("UNUSED_PARAMETER") fingerOffset: DpOffset?,
 ) {
     val picker = state.choicePicker
-    // 菜单从手指位置长出来，而退场动画期间 choicePicker 已经是 null —— 不兜住的话，
-    // 面板会在退场那几帧里弹回条目左上角再消失。
+    // 退场期间 choicePicker 已经是 null —— 不兜住的话抽屉会先空掉再滑走。
     val shownPicker = rememberLastNonNull(picker) ?: return
-    val open = picker != null && picker.isActionMenu && picker.anchorId == anchorId
     if (!shownPicker.isActionMenu || shownPicker.anchorId != anchorId) return
-    ZhiAnchoredActionMenu(
-        // 不套 `if`：退出动画需要浮层常驻组合（见 ZhiAnchoredActionMenu 的说明）。
-        open = open,
+    M3eMessageActionSheet(
         labels = shownPicker.options.map { it.label },
+        open = picker != null && picker.anchorId == anchorId,
         onSelect = viewModel::onChoiceSelected,
         onDismiss = viewModel::dismissChoicePicker,
-        // 非空时面板从**手指那一点**长出来；为空则退回贴条目锚定。
-        fingerOffset = fingerOffset,
     )
 }

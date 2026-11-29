@@ -279,6 +279,7 @@ internal fun M3eSegmentedItem(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable () -> Unit,
 ) {
     val baseCorners = m3eSegmentCorners(index, count)
@@ -318,7 +319,7 @@ internal fun M3eSegmentedItem(
             ),
         shape = shape,
         color = containerColor,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
     ) {
         content()
     }

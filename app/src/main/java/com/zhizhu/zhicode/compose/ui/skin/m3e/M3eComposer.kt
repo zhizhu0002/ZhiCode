@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Button
@@ -38,7 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -290,11 +291,12 @@ internal fun M3eComposer(
                 //
                 // 用 `TextFieldState` 重载（material3 1.5 起提供）：文字所有权仍归
                 // [ComposerTextState]，与 Miuix 版共用同一份状态，切换 skin 不丢草稿。
-                OutlinedTextField(
+                // 输入框自身**完全透明**：边框与底色由外壳 [M3eComposerShell] 提供。
+                // 在两处各画一个框会得到「框套框」。
+                TextField(
                     state = textState.field,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
                         .onFocusChanged { onFocusChanged(it.isFocused) },
                     placeholder = {
                         Text(
@@ -304,66 +306,18 @@ internal fun M3eComposer(
                         )
                     },
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    // 输入框圆角走 shapes.medium（12dp）：它是「容器里的输入区」，
-                    // 不是独立浮层，用 extraLarge 会与外面那层抢高度。
                     shape = MaterialTheme.shapes.medium,
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = scheme.surfaceContainerLow,
-                        unfocusedContainerColor = scheme.surfaceContainerLow,
-                        focusedIndicatorColor = scheme.primary,
-                        // 静止态用 outline 而不是 outlineVariant：后者在深色主题下
-                        // 几乎等于背景色，等于没有框，只有 focus 时才突然冒出一条蓝边。
-                        unfocusedIndicatorColor = scheme.outline,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
                         cursorColor = scheme.primary,
                     ),
                     // 单行起、随内容长高；不用 2 行起（那是 Miuix 版的观感）。
                     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                     enabled = !state.stopping,
                 )
-
-                // 发送 / 停止：M3E 里是**两个独立的圆角矩形按钮**，不是并排的方角块。
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AnimatedVisibility(
-                        visible = state.composerBusy || state.stopping,
-                        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                            expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
-                    ) {
-                        M3eIconActionButton(
-                            painter = ZhiIcons.stop,
-                            description = if (state.stopping) {
-                                "停止指令已发出，再次点击会重发中断"
-                            } else {
-                                "立即停止当前任务"
-                            },
-                            onClick = onStop,
-                            containerColor = scheme.errorContainer,
-                            contentColor = scheme.onErrorContainer,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                    M3eIconActionButton(
-                        painter = ZhiIcons.send,
-                        description = "发送消息（长按：只发送不等待回复）",
-                        onClick = onSend,
-                        containerColor = if (canSend) scheme.primary else scheme.surfaceContainerHighest,
-                        contentColor = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,
-                        enabled = canSend,
-                        // 点击与长按都由外层 combinedClickable 接管：
-                        // Surface(onClick) 只给单击，长按发送不等待回复就收不到。
-                        clickable = false,
-                        modifier = Modifier.combinedClickable(
-                            enabled = canSend,
-                            onClick = onSend,
-                            onLongClick = onSendWithoutReply,
-                        ),
-                    )
-                } // 发送 / 停止 Row
 
                 // ---- 主体调试模式：输入行下方的 Markdown 实时预览 ----
                 if (debugMode) {
@@ -494,6 +448,47 @@ internal fun M3eComposer(
                         window = state.contextWindow,
                         onClick = { contextDetailOpen = true },
                     )
+
+                    // 发送 / 停止放在**这一行**的最右端，与输入框同处一个外壳：
+                    // 单独一行时它的右缘和输入框右缘对不上（差一层内边距）。
+                    AnimatedVisibility(
+                        visible = state.composerBusy || state.stopping,
+                        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                            expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                    ) {
+                        M3eIconActionButton(
+                            painter = ZhiIcons.stop,
+                            description = if (state.stopping) {
+                                "停止指令已发出，再次点击会重发中断"
+                            } else {
+                                "立即停止当前任务"
+                            },
+                            onClick = onStop,
+                            containerColor = scheme.errorContainer,
+                            contentColor = scheme.onErrorContainer,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    M3eIconActionButton(
+                        painter = ZhiIcons.send,
+                        description = "发送消息（长按：只发送不等待回复）",
+                        onClick = onSend,
+                        containerColor = if (canSend) scheme.primary else scheme.surfaceContainerHighest,
+                        contentColor = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,
+                        enabled = canSend,
+                        // 点击与长按都由外层 combinedClickable 接管：
+                        // Surface(onClick) 只给单击，长按发送不等待回复就收不到。
+                        clickable = false,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .combinedClickable(
+                                enabled = canSend,
+                                onClick = onSend,
+                                onLongClick = onSendWithoutReply,
+                            ),
+                    )
                 } // 底排 Row
             } // 内容 Column
         } // M3eComposerShell
@@ -569,6 +564,8 @@ private fun M3eComposerShell(
         shape = if (floating) MaterialTheme.shapes.extraLargeIncreased else RectangleShape,
         color = if (floating) scheme.surfaceContainer else scheme.surfaceContainerLow,
         contentColor = scheme.onSurface,
+        // 边框画在**外壳**上，输入框自己透明 —— 只画一处才不会框套框。
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
         // 玻璃开启时由 Glass 接管模糊；关闭时靠 tonal elevation 表达层级。
         tonalElevation = if (floating) 3.dp else 0.dp,
         shadowElevation = if (floating) 2.dp else 0.dp,
