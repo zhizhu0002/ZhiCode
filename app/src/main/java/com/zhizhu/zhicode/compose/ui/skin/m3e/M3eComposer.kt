@@ -134,7 +134,6 @@ private val AttachmentChipWidth = 160.dp
 private val AttachmentBadge = 32.dp
 
 /** 底排高度。 */
-private val FooterRowHeight = 40.dp
 
 @Composable
 internal fun M3eComposer(
@@ -291,33 +290,39 @@ internal fun M3eComposer(
                 //
                 // 用 `TextFieldState` 重载（material3 1.5 起提供）：文字所有权仍归
                 // [ComposerTextState]，与 Miuix 版共用同一份状态，切换 skin 不丢草稿。
-                // 输入框自身**完全透明**：边框与底色由外壳 [M3eComposerShell] 提供。
-                // 在两处各画一个框会得到「框套框」。
-                TextField(
-                    state = textState.field,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { onFocusChanged(it.isFocused) },
-                    placeholder = {
-                        Text(
-                            text = "描述任务或向 ZhiCode 提问",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    },
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        cursorColor = scheme.primary,
-                    ),
-                    // 单行起、随内容长高；不用 2 行起（那是 Miuix 版的观感）。
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                    enabled = !state.stopping,
-                )
+                // 输入框自带的边框。
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.largeIncreased,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, scheme.outline.copy(alpha = 0.6f)),
+                ) {
+                    TextField(
+                        state = textState.field,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { onFocusChanged(it.isFocused) },
+                        placeholder = {
+                            Text(
+                                text = "描述任务或向 ZhiCode 提问",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        shape = MaterialTheme.shapes.largeIncreased,
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            cursorColor = scheme.primary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                        enabled = !state.stopping,
+                    )
+                }
 
                 // ---- 主体调试模式：输入行下方的 Markdown 实时预览 ----
                 if (debugMode) {
@@ -361,7 +366,7 @@ internal fun M3eComposer(
 
                 // 底排：+ | 权限 | 模型 pill | 供应商 pill | 上下文环
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(FooterRowHeight).padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val attachFileIcon = ZhiIcons.file
@@ -449,8 +454,7 @@ internal fun M3eComposer(
                         onClick = { contextDetailOpen = true },
                     )
 
-                    // 发送 / 停止放在**这一行**的最右端，与输入框同处一个外壳：
-                    // 单独一行时它的右缘和输入框右缘对不上（差一层内边距）。
+                    // 发送/停止并进底排，与输入框右缘对齐。
                     AnimatedVisibility(
                         visible = state.composerBusy || state.stopping,
                         enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
@@ -564,8 +568,6 @@ private fun M3eComposerShell(
         shape = if (floating) MaterialTheme.shapes.extraLargeIncreased else RectangleShape,
         color = if (floating) scheme.surfaceContainer else scheme.surfaceContainerLow,
         contentColor = scheme.onSurface,
-        // 边框画在**外壳**上，输入框自己透明 —— 只画一处才不会框套框。
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
         // 玻璃开启时由 Glass 接管模糊；关闭时靠 tonal elevation 表达层级。
         tonalElevation = if (floating) 3.dp else 0.dp,
         shadowElevation = if (floating) 2.dp else 0.dp,

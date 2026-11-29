@@ -47,6 +47,7 @@ import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import androidx.compose.ui.unit.DpOffset
+import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 
@@ -284,27 +285,24 @@ private fun M3eComposerHost(
 private val M3eImageMimeTypes = arrayOf(listOf("image", "*").joinToString("/"))
 private val M3eSystemFileMimeTypes = arrayOf(listOf("*", "*").joinToString("/"))
 
-/**
- * 长按动作菜单的宿主。
- *
- * 只做「什么时候开、锚在哪一条」的判定，面板本体是
- * [M3eMessageActionSheet]（底部抽屉，见 `M3eOverlays.kt`）。
- */
+/** 长按动作菜单宿主。 */
 @Composable
 private fun M3eAnchoredMenuHost(
     state: WorkspaceUiState,
     viewModel: WorkspaceViewModel,
     anchorId: String,
-    @Suppress("UNUSED_PARAMETER") fingerOffset: DpOffset?,
+    fingerOffset: DpOffset?,
 ) {
     val picker = state.choicePicker
-    // 退场期间 choicePicker 已经是 null —— 不兜住的话抽屉会先空掉再滑走。
+    // 退场期间 choicePicker 已为 null，内容仍需保留。
     val shownPicker = rememberLastNonNull(picker) ?: return
+    val open = picker != null && picker.isActionMenu && picker.anchorId == anchorId
     if (!shownPicker.isActionMenu || shownPicker.anchorId != anchorId) return
-    M3eMessageActionSheet(
+    ZhiAnchoredActionMenu(
+        open = open,
         labels = shownPicker.options.map { it.label },
-        open = picker != null && picker.anchorId == anchorId,
         onSelect = viewModel::onChoiceSelected,
         onDismiss = viewModel::dismissChoicePicker,
+        fingerOffset = fingerOffset,
     )
 }
