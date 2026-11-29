@@ -111,6 +111,11 @@ object MochiPageSet : ZhiPageSet {
     }
 
     @Composable
+    override fun SandboxBoard(onExit: () -> Unit) {
+        MochiSandboxBoardPage(onExit = onExit)
+    }
+
+    @Composable
     override fun Editor(viewModel: EditorViewModel, onExit: () -> Unit) {
         MochiEditorPage(viewModel = viewModel, onExit = onExit)
     }
