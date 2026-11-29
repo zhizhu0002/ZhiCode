@@ -2,6 +2,7 @@ package com.zhizhu.zhicode.compose.ui
 
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
+import com.zhizhu.zhicode.compose.ui.skin.mochi.MochiNavTransition
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -248,10 +249,10 @@ private fun ZhiCodeScreen(
     NavDisplay(
         backStack = nav.backStack,
         modifier = Modifier.fillMaxSize(),
-        transition = if (LocalZhiPageSet.current.skin == com.zhizhu.zhicode.compose.ui.pages.ZhiSkin.M3e) {
-            M3eNavTransition.transition
-        } else {
-            NavTransitions.MiuixDefault
+        transition = when (LocalZhiPageSet.current.skin) {
+            com.zhizhu.zhicode.compose.ui.pages.ZhiSkin.M3e -> M3eNavTransition.transition
+            com.zhizhu.zhicode.compose.ui.pages.ZhiSkin.Mochi -> MochiNavTransition.transition
+            com.zhizhu.zhicode.compose.ui.pages.ZhiSkin.Miuix -> NavTransitions.MiuixDefault
         },
         effects = navEffects,
         onBack = {
