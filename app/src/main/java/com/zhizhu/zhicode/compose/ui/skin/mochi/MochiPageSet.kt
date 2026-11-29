@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.DONATE_URL
+import com.zhizhu.zhicode.compose.model.ExtensionSummary
+import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.OWN_LICENSE
 import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.PROJECT_URL
@@ -20,6 +22,7 @@ import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateUiState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.updateNotesMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.MiuixPageSet
@@ -40,7 +43,28 @@ object MochiPageSet : ZhiPageSet {
 
     override val name: String = "麻薯（Mochi）"
 
-    // ------------------------------------------------------------------ 关于
+    // ------------------------------------------------------------------ 设置
+
+    @Composable
+    override fun Settings(
+        draft: SettingsDraft?,
+        viewModel: WorkspaceViewModel,
+        extensions: ExtensionSummary,
+    ) {
+        MochiSettingsPage(
+            draft = draft,
+            onChange = viewModel::applySettingsDraft,
+            onDismiss = viewModel::closeSettings,
+            onNavigate = viewModel::navigateFromSettings,
+            extensions = extensions,
+            brandSignature = LocalThemeSettings.current.topBrandSignature,
+            onBrandSignatureChange = { next ->
+                viewModel.updateThemeSettings { it.copy(topBrandSignature = next.trim()) }
+            },
+        )
+    }
+
+    // ------------------------------------------------------------------ 关于与更新
 
     @Composable
     override fun About(update: UpdateUiState, viewModel: WorkspaceViewModel) {
