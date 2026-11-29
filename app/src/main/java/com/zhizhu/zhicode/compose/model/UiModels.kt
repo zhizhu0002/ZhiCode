@@ -194,6 +194,10 @@ data class ChoicePickerState(
     val prompt: String = "",
     val allowFreeForm: Boolean = false,
     val freeFormHint: String = "其他回答…",
+    /** 自由输入框的初始内容（重命名预填当前标题、备注预填当前备注）。 */
+    val initialFreeForm: String = "",
+    /** 自由输入框是否只允许一行。 */
+    val freeFormSingleLine: Boolean = false,
     val multiSelect: Boolean = false,
     val submitLabel: String = "提交",
     val cancelLabel: String = "取消",

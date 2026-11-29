@@ -3,6 +3,7 @@ package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 import com.zhizhu.zhicode.compose.ui.core.ImeLazyListAutoScroller
 import com.zhizhu.zhicode.compose.ui.core.AutoFollowHandle
 import com.zhizhu.zhicode.compose.ui.core.rememberAutoFollowHandle
+import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import kotlinx.coroutines.withTimeoutOrNull
@@ -591,10 +592,11 @@ fun ChatList(
                 }
             } else if (state.composerBusy && state.pendingInputs.isEmpty() && lastItem?.kind == ChatKind.USER) {
                 item(key = "awaiting-model", contentType = "awaiting-model") {
+                    val tokens = LocalSkinTokens.current
                     Text(
                         text = if (state.stopping) "正在停止…" else "等待模型响应…",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                        color = tokens.onSurfaceVariant,
+                        fontSize = tokens.labelSize,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
@@ -652,7 +654,7 @@ internal fun ScrollToBottomPill(onClick: () -> Unit) {
 
 @Composable
 private fun MessageDebugStrip(item: ChatItem) {
-    val scheme = MiuixTheme.colorScheme
+    val tokens = LocalSkinTokens.current
     var showSource by remember(item.id) { mutableStateOf(false) }
     val running = item.tools.count { !it.completed && !it.awaitingPermission }
     val failed = item.tools.count { it.failed }
@@ -665,12 +667,12 @@ private fun MessageDebugStrip(item: ChatItem) {
         ) {
             Text(
                 text = item.kind.name,
-                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                fontSize = tokens.captionSize,
                 fontWeight = FontWeight.Bold,
                 color = when (item.kind) {
                     ChatKind.ERROR -> ZhiColors.red()
                     ChatKind.INFO -> ZhiColors.amber()
-                    else -> scheme.primary
+                    else -> tokens.primary
                 },
             )
             Text(
@@ -687,9 +689,9 @@ private fun MessageDebugStrip(item: ChatItem) {
                     if (item.contextTokens >= 0) append(" ctx").append(item.contextTokens)
                     append("  ").append(item.id)
                 },
-                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                fontSize = tokens.captionSize,
                 fontFamily = FontFamily.Monospace,
-                color = scheme.onSurfaceVariantSummary,
+                color = tokens.onSurfaceVariant,
                 // 元信息是**单行且不换行**的：它不该把消息卡往下推，
                 // 超长时截断即可（要看全的在调试浮层的「对话条目」里）。
                 maxLines = 1,
@@ -712,12 +714,12 @@ private fun MessageDebugStrip(item: ChatItem) {
                 insideMargin = PaddingValues(8.dp),
                 colors = CardDefaults.defaultColors(
                     color = ZhiColors.cardInnerSurface(),
-                    contentColor = scheme.onSurfaceVariantSummary,
+                    contentColor = tokens.onSurfaceVariant,
                 ),
             ) {
                 Text(
                     text = item.body,
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    fontSize = tokens.labelSize,
                     fontFamily = FontFamily.Monospace,
                 )
             }

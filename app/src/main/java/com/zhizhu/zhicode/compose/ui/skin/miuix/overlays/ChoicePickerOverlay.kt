@@ -82,7 +82,7 @@ fun ChoicePickerOverlay(
     val scheme = MiuixTheme.colorScheme
     // 同 PermissionOverlay：退场时 `picker` 已经是 null。
     val shownPicker = rememberLastNonNull(picker)
-    var freeForm by remember(shownPicker) { mutableStateOf("") }
+    var freeForm by remember(shownPicker) { mutableStateOf(shownPicker?.initialFreeForm.orEmpty()) }
     // 选项点击只改这个**本地**选中态，不回调 ViewModel。
     var localSelected by remember(shownPicker) { mutableStateOf(-1) }
     // 多选（引擎提问可能带 multiSelect）走这一份本地集合。
@@ -131,8 +131,9 @@ fun ChoicePickerOverlay(
                         onValueChange = { freeForm = it },
                         label = p.freeFormHint,
                         useLabelAsPlaceholder = true,
+                        singleLine = p.freeFormSingleLine,
                         minLines = 1,
-                        maxLines = 3,
+                        maxLines = if (p.freeFormSingleLine) 1 else 3,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

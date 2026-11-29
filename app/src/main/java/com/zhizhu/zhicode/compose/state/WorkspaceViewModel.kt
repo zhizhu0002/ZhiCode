@@ -4691,7 +4691,7 @@ class WorkspaceViewModel(
         }
     }
 
-    /** 打开备注编辑：没有选项，只靠自由输入提交。 */
+    /** 打开备注编辑：没有选项，只靠自由输入提交，输入框预填当前备注。 */
     private fun editSessionNote(session: SessionSummary) {
         // 二级弹窗也要记得操作对象：SESSION_ACTION 分派时已经把它清空了，
         // 不补回去的话 onSubmitFreeForm 拿到 null，「备注未保存」是必现结果。
@@ -4701,10 +4701,11 @@ class WorkspaceViewModel(
                 choicePicker = ChoicePickerState(
                     title = "会话备注",
                     intent = ChoiceIntent.SESSION_NOTE,
-                    prompt = "给这条会话写一句备注，方便以后在侧栏里认出来。",
                     options = emptyList(),
                     allowFreeForm = true,
-                    freeFormHint = if (session.note.isEmpty()) "例如：修好了相册崩溃" else session.note,
+                    freeFormHint = "例如：修好了相册崩溃",
+                    initialFreeForm = session.note,
+                    submitLabel = "保存",
                 ),
             )
         }
@@ -4718,10 +4719,12 @@ class WorkspaceViewModel(
                 choicePicker = ChoicePickerState(
                     title = "重命名会话",
                     intent = ChoiceIntent.SESSION_RENAME,
-                    prompt = "改一个你认得出的名字；只影响侧栏显示，不改会话内容本身。",
                     options = emptyList(),
                     allowFreeForm = true,
-                    freeFormHint = session.title,
+                    freeFormHint = "会话名称",
+                    initialFreeForm = session.title,
+                    freeFormSingleLine = true,
+                    submitLabel = "保存",
                 ),
             )
         }

@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -102,7 +103,7 @@ internal fun M3eChoiceOverlay(
     onSubmitFreeForm: (String) -> Unit,
 ) {
     if (picker == null) return
-    var freeForm by remember(picker) { mutableStateOf("") }
+    var freeForm by remember(picker) { mutableStateOf(picker.initialFreeForm) }
     var single by remember(picker) { mutableStateOf(picker.options.indexOfFirst { it.checked }) }
     var multiple by remember(picker) { mutableStateOf(picker.options.indices.filter { picker.options[it].checked }.toSet()) }
     val selected = if (picker.multiSelect) multiple else if (single >= 0) setOf(single) else emptySet()
@@ -118,6 +119,7 @@ internal fun M3eChoiceOverlay(
                     value = freeForm,
                     onValueChange = { freeForm = it },
                     hint = picker.freeFormHint,
+                    singleLine = picker.freeFormSingleLine,
                 )
             }
         },
@@ -168,12 +170,34 @@ internal fun M3eChoiceOverlay(
     }
 }
 
+/** 抽屉外壳，退场时等滑完再移出组合。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun M3eSheetHost(
+    open: Boolean,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open) {
+            visible = true
+        } else if (visible) {
+            sheetState.hide()
+            visible = false
+        }
+    }
+    val latestDismiss by rememberUpdatedState(onDismissRequest)
+    if (!visible) return
+    ModalBottomSheet(onDismissRequest = latestDismiss, sheetState = sheetState, content = content)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun M3eTaskOverlay(tasks: List<AgentTask>, open: Boolean, onDismiss: () -> Unit) {
-    if (!open) return
     val complete = tasks.count { it.state == TaskState.DONE }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    M3eSheetHost(open = open, onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 560.dp).padding(bottom = 12.dp + floatingNavSheetInset())) {
             Text("$complete / ${tasks.size} 已完成", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,8 +307,7 @@ internal fun M3eAttachOverlay(
     onPick: (FileEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!open) return
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    M3eSheetHost(open = open, onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 600.dp).padding(bottom = 8.dp + floatingNavSheetInset())) {
             Text("附加项目文件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
