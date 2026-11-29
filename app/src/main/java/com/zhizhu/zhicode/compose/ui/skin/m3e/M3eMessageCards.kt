@@ -70,6 +70,7 @@ import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.ZhiAttachmentRow
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.ZhiImageRow
 import com.zhizhu.zhicode.compose.ui.ZhiImageViewer
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
@@ -362,6 +363,7 @@ internal fun M3eAssistantCard(
     onToggleThinking: () -> Unit,
     onLongPress: () -> Unit,
 ) {
+    val pulse = ZhiMotion.pulseSpec
     val scheme = MaterialTheme.colorScheme
     val chatSettings = LocalThemeSettings.current
     val chatFontScale = chatSettings.chatFontScale
@@ -425,10 +427,7 @@ internal fun M3eAssistantCard(
                     initialValue = 1f,
                     targetValue = 0.15f,
                     animationSpec = infiniteRepeatable(
-                        animation = androidx.compose.animation.core.tween(
-                            300,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                        ),
+                        animation = pulse,
                         repeatMode = RepeatMode.Reverse,
                     ),
                     label = "stream-cursor-alpha",
@@ -985,30 +984,24 @@ private fun M3eRunningPanel(activity: ToolActivity, nowMs: Long, isCommand: Bool
                 modifier = Modifier.fillMaxWidth().height(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val dotAlpha = if (activity.awaitingPermission) {
-                    1f
-                } else {
-                    val breath = rememberInfiniteTransition(label = "runningDot")
-                    val value by breath.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 0.45f,
-                        animationSpec = infiniteRepeatable(
-                            animation = androidx.compose.animation.core.tween(
-                                900,
-                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                            ),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "runningDotAlpha",
-                    )
-                    value
-                }
+                val breath = rememberInfiniteTransition(label = "runningDot")
+                val dotAlpha = breath.animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0.45f,
+                    animationSpec = infiniteRepeatable(
+                        animation = ZhiMotion.pulseSpec,
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "runningDotAlpha",
+                )
                 // 8dp 的状态点：M3E 不用 squircle，形状档位里最小是 extraSmall，
                 // 但 8dp 圆点的圆角已经饱和（≥ 半径），直接用 50% 圆。
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .graphicsLayer { alpha = dotAlpha }
+                        .graphicsLayer {
+                            alpha = if (activity.awaitingPermission) 1f else dotAlpha.value
+                        }
                         .background(
                             color = if (activity.awaitingPermission) scheme.onSurfaceVariant else scheme.primary,
                             shape = androidx.compose.foundation.shape.CircleShape,

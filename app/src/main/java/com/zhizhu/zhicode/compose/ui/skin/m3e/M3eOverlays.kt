@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -316,17 +315,11 @@ internal fun M3eAttachOverlay(
                     else OutlinedButton(onClick = { onSwitchRoot(root) }) { Text(root.label) }
                 }
             }
-            val parts = browser.path.split('/').filter { it.isNotBlank() }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onSwitchRoot(browser.root) }) { Text(browser.root.label) }
-                var prefix = ""
-                parts.forEach { part ->
-                    prefix += "/$part"
-                    val target = prefix
-                    Text("/")
-                    TextButton(onClick = { onNavigate(target) }) { Text(part) }
-                }
-            }
+            M3eBreadcrumbBar(
+                filePath = browser.path,
+                onNavigate = onNavigate,
+                horizontalPadding = 0.dp,
+            )
             OutlinedTextField(browser.filter, onFilterChange, label = { Text("过滤当前目录") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (browser.note.isNotBlank()) Text(browser.note, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
             LazyColumn(Modifier.weight(1f, fill = false).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

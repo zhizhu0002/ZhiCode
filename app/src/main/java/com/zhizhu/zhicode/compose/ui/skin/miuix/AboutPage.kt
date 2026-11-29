@@ -98,7 +98,7 @@ fun AboutPage(
     var logoHeightPx by remember { mutableIntStateOf(0) }
 
     // 顶栏标题与底色的淡入依赖"滚过 logo 高度"这个比例。
-    val scrollProgress by remember {
+    val scrollProgress = remember {
         derivedStateOf {
             if (logoHeightPx <= 0) {
                 0f
@@ -112,24 +112,22 @@ fun AboutPage(
 
     val enableBlur = LocalThemeSettings.current.blurEnabled
     val barBlurBackdrop = rememberPageBlurBackdrop()
-    val barAlpha = ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-    val blurActive = barBlurBackdrop != null && barAlpha > 0f
-    val barColor = if (blurActive) {
-        Color.Transparent
-    } else {
-        colorScheme.surface.copy(alpha = barAlpha)
-    }
 
     Scaffold(
         topBar = {
+            val barAlpha = ((scrollProgress.value - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val blurActive = barBlurBackdrop != null && barAlpha > 0f
+            val barColor = if (blurActive) {
+                Color.Transparent
+            } else {
+                colorScheme.surface.copy(alpha = barAlpha)
+            }
             PageBlurBar(backdrop = barBlurBackdrop, blurActive = blurActive) {
                 SmallTopAppBar(
                     title = "关于",
                     scrollBehavior = topAppBarScrollBehavior,
                     color = barColor,
-                    titleColor = colorScheme.onSurface.copy(
-                        alpha = ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f),
-                    ),
+                    titleColor = colorScheme.onSurface.copy(alpha = barAlpha),
                     defaultWindowInsetsPadding = false,
                     navigationIcon = {
                         IconButton(onClick = onBack) {
@@ -150,7 +148,7 @@ fun AboutPage(
                 innerPadding = innerPadding,
                 topAppBarScrollBehavior = topAppBarScrollBehavior,
                 lazyListState = lazyListState,
-                scrollProgress = scrollProgress,
+                scrollProgress = { scrollProgress.value },
                 enableBlur = enableBlur,
                 onLogoHeightChanged = { logoHeightPx = it },
                 openUri = openUri,
@@ -168,7 +166,7 @@ private fun AboutContent(
     innerPadding: PaddingValues,
     topAppBarScrollBehavior: ScrollBehavior,
     lazyListState: LazyListState,
-    scrollProgress: Float,
+    scrollProgress: () -> Float,
     enableBlur: Boolean,
     onLogoHeightChanged: (Int) -> Unit,
     openUri: (String) -> Unit,
@@ -285,7 +283,7 @@ private fun AboutContent(
         bgModifier = Modifier.layerBackdrop(backdrop),
         isFullSize = true,
         effectBackground = effectBackground,
-        alpha = { 1f - scrollProgress },
+        alpha = { 1f - scrollProgress() },
     ) {
         // ---- Logo 区（视差淡出） ----
         Column(
@@ -420,7 +418,7 @@ private fun AboutContent(
                     Spacer(Modifier.height(12.dp))
 
                     AboutGlassCard(enableBlur, backdrop, blendColors) {
-                        SettingsReadOnly(title = "开发者", valueText = "zhizhu0002")
+                        SettingsReadOnly(title = "开发者", valueText = "zhizhu0002 · xc3")
                         SettingsReadOnly(title = "开源许可证", valueText = "$OWN_LICENSE License")
                         SettingsEntry(
                             title = "第三方开源项目",

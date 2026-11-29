@@ -167,6 +167,8 @@ internal fun TerminalExtraKeys(
     } else {
         com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset.current
     }
+    // 胶囊完全可见时的让位量：位移要用它算连续值，不能用会突变的 navInset。
+    val navInsetShown = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown.current
     val landscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val navBarProgressState = com.zhizhu.zhicode.compose.ui.LocalNavBarProgress.current
@@ -174,8 +176,8 @@ internal fun TerminalExtraKeys(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                val progress = navBarProgressState.value
-                if (progress > 0f) translationY = navInset.toPx() * progress
+                // 与聊天页输入器同一套算式：navInset 会在收起门限上二元跳变。
+                translationY = navInset.toPx() - navInsetShown.toPx() * (1f - navBarProgressState.value)
             }
             .height((if (landscape) 68.dp else 82.dp) + navInset)
             .background(palette.bar)

@@ -4,6 +4,8 @@ package com.zhizhu.zhicode.compose.ui.skin.miuix
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import com.zhizhu.zhicode.compose.ui.sizeTransform
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
@@ -562,12 +564,13 @@ private fun EditorSearchTopBar(
                 )
                 /* 匹配计数：数字变化时**滚动替换**而不是瞬跳。 */
                 Box(modifier = Modifier.widthIn(min = 46.dp), contentAlignment = Alignment.Center) {
+                    val motion = skinMotion()
                     AnimatedContent(
                         targetState = if (totalMatches > 0) "$currentMatch/$totalMatches" else "无匹配",
                         transitionSpec = {
                             (fadeIn(ZhiMotion.fadeInSpec) + slideInVertically(ZhiMotion.enterSpec) { it / 3 })
                                 .togetherWith(fadeOut(ZhiMotion.fadeOutSpec) + slideOutVertically(ZhiMotion.exitSpec) { -it / 3 })
-                                .using(SizeTransform(clip = false))
+                                .using(motion.sizeTransform(clip = false))
                         },
                         label = "matchCount",
                     ) { text ->

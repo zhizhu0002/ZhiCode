@@ -1,6 +1,7 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import com.zhizhu.zhicode.compose.model.RoleCard
 import com.zhizhu.zhicode.compose.model.RoleCardEditor
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.ui.rememberActionBusy
 
 @Composable
@@ -53,55 +55,61 @@ internal fun M3ePromptsPage(
     )
     val goBack = { if (editing != null) editingId = null else onDismiss() }
     BackHandler(enabled = editing != null, onBack = goBack)
+    // 退场期间 editing 已为 null，离场页还要继续画。
+    val shownEditing = rememberLastNonNull(editing)
+    val page = if (editing == null) M3ePage("prompts.list", 0) else M3ePage("prompts.editor", 1)
 
-    M3eSubPageScaffold(title = editing?.title ?: "提示词", onBack = goBack) { padding, _ ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (editing == null) {
-                Text(
-                    text = "这三项影响对应任务的措辞，主系统提示不开放编辑。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                M3eSectionHeader("可自定义")
-                M3eSegmentedColumn {
-                    PromptSlot.entries.forEachIndexed { index, slot ->
-                        val value = custom[slot]
-                        M3eNavigationRow(
-                            index = index,
-                            count = PromptSlot.entries.size,
-                            title = slot.title,
-                            summary = PromptSlot.preview(slot.resolve(value)),
-                            valueText = if (value.isNullOrBlank()) "默认" else "已自定义",
-                            onClick = { editingId = slot.id },
-                        )
+    M3ePageStack(page) { shown ->
+        val open = if (shown.id == "prompts.editor") shownEditing else null
+        M3eSubPageScaffold(title = open?.title ?: "提示词", onBack = goBack) { padding, _ ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (open == null) {
+                    Text(
+                        text = "这三项影响对应任务的措辞，主系统提示不开放编辑。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    M3eSectionHeader("可自定义")
+                    M3eSegmentedColumn {
+                        PromptSlot.entries.forEachIndexed { index, slot ->
+                            val value = custom[slot]
+                            M3eNavigationRow(
+                                index = index,
+                                count = PromptSlot.entries.size,
+                                title = slot.title,
+                                summary = PromptSlot.preview(slot.resolve(value)),
+                                valueText = if (value.isNullOrBlank()) "默认" else "已自定义",
+                                onClick = { editingId = slot.id },
+                            )
+                        }
                     }
+                } else {
+                    val value = custom[open]
+                    Text(open.detail, modifier = Modifier.padding(horizontal = 16.dp))
+                    M3eSectionHeader("可用变量")
+                    Text(
+                        text = open.variables,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    M3eSectionHeader("正文")
+                    OutlinedTextField(
+                        value = open.resolve(value),
+                        onValueChange = { onChange(open, it) },
+                        label = { Text(open.title) },
+                        minLines = 10,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
+                    TextButton(
+                        onClick = { onReset(open) },
+                        enabled = !value.isNullOrBlank(),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) { Text("恢复默认") }
                 }
-            } else {
-                val value = custom[editing]
-                Text(editing.detail, modifier = Modifier.padding(horizontal = 16.dp))
-                M3eSectionHeader("可用变量")
-                Text(
-                    text = editing.variables,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                M3eSectionHeader("正文")
-                OutlinedTextField(
-                    value = editing.resolve(value),
-                    onValueChange = { onChange(editing, it) },
-                    label = { Text(editing.title) },
-                    minLines = 10,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-                TextButton(
-                    onClick = { onReset(editing) },
-                    enabled = !value.isNullOrBlank(),
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                ) { Text("恢复默认") }
             }
         }
     }
@@ -130,91 +138,110 @@ internal fun M3eRoleCardsPage(
     }
     BackHandler(enabled = editor != null, onBack = requestBack)
     val saving = rememberActionBusy("roleCards.save")
-    M3eSubPageScaffold(
-        title = if (editor == null) "自定义角色卡" else if (editor.isEditing) "编辑角色卡" else "新建角色卡",
-        onBack = requestBack,
-        actions = {
-            if (editor == null) {
-                TextButton(onClick = onNew) { Text("新建") }
-            } else {
-                TextButton(onClick = onSave, enabled = editor.saveable && !saving) { Text("保存") }
-            }
-        },
-    ) { padding, _ ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (editor == null) {
-                Text(
-                    text = "启用中的角色卡会随系统提示词发送，同一时刻只有一张生效。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                M3eSectionHeader("角色卡")
-                if (state.loading || state.cards.isEmpty()) {
+    // 退场期间 editor 已为 null，离场页还要继续画，所以留一份上一次的非空值。
+    val shownEditor = rememberLastNonNull(editor)
+    val page = if (editor == null) M3ePage("roleCards.list", 0) else M3ePage("roleCards.editor", 1)
+    M3ePageStack(page) { shown ->
+        val open = if (shown.id == "roleCards.editor") shownEditor else null
+        M3eSubPageScaffold(
+            title = if (open == null) "自定义角色卡" else if (open.isEditing) "编辑角色卡" else "新建角色卡",
+            onBack = requestBack,
+            actions = {
+                if (open == null) {
+                    TextButton(onClick = onNew) { Text("新建") }
+                } else {
+                    TextButton(onClick = onSave, enabled = open.saveable && !saving) { Text("保存") }
+                }
+            },
+        ) { padding, _ ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (open == null) {
                     Text(
-                        if (state.loading) "正在加载…" else "还没有角色卡",
+                        text = "启用中的角色卡会随系统提示词发送，同一时刻只有一张生效。",
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                } else {
-                    M3eSegmentedColumn {
-                        state.cards.forEachIndexed { index, card ->
-                            val active = card.id == state.activeId
-                            M3eSegmentedItem(index = index, count = state.cards.size) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(
-                                        checked = active,
-                                        onCheckedChange = { if (active) onDisable() else onSelect(card) },
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(card.name, style = MaterialTheme.typography.titleMedium)
-                                        if (card.summary.isNotBlank()) {
-                                            Text(card.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    M3eSectionHeader("角色卡")
+                    if (state.loading || state.cards.isEmpty()) {
+                        Text(
+                            if (state.loading) "正在加载…" else "还没有角色卡",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    } else {
+                        M3eSegmentedColumn {
+                            state.cards.forEachIndexed { index, card ->
+                                val active = card.id == state.activeId
+                                M3eSegmentedItem(index = index, count = state.cards.size) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = active,
+                                            onCheckedChange = { if (active) onDisable() else onSelect(card) },
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            val nameColor by animateColorAsState(
+                                                targetValue = if (active) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                label = "roleCardName",
+                                            )
+                                            Text(
+                                                text = card.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = nameColor,
+                                            )
+                                            if (card.summary.isNotBlank()) {
+                                                Text(card.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                            }
                                         }
-                                    }
-                                    IconButton(onClick = { onEdit(card) }) {
-                                        Icon(ZhiIcons.edit, contentDescription = "编辑")
-                                    }
-                                    IconButton(onClick = { onDelete(card) }) {
-                                        Icon(ZhiIcons.close, contentDescription = "删除")
+                                        IconButton(onClick = { onEdit(card) }) {
+                                            Icon(ZhiIcons.edit, contentDescription = "编辑")
+                                        }
+                                        IconButton(onClick = { onDelete(card) }) {
+                                            Icon(ZhiIcons.close, contentDescription = "删除")
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                } else {
+                    var nameTouched by remember(open.id) { mutableStateOf(false) }
+                    OutlinedTextField(
+                        value = open.name,
+                        onValueChange = { value ->
+                            nameTouched = true
+                            onDraftChange { it.copy(name = value) }
+                        },
+                        label = { Text("角色名称") },
+                        isError = nameTouched && open.nameError != null,
+                        supportingText = if (nameTouched && open.nameError != null) {
+                            { Text(open.nameError.orEmpty()) }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
+                    OutlinedTextField(
+                        value = open.content,
+                        onValueChange = { value -> onDraftChange { it.copy(content = value) } },
+                        label = { Text("角色卡内容") },
+                        minLines = 8,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
+                    Text(
+                        text = "从下一完整任务生效。这段文本会进入每一次请求。",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
-            } else {
-                var nameTouched by remember(editor.id) { mutableStateOf(false) }
-                OutlinedTextField(
-                    value = editor.name,
-                    onValueChange = { value ->
-                        nameTouched = true
-                        onDraftChange { it.copy(name = value) }
-                    },
-                    label = { Text("角色名称") },
-                    isError = nameTouched && editor.nameError != null,
-                    supportingText = if (nameTouched && editor.nameError != null) {
-                        { Text(editor.nameError.orEmpty()) }
-                    } else null,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-                OutlinedTextField(
-                    value = editor.content,
-                    onValueChange = { value -> onDraftChange { it.copy(content = value) } },
-                    label = { Text("角色卡内容") },
-                    minLines = 8,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-                Text(
-                    text = "从下一完整任务生效。这段文本会进入每一次请求。",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
             }
         }
     }
@@ -253,59 +280,64 @@ internal fun M3eMemoryPage(
     }
     BackHandler(enabled = editing != null, onBack = requestBack)
     val saving = rememberActionBusy("memory.save")
-
-    M3eSubPageScaffold(
-        title = editing?.title ?: "记忆文件 · ZhiCode.md",
-        onBack = requestBack,
-        actions = {
-            if (editing == null) {
-                TextButton(onClick = onRunInit) { Text("完善") }
-            } else {
-                TextButton(onClick = onSave, enabled = !saving) { Text("保存") }
-            }
-        },
-    ) { padding, _ ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (editing == null) {
-                Text(
-                    text = "项目级与用户级说明文件。让 ZhiCode 完善时，Agent 会读取现有说明并整理文件。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                M3eSectionHeader("说明文件")
-                if (state.files.isEmpty()) {
-                    Text("正在加载…", modifier = Modifier.padding(horizontal = 16.dp))
+    // 退场期间 editing 已为 null，离场页还要继续画。
+    val shownEditing = rememberLastNonNull(editing)
+    val page = if (editing == null) M3ePage("memory.list", 0) else M3ePage("memory.editor", 1)
+    M3ePageStack(page) { shown ->
+        val open = if (shown.id == "memory.editor") shownEditing else null
+        M3eSubPageScaffold(
+            title = open?.title ?: "记忆文件 · ZhiCode.md",
+            onBack = requestBack,
+            actions = {
+                if (open == null) {
+                    TextButton(onClick = onRunInit) { Text("完善") }
                 } else {
-                    M3eSegmentedColumn {
-                        state.files.forEachIndexed { index, file ->
-                            M3eNavigationRow(
-                                index = index,
-                                count = state.files.size,
-                                title = file.scope.label,
-                                summary = "${file.sizeLabel} · ${file.path}",
-                                valueText = if (file.exists) "编辑" else "创建",
-                                onClick = { onEdit(file) },
-                            )
+                    TextButton(onClick = onSave, enabled = !saving) { Text("保存") }
+                }
+            },
+        ) { padding, _ ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (open == null) {
+                    Text(
+                        text = "项目级与用户级说明文件。让 ZhiCode 完善时，Agent 会读取现有说明并整理文件。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    M3eSectionHeader("说明文件")
+                    if (state.files.isEmpty()) {
+                        Text("正在加载…", modifier = Modifier.padding(horizontal = 16.dp))
+                    } else {
+                        M3eSegmentedColumn {
+                            state.files.forEachIndexed { index, file ->
+                                M3eNavigationRow(
+                                    index = index,
+                                    count = state.files.size,
+                                    title = file.scope.label,
+                                    summary = "${file.sizeLabel} · ${file.path}",
+                                    valueText = if (file.exists) "编辑" else "创建",
+                                    onClick = { onEdit(file) },
+                                )
+                            }
                         }
                     }
+                } else {
+                    Text(open.path, modifier = Modifier.padding(horizontal = 16.dp))
+                    OutlinedTextField(
+                        value = open.body,
+                        onValueChange = onBodyChange,
+                        label = { Text("ZhiCode.md") },
+                        minLines = 12,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    )
+                    Text(
+                        text = if (open.empty) "内容为空" else "当前 ${open.body.length} 字",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
-            } else {
-                Text(editing.path, modifier = Modifier.padding(horizontal = 16.dp))
-                OutlinedTextField(
-                    value = editing.body,
-                    onValueChange = onBodyChange,
-                    label = { Text("ZhiCode.md") },
-                    minLines = 12,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-                Text(
-                    text = if (editing.empty) "内容为空" else "当前 ${editing.body.length} 字",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
             }
         }
     }

@@ -48,6 +48,9 @@ import com.zhizhu.zhicode.compose.ui.ZhiFieldError
 import com.zhizhu.zhicode.compose.ui.ZhiFloatingActionButton
 import com.zhizhu.zhicode.compose.ui.ZhiIconButton
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.ZhiLoadingIndicator
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.ZhiSmallPill
@@ -373,7 +376,7 @@ private fun SkillListBody(
                 AnimatedContent(
                     targetState = state.visibleSkills.isEmpty(),
                     transitionSpec = {
-                        fadeIn(ZhiMotion.fadeInSpec) togetherWith fadeOut(ZhiMotion.fadeOutSpec)
+                        fadeIn(ZhiMotion.fadeInSpec).togetherWith(fadeOut(ZhiMotion.fadeOutSpec)).using(ZhiMotion.sizeTransform)
                     },
                     label = "skillListEmpty",
                 ) { empty ->
@@ -619,7 +622,7 @@ private fun SkillDetailBody(
             AnimatedContent(
                 targetState = detail.tree.isEmpty(),
                 transitionSpec = {
-                    fadeIn(ZhiMotion.fadeInSpec) togetherWith fadeOut(ZhiMotion.fadeOutSpec)
+                    fadeIn(ZhiMotion.fadeInSpec).togetherWith(fadeOut(ZhiMotion.fadeOutSpec)).using(ZhiMotion.sizeTransform)
                 },
                 label = "skillDetailTreeEmpty",
             ) { empty ->
@@ -728,11 +731,10 @@ private fun DirNodeRow(
                 bottom = 8.dp,
             ),
         )
-        // 展开/收起走 [AnimatedVisibility]（官方裸默认：淡变 + 竖直展开/收起）。
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = skinMotion().expandIn(),
+            exit = skinMotion().expandOut(),
         ) { content() }
     }
 }

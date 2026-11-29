@@ -75,7 +75,6 @@ import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
-import com.zhizhu.zhicode.compose.ui.effects.selfPressSink
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.ZhiPendingImageChip
 import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
@@ -85,6 +84,9 @@ import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.ZhiSmallPill
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
@@ -190,6 +192,7 @@ fun Composer(
         lastAppliedEpoch = state.composerTextEpoch
         textState.setText(state.composerText)
     }
+    val motion = skinMotion()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -200,8 +203,8 @@ fun Composer(
         /* 编辑历史消息时的提示条。 */
         AnimatedVisibility(
             visible = state.editingMessageId != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -233,8 +236,8 @@ fun Composer(
         /* 排队中的预输入。 */
         AnimatedVisibility(
             visible = state.pendingInputs.isNotEmpty(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             QueuedPromptPanel(
                 items = state.pendingInputs,
@@ -245,8 +248,8 @@ fun Composer(
 
         AnimatedVisibility(
             visible = state.slashQuery != null && state.slashMatches.isNotEmpty(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             SlashPalette(matches = state.slashMatches, onPick = onPickSlash)
         }
@@ -254,8 +257,8 @@ fun Composer(
         /* `@` 文件引用面板。 */
         AnimatedVisibility(
             visible = state.fileQuery != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             FilePalette(
                 query = state.fileQuery.orEmpty(),
@@ -278,8 +281,8 @@ fun Composer(
             // 附件条随附件增减平滑展开/收起。
             AnimatedVisibility(
                 visible = state.attachments.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = motion.expandIn(),
+                exit = motion.expandOut(),
             ) {
                 val pendingImages = state.attachments.filter { it.isImage }
                     .mapNotNull { attachment -> onAttachmentImage(attachment.id)?.let { attachment to it } }
@@ -378,14 +381,13 @@ fun Composer(
                         square = true,
                         iconSize = 12.dp,
                         size = ComposerActionSize,
-                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp).selfPressSink(),
+                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp),
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .padding(start = 6.dp, bottom = 2.dp)
-                        .selfPressSink()
                         .combinedClickable(
                             enabled = canSend,
                             onClick = {},

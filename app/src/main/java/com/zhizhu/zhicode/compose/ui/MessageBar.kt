@@ -52,10 +52,11 @@ fun MessageBar(
         }
     }
 
+    val motion = skinMotion()
     AnimatedVisibility(
         visible = message != null,
-        enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } + fadeIn(ZhiMotion.fadeInSpec),
-        exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } + fadeOut(ZhiMotion.fadeOutSpec),
+        enter = slideInVertically(motion.enterSpec) { it / 2 } + fadeIn(motion.fadeInSpec),
+        exit = slideOutVertically(motion.exitSpec) { it / 2 } + fadeOut(motion.fadeOutSpec),
     ) {
         val text = shown ?: return@AnimatedVisibility
         // 与输入器、任务卡共用同一个内缩值（见 Common.kt 的 floatingHorizontalInset）。

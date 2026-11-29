@@ -184,7 +184,9 @@ fun ChatDisplayPage(
                 summary = "只改聊天正文；按钮与图标的大小由「界面缩放」控制，两者互不影响",
                 value = theme.chatFontScale,
                 valueText = "${(theme.chatFontScale * 100).toInt()}%",
-                valueTextFor = { "${(it * 100).toInt()}%" },
+                valueTextFor = { "${(it * 100).toInt()}" },
+                unit = "%",
+                dialogScale = 100f,
                 // 拖动中不落盘：字号比例要重排整段 Markdown（含代码块与公式位图），
                 // 逐帧落盘会让滑杆发涩。行内草稿负责跟手显示。
                 onValueChange = { },

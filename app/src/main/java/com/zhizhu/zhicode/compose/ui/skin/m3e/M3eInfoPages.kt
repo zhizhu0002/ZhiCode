@@ -188,7 +188,7 @@ fun M3eAboutPage(
                         index = 0,
                         count = 4,
                         title = "开发者",
-                        valueText = "zhizhu0002",
+                        valueText = "zhizhu0002 · xc3",
                         showChevron = false,
                         onClick = { openUri(PROJECT_URL) },
                     )
@@ -568,7 +568,7 @@ fun M3eChatDisplayPage(
                                     val interaction = remember { MutableInteractionSource() }
                                     val pressed by interaction.collectIsPressedAsState()
                                     val cellCorner by animateDpAsState(
-                                        targetValue = if (pressed) 20.dp else 16.dp,
+                                        targetValue = if (pressed) M3eDimens.SegmentPressed else M3eDimens.SegmentInner,
                                         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                                         label = "fontCellCorner",
                                     )
@@ -634,8 +634,11 @@ fun M3eChatDisplayPage(
                         title = "正文字号比例",
                         value = fontScale,
                         valueText = "${(fontScale * 100).toInt()}%",
+                        valueTextFor = { "${(it * 100).toInt()}" },
+                        unit = "%",
+                        dialogScale = 100f,
                         valueRange = ThemeStore.CHAT_FONT_SCALE_MIN..ThemeStore.CHAT_FONT_SCALE_MAX,
-                        onValueChange = { s -> onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(s)) } },
+                        commitValue = { s -> onChange { it.copy(chatFontScale = ThemeStore.clampChatFontScale(s)) } },
                         icon = ZhiIcons.tune,
                     )
                 }

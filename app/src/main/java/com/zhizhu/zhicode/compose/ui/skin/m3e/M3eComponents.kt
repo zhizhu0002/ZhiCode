@@ -1,5 +1,9 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
@@ -7,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.lerp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +37,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -50,6 +58,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,12 +68,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
@@ -80,6 +99,43 @@ internal fun M3eMiuixPopupBridge(content: @Composable () -> Unit) {
     ) { _ ->
         content()
     }
+}
+
+/** 二级页里的一层。 */
+internal data class M3ePage(val id: String, val depth: Int)
+
+/**
+ * 二级页的层级转场。
+ *
+ * 嵌在 NavDisplay 的整屏转场内部，所以这里只留横向位移：
+ * 两层同时对整屏做缩放与透明，会各开一张离屏缓冲，帧率直接崩。
+ */
+@Composable
+internal fun M3ePageStack(
+    page: M3ePage,
+    content: @Composable (M3ePage) -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val advancing = targetState.depth >= initialState.depth
+            val inSpec = motion.defaultSpatialSpec<IntOffset>()
+            val outSpec = motion.defaultSpatialSpec<IntOffset>()
+            val enter = if (advancing) {
+                slideInHorizontally(inSpec) { width -> width }
+            } else {
+                slideInHorizontally(inSpec) { width -> -width / 2 }
+            }
+            val exit = if (advancing) {
+                slideOutHorizontally(outSpec) { width -> -width / 2 }
+            } else {
+                slideOutHorizontally(outSpec) { width -> width }
+            }
+            enter togetherWith exit
+        },
+        label = "m3ePageStack",
+    ) { shown -> content(shown) }
 }
 
 /** 二级页脚手架：可折叠大标题 + Tonal 返回圆钮 + 底部反馈位。 */
@@ -153,6 +209,9 @@ internal fun M3eSubPageScaffold(
 
 /** M3E 尺寸档位，数值取自 material3 tokens。 */
 internal object M3eDimens {
+
+    /** 行尾数字输入框宽度。 */
+    val NumberFieldWidth = 88.dp
 
     /** 单行列表项高度。 */
     val RowSingle = 56.dp
@@ -556,13 +615,34 @@ internal fun M3eSliderRow(
     value: Float,
     valueText: String,
     valueRange: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
+    onValueChange: (Float) -> Unit = {},
     steps: Int = 0,
     summary: String? = null,
     icon: Painter? = null,
-    onValueClick: (() -> Unit)? = null,
+    /** 拖动结束时才回调；为 null 时每次移动都走 [onValueChange]。 */
+    commitValue: ((Float) -> Unit)? = null,
+    /** 单位后缀，"%" / "条" / "秒"。 */
+    unit: String = "",
+    /** 把浮点值格式化成胶囊里的数值文字（不含单位）。 */
+    valueTextFor: ((Float) -> String)? = null,
+    /** 精确输入弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
+    dialogScale: Float = 1f,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // 拖动中的草稿。null = 没在拖动，显示外部真值。
+    var draft by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(value) { draft = null }
+    val shown = draft ?: value
+    fun change(next: Float) {
+        if (commitValue != null) draft = next
+        onValueChange(next)
+    }
+    fun commit(next: Float) {
+        if (commitValue != null) commitValue(next) else onValueChange(next)
+        draft = null
+    }
+    var dialogOpen by remember { mutableStateOf(false) }
+
     M3eSegmentedItem(index = index, count = count) {
         Column(
             modifier = Modifier
@@ -594,27 +674,90 @@ internal fun M3eSliderRow(
                 }
                 Spacer(Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = scheme.primaryContainer,
                     contentColor = scheme.onPrimaryContainer,
-                    modifier = if (onValueClick != null) Modifier.clickable(onClick = onValueClick) else Modifier,
+                    modifier = Modifier.clickable { dialogOpen = true },
                 ) {
                     Text(
-                        text = valueText,
-                        style = MaterialTheme.typography.labelLarge,
+                        text = (valueTextFor?.invoke(shown) ?: valueText) + unit,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }
             Spacer(Modifier.height(6.dp))
+            // 按格触发触感：跳过挂载时的首次发射。
+            val haptics = LocalHapticFeedback.current
+            LaunchedEffect(steps) {
+                snapshotFlow { shown.roundToInt() }
+                    .drop(1)
+                    .collect { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+            }
             Slider(
-                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-                onValueChange = onValueChange,
+                value = shown.coerceIn(valueRange.start, valueRange.endInclusive),
+                onValueChange = ::change,
+                onValueChangeFinished = {
+                    val pending = draft
+                    if (commitValue != null && pending != null) commitValue(pending)
+                    draft = null
+                },
                 valueRange = valueRange,
                 steps = steps,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    if (dialogOpen) {
+        M3eNumberDialog(
+            title = title,
+            initial = Math.round(value * dialogScale),
+            range = Math.round(valueRange.start * dialogScale)..
+                Math.round(valueRange.endInclusive * dialogScale),
+            suffix = unit,
+            summary = summary,
+            onConfirm = { typed -> commit(typed / dialogScale) },
+            onDismiss = { dialogOpen = false },
+        )
+    }
+}
+
+/** 整数输入弹窗：取值范围外的输入不提交。 */
+@Composable
+internal fun M3eNumberDialog(
+    title: String,
+    initial: Int,
+    range: IntRange,
+    suffix: String,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    summary: String? = null,
+) {
+    var text by remember(initial) { mutableStateOf(initial.toString()) }
+    val parsed = text.trim().toIntOrNull()
+    val valid = parsed != null && parsed in range
+    M3eDialogShell(
+        title = title,
+        onDismissRequest = onDismiss,
+        prompt = summary?.takeIf { it.isNotBlank() },
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+            Button(
+                enabled = valid,
+                onClick = { parsed?.let(onConfirm) },
+            ) { Text("确定") }
+        },
+    ) {
+        M3eDialogTextField(
+            value = text,
+            onValueChange = { text = it },
+            hint = "${range.first} – ${range.last}",
+            singleLine = true,
+            isError = !valid,
+            supportingText = "$suffix",
+        )
     }
 }
 

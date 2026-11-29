@@ -34,6 +34,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.sizeTransform
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -301,6 +304,7 @@ private fun FileBrowserList(
         )),
     )
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = FileRowSidePadding), verticalAlignment = Alignment.CenterVertically) {
+        val motion = skinMotion()
         AnimatedContent(
             targetState = selectionMode,
             transitionSpec = {
@@ -309,7 +313,7 @@ private fun FileBrowserList(
                     .togetherWith(
                         fadeOut(ZhiMotion.fadeOutSpec) + slideOutHorizontally(ZhiMotion.exitSpec) { w -> if (forward) -w / 6 else w / 6 },
                     )
-                spec.using(SizeTransform(clip = false))
+                spec.using(motion.sizeTransform(clip = false))
             },
             label = "filesToolbar",
         ) { inSelection ->
@@ -426,7 +430,7 @@ private fun FileBrowserList(
                 key = { _, entry -> entry.path },
                 contentType = { _, entry -> if (entry.directory) "directory" else "file" },
             ) { _, entry ->
-                FileListRow(entry = entry, onOpen = { if (selectionMode) onToggleEntry(entry) else onOpen(entry) }, selected = entry.path in selection, selectionMode = selectionMode, modifier = Modifier.animateItem())
+                FileListRow(entry = entry, onOpen = { if (selectionMode) onToggleEntry(entry) else onOpen(entry) }, selected = entry.path in selection, selectionMode = selectionMode, modifier = animatedItem(skinMotion()))
             }
         }
             if (entries.isEmpty()) Text(emptyNote.ifEmpty { "这个目录是空的" }, modifier = Modifier.align(Alignment.Center), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

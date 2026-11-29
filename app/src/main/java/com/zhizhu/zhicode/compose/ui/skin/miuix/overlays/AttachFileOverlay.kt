@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.AttachBrowserState
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.model.FileRoot
 import com.zhizhu.zhicode.compose.theme.ZhiSpace
@@ -132,7 +134,7 @@ fun AttachFileOverlay(
                         FileListRow(
                             entry = entry,
                             onOpen = { if (entry.directory) onNavigate(entry.path) else onPick(entry) },
-                            modifier = Modifier.animateItem(),
+                            modifier = animatedItem(skinMotion()),
                             // 尾部不给「重命名/删除」：这里是挑选附件的场景，
                             // 摆两个破坏性动作既没用又危险。
                         )

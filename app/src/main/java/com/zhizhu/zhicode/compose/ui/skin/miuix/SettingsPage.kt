@@ -46,6 +46,9 @@ import com.zhizhu.zhicode.compose.model.formatTokenCountShort
 import com.zhizhu.zhicode.compose.model.parseTokenCount
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
@@ -57,6 +60,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.zhizhu.zhicode.compose.ui.settings.SettingsChoice
 import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
+import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIntField
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
@@ -71,7 +75,6 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -309,6 +312,7 @@ private fun NetworkPage(
     onNavigate: (String) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motion = skinMotion()
     SettingsToggle(
         title = "联网搜索",
         checked = draft.webSearchEnabled,
@@ -320,8 +324,8 @@ private fun NetworkPage(
     // 关闭联网搜索时后续配置全部折叠（官方 SettingsPage 的 AnimatedVisibility 模式）
     AnimatedVisibility(
         visible = draft.webSearchEnabled,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+        enter = motion.expandIn(),
+        exit = motion.expandOut(),
     ) {
         Column {
             // 搜索服务已改成**独立整页**（RikkaHub 形态：多服务列表 + 每服务专属选项）。
@@ -339,28 +343,32 @@ private fun NetworkPage(
                 insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             )
 
-            SliderPreference(
+            SettingsSliderRow(
                 title = "默认搜索结果数（1-50）",
                 value = draft.webSearchMaxResults.toFloat(),
-                onValueChange = { onChange(draft.copy(webSearchMaxResults = it.toInt())) },
+                commitValue = { onChange(draft.copy(webSearchMaxResults = it.toInt())) },
                 valueRange = WEB_RESULTS_MIN.toFloat()..WEB_RESULTS_MAX.toFloat(),
                 steps = WEB_RESULTS_MAX - WEB_RESULTS_MIN - 1,
                 valueText = "${draft.webSearchMaxResults} 条",
                 summary = "服务未单独指定条数时用它",
-                startAction = { SettingsIconPlate(icon = ZhiIcons.listCount, color = SettingsPlateColors.blue) },
-                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                icon = ZhiIcons.listCount,
+                plate = SettingsPlateColors.blue,
+                unit = "条",
+                valueTextFor = { it.toInt().toString() },
             )
 
-            SliderPreference(
+            SettingsSliderRow(
                 title = "联网超时（秒）",
                 value = draft.webSearchTimeoutSec.toFloat(),
-                onValueChange = { onChange(draft.copy(webSearchTimeoutSec = it.toInt())) },
+                commitValue = { onChange(draft.copy(webSearchTimeoutSec = it.toInt())) },
                 valueRange = WEB_TIMEOUT_MIN_SEC.toFloat()..WEB_TIMEOUT_MAX_SEC.toFloat(),
                 steps = WEB_TIMEOUT_MAX_SEC - WEB_TIMEOUT_MIN_SEC - 1,
                 valueText = "${draft.webSearchTimeoutSec} 秒",
                 summary = "支持 ${WEB_TIMEOUT_MIN_SEC}-${WEB_TIMEOUT_MAX_SEC} 秒",
-                startAction = { SettingsIconPlate(icon = ZhiIcons.timeout, color = SettingsPlateColors.blue) },
-                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                icon = ZhiIcons.timeout,
+                plate = SettingsPlateColors.blue,
+                unit = "秒",
+                valueTextFor = { it.toInt().toString() },
             )
         }
     }

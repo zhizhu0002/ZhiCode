@@ -324,7 +324,7 @@ fun AssistantCard(
                     initialValue = 1f,
                     targetValue = 0.15f,
                     animationSpec = infiniteRepeatable(
-                        animation = tween(ZhiMotion.FADE_IN_MILLIS, easing = SinOutEasing),
+                        animation = ZhiMotion.pulseSpec,
                         repeatMode = RepeatMode.Reverse,
                     ),
                     label = "stream-cursor-alpha",
@@ -444,8 +444,9 @@ private fun ThinkingPanel(item: ChatItem, onToggle: () -> Unit) {
             AnimatedContent(
                 targetState = item.thinkingExpanded,
                 transitionSpec = {
-                    expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) togetherWith
+                    (expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) togetherWith
                         shrinkVertically(animationSpec = ZhiMotion.sizeSpec, shrinkTowards = Alignment.Top)
+                            ).using(ZhiMotion.sizeTransform)
                 },
                 label = "thinking-panel",
             ) { expanded ->
@@ -809,8 +810,9 @@ private fun ToolRow(
         AnimatedContent(
             targetState = toolStatusRegion(activity),
             transitionSpec = {
-                expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) togetherWith
+                (expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) togetherWith
                     shrinkVertically(animationSpec = ZhiMotion.sizeSpec, shrinkTowards = Alignment.Top)
+                        ).using(ZhiMotion.sizeTransform)
             },
             label = "tool-status",
         ) { region ->
@@ -926,25 +928,22 @@ private fun RunningPanel(activity: ToolActivity, nowMs: Long, isCommand: Boolean
                 modifier = Modifier.fillMaxWidth().height(22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val dotAlpha = if (activity.awaitingPermission) {
-                    1f
-                } else {
-                    val breath = rememberInfiniteTransition(label = "runningDot")
-                    val value by breath.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 0.45f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(900, easing = SinOutEasing),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "runningDotAlpha",
-                    )
-                    value
-                }
+                val breath = rememberInfiniteTransition(label = "runningDot")
+                val dotAlpha = breath.animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0.45f,
+                    animationSpec = infiniteRepeatable(
+                        animation = ZhiMotion.pulseSpec,
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "runningDotAlpha",
+                )
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .graphicsLayer { alpha = dotAlpha }
+                        .graphicsLayer {
+                            alpha = if (activity.awaitingPermission) 1f else dotAlpha.value
+                        }
                         .background(
                             color = if (activity.awaitingPermission) scheme.onSurfaceVariantSummary else scheme.primary,
                             // 7dp 的状态圆点：直径小于 10dp 时 G2 与圆弧在屏幕上无法分辨，

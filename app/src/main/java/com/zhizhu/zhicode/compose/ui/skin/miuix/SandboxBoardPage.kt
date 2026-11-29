@@ -364,7 +364,7 @@ internal fun SandboxBoardPage(
                 AnimatedContent(
                     targetState = inFlight == "刷新",
                     transitionSpec = {
-                        fadeIn(ZhiMotion.fadeInSpec) togetherWith fadeOut(ZhiMotion.fadeOutSpec)
+                        fadeIn(ZhiMotion.fadeInSpec).togetherWith(fadeOut(ZhiMotion.fadeOutSpec)).using(ZhiMotion.sizeTransform)
                     },
                     label = "sandbox-refresh",
                 ) { refreshing ->
@@ -819,7 +819,7 @@ private fun SandboxAppCard(
                     AnimatedContent(
                         targetState = app.running,
                         transitionSpec = {
-                            fadeIn(ZhiMotion.fadeInSpec) togetherWith fadeOut(ZhiMotion.fadeOutSpec)
+                            fadeIn(ZhiMotion.fadeInSpec).togetherWith(fadeOut(ZhiMotion.fadeOutSpec)).using(ZhiMotion.sizeTransform)
                         },
                         label = "sandbox-app-running",
                     ) { running ->
@@ -1265,7 +1265,7 @@ private fun NoticeCard(notice: Notice) {
         AnimatedContent(
             targetState = notice,
             transitionSpec = {
-                fadeIn(ZhiMotion.fadeInSpec) togetherWith fadeOut(ZhiMotion.fadeOutSpec)
+                fadeIn(ZhiMotion.fadeInSpec).togetherWith(fadeOut(ZhiMotion.fadeOutSpec)).using(ZhiMotion.sizeTransform)
             },
             label = "sandbox-notice",
         ) { current ->

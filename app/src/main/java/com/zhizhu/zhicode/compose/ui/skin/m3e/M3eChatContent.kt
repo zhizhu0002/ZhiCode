@@ -41,6 +41,7 @@ import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
+import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import com.zhizhu.zhicode.compose.ui.LocalNavBarProgress
 import com.zhizhu.zhicode.compose.ui.MessageBar
@@ -94,6 +95,8 @@ internal fun M3eChatContent(
         val liftByFullScreenOverlay = state.sidebarOpen || state.settingsOpen ||
             state.uiDebugOpen || state.environmentOpen
         val settleBar = LocalFloatingNavInset.current
+        // 胶囊完全可见时的让位量：位移要用它算连续值，不能用会突变的 settleBar。
+        val settleBarShown = LocalFloatingNavInsetShown.current
         val navBarProgressState = LocalNavBarProgress.current
 
         val bottomBarPx = with(density) { LocalBottomBarInset.current.roundToPx() }
@@ -137,8 +140,9 @@ internal fun M3eChatContent(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val progress = navBarProgressState.value
-                    if (progress > 0f) translationY = settleBar.toPx() * progress
+                    // 视觉偏移恒为 `-settleBarShown * (1 - progress)`：
+                    // settleBar 在收起门限上会从全量跳到 0，直接乘它会整块瞬移。
+                    translationY = settleBar.toPx() - settleBarShown.toPx() * (1f - navBarProgressState.value)
                 }
                 .padding(bottom = settleBar)
                 .offset {
@@ -150,7 +154,7 @@ internal fun M3eChatContent(
             val shellMotion = MaterialTheme.motionScheme
             AnimatedVisibility(
                 visible = floating,
-                enter = slideInVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
+                enter = slideInVertically(shellMotion.defaultSpatialSpec()) { it / 2 } +
                     fadeIn(shellMotion.defaultEffectsSpec()),
                 exit = slideOutVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
                     fadeOut(shellMotion.fastEffectsSpec()),

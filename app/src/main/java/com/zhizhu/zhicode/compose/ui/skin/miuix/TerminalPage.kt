@@ -55,6 +55,8 @@ import com.zhizhu.zhicode.compose.model.TerminalTone
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.panes.PaneHeader
 import com.zhizhu.zhicode.compose.ui.panes.TerminalDrawer
 import com.zhizhu.zhicode.compose.ui.panes.TerminalExtraKeys
@@ -237,7 +239,7 @@ private fun RealTerminalPane(
                                 else -> TerminalStage.REAL
                             },
                             transitionSpec = {
-                                fadeIn(ZhiMotion.fadeInSpec) togetherWith fadeOut(ZhiMotion.fadeOutSpec)
+                                fadeIn(ZhiMotion.fadeInSpec).togetherWith(fadeOut(ZhiMotion.fadeOutSpec)).using(ZhiMotion.sizeTransform)
                             },
                             label = "terminalStage",
                         ) { stage ->
@@ -389,7 +391,7 @@ private fun TerminalPlaceholder(
                                 color = toneColor(line.tone, scheme.onSurface),
                                 fontSize = MiuixTheme.textStyles.body2.fontSize,
                                 fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.animateItem(),
+                                modifier = animatedItem(skinMotion()),
                             )
                         }
                     }

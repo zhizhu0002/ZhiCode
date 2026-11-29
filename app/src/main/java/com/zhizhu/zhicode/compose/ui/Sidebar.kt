@@ -139,6 +139,7 @@ fun ZhiSidebar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motion = skinMotion()
     var searchVisible by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -263,8 +264,8 @@ fun ZhiSidebar(
 
             AnimatedVisibility(
                 visible = searchVisible,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = motion.expandIn(),
+                exit = motion.expandOut(),
             ) {
                 InputField(
                     query = query,
@@ -311,7 +312,7 @@ fun ZhiSidebar(
                                 renamingWorkspace = group
                             },
                             onRemove = { onRemoveWorkspace(group.path) },
-                            modifier = Modifier.animateItem(),
+                            modifier = animatedItem(motion),
                         )
                     }
                     if (group.expanded) {
@@ -326,7 +327,7 @@ fun ZhiSidebar(
                                 onOpen = { onOpenSession(session) },
                                 onActions = { onSessionActions(session) },
                                 anchoredMenu = anchoredMenu,
-                                modifier = Modifier.animateItem(),
+                                modifier = animatedItem(motion),
                             )
                         }
                         if (group.hiddenCount > 0) {

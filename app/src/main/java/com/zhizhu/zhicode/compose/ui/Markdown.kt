@@ -250,7 +250,7 @@ private fun MdBlockView(
             }
         }
 
-        is MdBlock.Bullet -> BulletRow(block, fontSize, inlineStyles)
+        is MdBlock.Bullet -> BulletRow(block, fontSize, inlineStyles, bodyFontFamily)
 
         is MdBlock.Quote -> {
             // 竖条颜色在这里取好：drawBehind 的 lambda 不是 @Composable，里面不能读主题。
@@ -282,12 +282,17 @@ private fun MdBlockView(
 
         is MdBlock.Code -> CodeBlock(block, fontSize)
 
-        is MdBlock.Table -> MdTableView(block, fontSize, inlineStyles)
+        is MdBlock.Table -> MdTableView(block, fontSize, inlineStyles, bodyFontFamily)
     }
 }
 
 @Composable
-private fun BulletRow(block: MdBlock.Bullet, fontSize: TextUnit, styles: InlineStyles) {
+private fun BulletRow(
+    block: MdBlock.Bullet,
+    fontSize: TextUnit,
+    styles: InlineStyles,
+    bodyFontFamily: FontFamily?,
+) {
     val tokens = LocalSkinTokens.current
     // 每层缩进 12dp；太深时收敛，避免把正文挤成一条窄柱
     val indent = (block.depth * 12).coerceAtMost(48).dp
@@ -311,7 +316,7 @@ private fun BulletRow(block: MdBlock.Bullet, fontSize: TextUnit, styles: InlineS
                 fontSize = fontSize,
                 // 有序列表的编号用等宽，位数不同也对得齐
                 fontFamily = if (block.marker == "•" || block.marker == "◦") {
-                    FontFamily.Default
+                    bodyFontFamily ?: FontFamily.Default
                 } else {
                     FontFamily.Monospace
                 },
@@ -323,6 +328,7 @@ private fun BulletRow(block: MdBlock.Bullet, fontSize: TextUnit, styles: InlineS
             color = tokens.onSurface,
             fontSize = fontSize,
             lineHeight = fontSize * 1.5f,
+            fontFamily = bodyFontFamily,
             modifier = Modifier.padding(start = if (block.task != null) 6.dp else 6.dp),
         )
     }
@@ -554,7 +560,12 @@ private const val FormulaInlineContentTag = "androidx.compose.foundation.text.in
 
 /** 表格。 */
 @Composable
-private fun MdTableView(table: MdBlock.Table, fontSize: TextUnit, styles: InlineStyles) {
+private fun MdTableView(
+    table: MdBlock.Table,
+    fontSize: TextUnit,
+    styles: InlineStyles,
+    bodyFontFamily: FontFamily?,
+) {
     val tokens = LocalSkinTokens.current
     val cols = maxOf(table.header.size, table.rows.maxOfOrNull { it.size } ?: 0)
     if (cols == 0) return
@@ -572,6 +583,7 @@ private fun MdTableView(table: MdBlock.Table, fontSize: TextUnit, styles: Inline
                 cols = cols,
                 fontSize = fontSize,
                 styles = styles,
+                bodyFontFamily = bodyFontFamily,
                 header = true,
             )
             ZhiHorizontalDivider(modifier = Modifier.fillMaxWidth())
@@ -581,6 +593,7 @@ private fun MdTableView(table: MdBlock.Table, fontSize: TextUnit, styles: Inline
                     cols = cols,
                     fontSize = fontSize,
                     styles = styles,
+                    bodyFontFamily = bodyFontFamily,
                     header = false,
                 )
                 if (index != table.rows.lastIndex) {
@@ -601,6 +614,7 @@ private fun TableRow(
     cols: Int,
     fontSize: TextUnit,
     styles: InlineStyles,
+    bodyFontFamily: FontFamily?,
     header: Boolean,
 ) {
     val tokens = LocalSkinTokens.current
@@ -614,6 +628,7 @@ private fun TableRow(
                 fontSize = if (header) fontSize else (fontSize.value - 0.5).sp,
                 fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
                 lineHeight = fontSize * 1.35f,
+                fontFamily = bodyFontFamily,
                 modifier = Modifier.width(116.dp).padding(end = if (c == cols - 1) 0.dp else 6.dp),
             )
         }

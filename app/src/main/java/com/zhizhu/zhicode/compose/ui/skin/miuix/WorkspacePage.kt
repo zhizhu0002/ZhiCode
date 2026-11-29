@@ -7,13 +7,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +31,7 @@ import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -84,6 +82,7 @@ import com.zhizhu.zhicode.compose.ui.LocalNavBarScrollTick
 import com.zhizhu.zhicode.compose.ui.LocalNavBarTravelPx
 import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
+import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown
 import com.zhizhu.zhicode.compose.ui.PageFeedback
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.TopBarState
@@ -130,10 +129,7 @@ internal fun WorkspacePage(
     val imeOpen = com.zhizhu.zhicode.compose.ui.LocalImeMotion.current.imeVisible
     val imeNavAlpha by animateFloatAsState(
         targetValue = if (imeOpen) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = if (imeOpen) ZhiMotion.EXIT_MILLIS else ZhiMotion.FADE_IN_MILLIS,
-            easing = FastOutSlowInEasing,
-        ),
+        animationSpec = if (imeOpen) ZhiMotion.fadeOutSpec else ZhiMotion.fadeInSpec,
         label = "miuixImeNavAlpha",
     )
     /* 胶囊隐藏进度的**目标值**（`0` = 完全可见，`1` = 完全滑出）。 */
@@ -155,13 +151,21 @@ internal fun WorkspacePage(
     } else {
         0.dp
     }
+    // 胶囊完全可见时的让位量：不受收起与否影响，用给需要连续位移的地方。
+    val floatingNavInsetShown = if (showBottomNavigation && themeSettings.tabBarFloating) {
+        floatingNavigationAvoidance + FloatingNavContentGap
+    } else {
+        0.dp
+    }
     val navBarScrollTick = remember { IntArray(1) }
     val navBarProgressAnim = remember { Animatable(0f) }
     LaunchedEffect(navBarProgressAnim) {
-        snapshotFlow { navBarHideTarget.floatValue }.collect { target ->
+        // 用 collectLatest：新目标立刻取消上一段动画、从当前值续走，
+        // 否则滚动期间每段 150ms 卡一次，跟手会被拖成阶梯。
+        snapshotFlow { navBarHideTarget.floatValue }.collectLatest { target ->
             navBarProgressAnim.animateTo(
                 targetValue = target,
-                animationSpec = tween(durationMillis = 120, easing = LinearOutSlowInEasing),
+                animationSpec = ZhiMotion.fadeOutSpec,
             )
         }
     }
@@ -186,19 +190,19 @@ internal fun WorkspacePage(
                         label = "bottomBarFileToolbarMorph",
                     )
                     val navAlpha by barMorph.animateFloat(
-                        transitionSpec = { tween(ZhiMotion.EXIT_MILLIS, easing = FastOutSlowInEasing) },
+                        transitionSpec = { ZhiMotion.fadeOutSpec },
                         label = "bottomNavAlpha",
                     ) { selecting -> if (selecting) 0f else 1f }
                     val navSink by barMorph.animateFloat(
-                        transitionSpec = { tween(ZhiMotion.EXIT_MILLIS, easing = FastOutSlowInEasing) },
+                        transitionSpec = { ZhiMotion.fadeOutSpec },
                         label = "bottomNavSink",
                     ) { selecting -> if (selecting) 1f else 0f }
                     val toolAlpha by barMorph.animateFloat(
-                        transitionSpec = { tween(ZhiMotion.FADE_IN_MILLIS, easing = FastOutSlowInEasing) },
+                        transitionSpec = { ZhiMotion.fadeInSpec },
                         label = "bottomToolAlpha",
                     ) { selecting -> if (selecting) 1f else 0f }
                     val toolRise by barMorph.animateFloat(
-                        transitionSpec = { tween(ZhiMotion.FADE_IN_MILLIS, easing = FastOutSlowInEasing) },
+                        transitionSpec = { ZhiMotion.fadeInSpec },
                         label = "bottomToolRise",
                     ) { selecting -> if (selecting) 0f else 1f }
 
@@ -337,6 +341,7 @@ internal fun WorkspacePage(
                 LocalNavBarProgress provides navBarHideProgressState,
                 LocalNavBarTarget provides navBarHideTarget,
                 LocalNavBarScrollTick provides navBarScrollTick,
+                LocalFloatingNavInsetShown provides floatingNavInsetShown,
                 LocalNavBarTravelPx provides with(LocalDensity.current) {
                     (FloatingNavBarHeight + FloatingNavBarGap +
                         navigationBarBottomInsetDp + NavBarShadowRoom).toPx()
@@ -440,26 +445,26 @@ internal fun WorkspacePage(
                     navigationBarBottomInsetDp + NavBarShadowRoom).toPx()
             }
             val navAlpha by morph.animateFloat(
-                transitionSpec = { tween(ZhiMotion.EXIT_MILLIS, easing = FastOutSlowInEasing) },
+                transitionSpec = { ZhiMotion.fadeOutSpec },
                 label = "navAlpha",
             ) { selecting ->
                 // 槽位不可用（顶栏模式）→ 胶囊永远不该出现；可用时按选择态淡出。
                 if (slotHasNav && !selecting) 1f else 0f
             }
             val navSink by morph.animateFloat(
-                transitionSpec = { tween(ZhiMotion.EXIT_MILLIS, easing = FastOutSlowInEasing) },
+                transitionSpec = { ZhiMotion.fadeOutSpec },
                 label = "navSink",
             ) { selecting -> if (selecting) 1f else 0f }
             val toolbarAlpha by morph.animateFloat(
-                transitionSpec = { tween(ZhiMotion.FADE_IN_MILLIS, easing = FastOutSlowInEasing) },
+                transitionSpec = { ZhiMotion.fadeInSpec },
                 label = "toolbarAlpha",
             ) { selecting -> if (selecting) 1f else 0f }
             val toolbarRise by morph.animateFloat(
-                transitionSpec = { tween(ZhiMotion.FADE_IN_MILLIS, easing = FastOutSlowInEasing) },
+                transitionSpec = { ZhiMotion.fadeInSpec },
                 label = "toolbarRise",
             ) { selecting -> if (selecting) 0f else 1f }
 
-            if (navAlpha > 0f && imeNavAlpha > 0.005f) {
+            if (slotHasNav && (!fileSelectionActive || morph.isRunning)) {
                 LiquidWorkspaceBar(
                     selected = state.tab,
                     onSelect = { tab ->

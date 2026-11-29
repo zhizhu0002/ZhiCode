@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.model.SlashCommand
@@ -79,7 +81,7 @@ fun SlashPalette(
                 Card(
                     onClick = { onPick(command) },
                     // 打字时命令集一直在收窄：命中的行要**滑上去**，落选的行淡出。
-                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = 4.dp),
+                    modifier = animatedItem(skinMotion()).fillMaxWidth().padding(horizontal = 4.dp),
                     cornerRadius = LocalZhiPageSet.current.innerCorner,
                     insideMargin = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                     colors = CardDefaults.defaultColors(

@@ -69,6 +69,8 @@ import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
 import com.zhizhu.zhicode.compose.ui.settings.SettingsLoadingHint
+import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
+import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSubPage
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextDraft
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextField
@@ -82,7 +84,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -432,15 +433,34 @@ internal fun ProviderSlider(
     steps: Int,
     valueText: String,
     summary: String,
-    startAction: @Composable () -> Unit,
-    insideMargin: PaddingValues,
+    /** 单位后缀，"%" / "条" / "秒"。 */
+    unit: String = "",
+    /** 把滑杆值换成胶囊里的数值文字（不含单位）。 */
+    valueTextFor: ((Float) -> String)? = null,
+    /** 编辑弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
+    dialogScale: Float = 1f,
 ) {
     if (useExpressiveComponents()) {
-        M3eSliderRow(0, 1, title, value, valueText, valueRange, onValueChange, steps, summary, icon = ZhiIcons.tune)
+        M3eSliderRow(
+            index = 0,
+            count = 1,
+            title = title,
+            value = value,
+            valueText = valueText,
+            valueRange = valueRange,
+            onValueChange = onValueChange,
+            steps = steps,
+            summary = summary,
+            icon = ZhiIcons.tune,
+            unit = unit,
+            valueTextFor = valueTextFor,
+            dialogScale = dialogScale,
+        )
     } else {
-        SliderPreference(
+        SettingsSliderRow(
             title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
-            valueText = valueText, summary = summary, startAction = startAction, insideMargin = insideMargin,
+            valueText = valueText, summary = summary, icon = ZhiIcons.tune, plate = SettingsPlateColors.green,
+            unit = unit, valueTextFor = valueTextFor, dialogScale = dialogScale,
         )
     }
 }

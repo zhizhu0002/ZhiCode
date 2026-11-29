@@ -1,6 +1,8 @@
 package com.zhizhu.zhicode.compose.ui
 
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
@@ -46,10 +48,19 @@ object ZhiMotion {
     val colorSpec: FiniteAnimationSpec<Color> =
         tween(FADE_OUT_MILLIS, easing = SinOutEasing)
 
+    /** 循环闪烁（光标、呼吸点）：与淡入同一条曲线。 */
+    val pulseSpec: DurationBasedAnimationSpec<Float> =
+        tween(FADE_IN_MILLIS, easing = SinOutEasing)
+
+    /** `AnimatedContent` 的内容尺寸转场。 */
+    val sizeTransform: SizeTransform = SizeTransform(sizeAnimationSpec = { _, _ -> sizeSpec })
+
     /** 连续量（进度、比例）的收敛：`folmeSpring(1.0f, 0.3f)` —— TopAppBar 折叠同款 */
     val progressSpec: AnimationSpec<Float> = folmeSpring(damping = 1.0f, response = 0.3f)
 
-    val pressSpec: SpringSpec<Float> = folmeSpring(damping = 0.95f, response = 0.35f)
+    /** 按压下沉：阈值压到 `0.001f`，否则 `1f → 0.97f` 的行程会被默认 `0.01f` 吃掉三分之一。 */
+    val pressSpec: SpringSpec<Float> =
+        folmeSpring(damping = 0.95f, response = 0.35f, visibilityThreshold = 0.001f)
 
     /** 缩放进入：`spring(0.9f, 438.6f)` —— Miuix 大屏弹窗进入（`scaleIn`）的原参数。 */
     val scaleEnterSpec: FiniteAnimationSpec<Float> =

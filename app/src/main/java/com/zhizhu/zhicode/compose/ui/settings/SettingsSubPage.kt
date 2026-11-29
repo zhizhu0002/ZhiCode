@@ -30,6 +30,7 @@ import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -177,8 +178,10 @@ internal fun SettingsSubPage(
                     AnimatedVisibility(
                         visible = fabVisible,
                         // 与设置页 FAB 同款进出：淡变 + 缩放。
-                        enter = fadeIn() + scaleIn(animationSpec = ZhiMotion.scaleEnterSpec),
-                        exit = fadeOut() + scaleOut(animationSpec = ZhiMotion.scaleExitSpec),
+                        enter = fadeIn(skinMotion().fadeInSpec) +
+                            scaleIn(animationSpec = ZhiMotion.scaleEnterSpec),
+                        exit = fadeOut(skinMotion().fadeOutSpec) +
+                            scaleOut(animationSpec = ZhiMotion.scaleExitSpec),
                     ) { fab() }
                 } else {
                     fab()

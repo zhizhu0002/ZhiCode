@@ -90,6 +90,9 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ModelThinkingPopupMenu
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.PermissionModePicker
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ProviderPopupMenu
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.formatContextPercentLabel
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.pi.PiModelConfig
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -111,7 +114,7 @@ import kotlin.math.roundToInt
  * | `+` 菜单 | `ZhiIconDropdownMenu` | `DropdownMenu` + `IconButton` |
  * | 附件卡 | `Card(cornerRadius = innerCorner)` | `Surface(shape = shapes.medium)` |
  * | 上下文对话框 | `OverlayDialog` + `DialogShell` | `AlertDialog` |
- * | 拖动/按压 | `selfPressSink()` | `Surface(onClick)` 状态层 |
+ * | 拖动/按压 | `SinkFeedback`（控件自带） | `Surface(onClick)` 状态层 |
  * | 字阶 | `MiuixTheme.textStyles` | `MaterialTheme.typography`（零覆盖） |
  * | 动效 | `ZhiMotion.*Spec` | `motionScheme.*SpatialSpec()`（尺寸）/ `*EffectsSpec()`（透明度） |
  *
@@ -208,6 +211,7 @@ internal fun M3eComposer(
         textState.setText(state.composerText)
     }
 
+    val motion = skinMotion()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -217,8 +221,8 @@ internal fun M3eComposer(
         /* 排队中的预输入。 */
         AnimatedVisibility(
             visible = state.pendingInputs.isNotEmpty(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             M3eQueuedPromptPanel(
                 items = state.pendingInputs,
@@ -229,8 +233,8 @@ internal fun M3eComposer(
 
         AnimatedVisibility(
             visible = state.slashQuery != null && state.slashMatches.isNotEmpty(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             M3eSlashPalette(matches = state.slashMatches, onPick = onPickSlash)
         }
@@ -238,8 +242,8 @@ internal fun M3eComposer(
         /* `@` 文件引用面板。 */
         AnimatedVisibility(
             visible = state.fileQuery != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             M3eFilePalette(
                 query = state.fileQuery.orEmpty(),
@@ -251,8 +255,8 @@ internal fun M3eComposer(
         // 编辑历史消息时，输入器上方挂一条「正在编辑」提示。
         AnimatedVisibility(
             visible = state.editingMessageId != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandIn(),
+            exit = motion.expandOut(),
         ) {
             M3eEditingBanner(onCancel = onCancelEdit)
         }
@@ -269,8 +273,8 @@ internal fun M3eComposer(
                 // 附件条随附件增减平滑展开/收起。
                 AnimatedVisibility(
                     visible = state.attachments.isNotEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
+                    enter = motion.expandIn(),
+                    exit = motion.expandOut(),
                 ) {
                     val pendingImages = state.attachments.filter { it.isImage }
                         .mapNotNull { attachment -> onAttachmentImage(attachment.id)?.let { attachment to it } }

@@ -67,6 +67,9 @@ import com.zhizhu.zhicode.compose.theme.presetById
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.ZhiSegmentedTabs
 import com.zhizhu.zhicode.compose.ui.effects.PageBlurBar
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
@@ -74,7 +77,6 @@ import com.zhizhu.zhicode.compose.ui.effects.rememberPageBlurBackdrop
 import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsFootnote
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
-import com.zhizhu.zhicode.compose.ui.settings.SettingsNumberDialog
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
 import com.zhizhu.zhicode.compose.ui.settings.SettingsToggle
@@ -104,7 +106,6 @@ fun ThemePage(
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
     val backdrop = rememberPageBlurBackdrop()
-    var scaleDialogOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -272,9 +273,11 @@ fun ThemePage(
                         SettingsGroup("界面缩放") {
                             SettingsSliderRow(
                                 title = "页面缩放", summary = "调整全局界面密度，不影响系统字体设置",
-                                value = theme.uiScale, valueText = formatUiScale(theme.uiScale), valueTextFor = { formatUiScale(it) },
+                                value = theme.uiScale, valueText = formatUiScale(theme.uiScale),
+                                valueTextFor = { "${Math.round(it * 100f)}" }, unit = "%",
+                                dialogScale = 100f,
                                 onValueChange = { }, commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
-                                onValueClick = { scaleDialogOpen = true }, valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
+                                valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
                                 showKeyPoints = true, keyPoints = listOf(UI_SCALE_MIN, 1f, UI_SCALE_MAX), magnetThreshold = 0.01f,
                             )
                         }
@@ -284,12 +287,6 @@ fun ThemePage(
             }
             PageFeedbackSlot(modifier = Modifier.fillMaxWidth())
         }
-        SettingsNumberDialog(
-            show = scaleDialogOpen, title = "界面缩放", initial = Math.round(theme.uiScale * 100f),
-            range = Math.round(UI_SCALE_MIN * 100f)..Math.round(UI_SCALE_MAX * 100f),
-            onConfirm = { value -> scaleDialogOpen = false; onChange { it.copy(uiScale = value / 100f) } },
-            onDismiss = { scaleDialogOpen = false }, summary = "输入整数百分比。",
-        )
     }
 }
 
@@ -314,7 +311,11 @@ private fun PresetRow(selectedId: String, onSelect: (ThemePreset) -> Unit) {
 
 @Composable
 private fun ColoredCascade(visible: Boolean, content: @Composable () -> Unit) {
-    AnimatedVisibility(visible = visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = skinMotion().expandIn(),
+        exit = skinMotion().expandOut(),
+    ) {
         Column { content() }
     }
 }
