@@ -17,6 +17,7 @@ import com.zhizhu.zhicode.compose.model.OWN_LICENSE
 import com.zhizhu.zhicode.compose.model.PROJECT_URL
 import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateUiState
+import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.updateNotesMarkdown
@@ -187,6 +188,23 @@ object MochiPageSet : ZhiPageSet {
     }
 
     // ------------------------------------------------------------------ 隐私
+
+    @Composable
+    override fun Prompts(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
+        MochiPromptsPage(
+            initPrompt = state.settings.initPrompt,
+            summaryPrompt = state.settings.summaryPrompt,
+            compactPromptHead = state.settings.compactPromptHead,
+            onDismiss = viewModel::closePrompts,
+            onChange = viewModel::setPromptSlot,
+            onReset = viewModel::resetPromptSlot,
+        )
+    }
+
+    @Composable
+    override fun Licenses(viewModel: WorkspaceViewModel) {
+        MochiLicensesPage(onBack = viewModel::closeLicenses)
+    }
 
     @Composable
     override fun Privacy(viewModel: WorkspaceViewModel) {
