@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.DONATE_URL
 import com.zhizhu.zhicode.compose.model.OWN_LICENSE
+import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.PROJECT_URL
 import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateUiState
@@ -198,6 +199,19 @@ object MochiPageSet : ZhiPageSet {
             onDismiss = viewModel::closePrompts,
             onChange = viewModel::setPromptSlot,
             onReset = viewModel::resetPromptSlot,
+        )
+    }
+
+    @Composable
+    override fun Memory(state: MemoryState?, viewModel: WorkspaceViewModel) {
+        MochiMemoryPage(
+            state = state,
+            onDismiss = viewModel::closeMemory,
+            onEdit = viewModel::editMemory,
+            onRunInit = { viewModel.closeMemory(); viewModel.runInitFromUi() },
+            onBodyChange = viewModel::updateMemoryBody,
+            onSave = viewModel::saveMemory,
+            onCancelEdit = viewModel::cancelMemoryEdit,
         )
     }
 
