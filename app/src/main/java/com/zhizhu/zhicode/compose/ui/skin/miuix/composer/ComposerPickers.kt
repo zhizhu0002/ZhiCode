@@ -71,6 +71,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiTextDropdownChip
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.pages.ZhiSkin
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.clampThinkingLevel
@@ -130,7 +131,7 @@ internal fun AttachMenuPicker(
             ),
         )
     }
-    if (!LocalZhiPageSet.current.isM3e) {
+    if (LocalZhiPageSet.current.skin != ZhiSkin.M3e) {
         val scheme = MiuixTheme.colorScheme
         ZhiIconDropdownMenu(items = items) {
             MiuixIcon(
@@ -265,7 +266,7 @@ internal fun PermissionModePicker(mode: PermissionMode, onSelect: (PermissionMod
             )
         }
     }
-    if (!LocalZhiPageSet.current.isM3e) {
+    if (LocalZhiPageSet.current.skin != ZhiSkin.M3e) {
         ZhiTextDropdownChip(label = mode.label, items = items)
         return
     }
@@ -308,7 +309,7 @@ internal fun PermissionModePicker(mode: PermissionMode, onSelect: (PermissionMod
 
 @Composable
 internal fun ComposerPickerAnchor(modifier: Modifier = Modifier, content: @Composable (Dp) -> Unit) {
-    if (!LocalZhiPageSet.current.isM3e) {
+    if (LocalZhiPageSet.current.skin != ZhiSkin.M3e) {
         Box(modifier) { content(PickerMaxHeight) }
         return
     }
@@ -449,7 +450,7 @@ private fun ComposerPickerMenu(
     collapseOnSelection: Boolean,
     submenuId: String? = null,
 ) {
-    if (LocalZhiPageSet.current.isM3e) {
+    if (LocalZhiPageSet.current.skin == ZhiSkin.M3e) {
         ExpressiveComposerPicker(groups, show, maxMenuHeight, onDismiss, submenuId)
         return
     }

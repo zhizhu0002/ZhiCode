@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.pages.ZhiSkin
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -452,7 +453,7 @@ fun ZhiSegmentedTabs(
     // 只向 Miuix 转发合法下标；调用方若在列表更新后暂时拿到旧下标，
     // 不应把越界值传入组件或触发一次无效的回调。
     val selectTab = rememberUpdatedState(onSelect)
-    if (LocalZhiPageSet.current.isM3e) {
+    if (LocalZhiPageSet.current.skin == ZhiSkin.M3e) {
         Box(modifier = modifier) {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 tabs.forEachIndexed { index, label ->
@@ -820,7 +821,7 @@ fun ZhiAnchoredActionMenu(
     if (labels.isEmpty()) return
 
     // M3E 走 material3 的 DropdownMenu。
-    if (LocalZhiPageSet.current.isM3e) {
+    if (LocalZhiPageSet.current.skin == ZhiSkin.M3e) {
         Box(modifier) {
             androidx.compose.material3.DropdownMenu(
                 expanded = open,

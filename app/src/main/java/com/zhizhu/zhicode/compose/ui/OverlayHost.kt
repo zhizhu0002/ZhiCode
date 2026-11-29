@@ -17,7 +17,8 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.TaskListOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePermissionOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePlanApprovalOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eOverlayHost
-import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.pages.ZhiSkin
 
 /**
  * 弹窗挂载宿主：从 `ZhiCodeScreen` 原地拆出。
@@ -34,7 +35,7 @@ internal fun ZhiOverlayHost(
 ) {
     val anchoredActionMenu = state.choicePicker?.isActionMenu == true
 
-    if (LocalThemeSettings.current.pageSetId == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
+    if (LocalZhiPageSet.current.skin == ZhiSkin.M3e) {
         M3ePermissionOverlay(request = state.permissionRequest, onDecision = viewModel::resolvePermission)
         M3ePlanApprovalOverlay(
             plan = state.planApproval,

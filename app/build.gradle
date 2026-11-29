@@ -320,6 +320,15 @@ dependencies {
     implementation 'io.github.feice11:mochi-icons:0.3.0'
 
     /*
+     * Mochi 的另两种外观（Nothing / iOS）。布局与动效仍由 mochi-compose 提供，
+     * 这两个 artifact 只补配色、控件色调与字形。
+     *
+     * ⚠️ 四个坐标（compose / icons / nothing / ios）**必须严格同版**，升级时一起改。
+     */
+    implementation 'io.github.feice11:mochi-nothing:0.3.0'
+    implementation 'io.github.feice11:mochi-ios:0.3.0'
+
+    /*
      * AndroidLiquidGlass（Kyant0）—— https://github.com/Kyant0/AndroidLiquidGlass
      *
      * 发布坐标就是 `io.github.kyant0:backdrop`：液态玻璃的取样/折射/高光/内外阴影

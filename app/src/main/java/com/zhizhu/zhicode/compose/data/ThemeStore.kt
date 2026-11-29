@@ -29,6 +29,22 @@ enum class BottomBarStyle(val label: String) {
     IOS("iOS 风格"),
 }
 
+/** Mochi 组的三种外观。 */
+enum class MochiAppearance(val label: String) {
+    MOCHI("Mochi"),
+    NOTHING("Nothing"),
+    IOS("iOS");
+
+    companion object {
+
+        val DEFAULT = MOCHI
+
+        /** 未知名字回落到 [DEFAULT]。 */
+        fun byName(name: String?): MochiAppearance =
+            entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
 data class ThemeSettings(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     /** 是否用 Monet（种子色生成整套色板）。关闭时沿用工程既有的固定色板。 */
@@ -75,6 +91,8 @@ data class ThemeSettings(
     val pageSetId: String = "miuix",
     /** Mochi 材质：液态玻璃 + 滚动边缘模糊。 */
     val mochiGlass: Boolean = false,
+    /** Mochi 组内部的三种外观（[MochiAppearance] 的 `name`）。 */
+    val mochiAppearance: String = MochiAppearance.DEFAULT.name,
     /** 顶部自定义品牌签名；空串时显示默认 "ZhiCode"。 */
     val topBrandSignature: String = "",
 ) {
@@ -98,6 +116,9 @@ data class ThemeSettings(
     val bottomBarStyleValue: BottomBarStyle
         get() = BottomBarStyle.entries.firstOrNull { it.name == bottomBarStyle }
             ?: BottomBarStyle.DEFAULT
+
+    /** [mochiAppearance] 的枚举视图。 */
+    val mochiAppearanceValue: MochiAppearance get() = MochiAppearance.byName(mochiAppearance)
 
     /** 液态玻璃是否**真的**生效。 */
     val liquidGlassEffective: Boolean get() = liquidGlass && floatingBar
@@ -134,6 +155,9 @@ internal object ThemeStore {
 
     /** Mochi 的材质（液态玻璃 / 滚动边缘模糊）开关。 */
     private const val MOCHI_GLASS = PREFIX + "mochi_glass"
+
+    /** Mochi 组内部的三种外观（[MochiAppearance] 的 `name`）。 */
+    private const val MOCHI_APPEARANCE = PREFIX + "mochi_appearance"
     private const val TOP_BRAND_SIGNATURE = PREFIX + "top_brand_signature"
 
     /** 聊天字号比例的合法区间。与 `UI_SCALE_MIN/MAX` 分开：正文可以拉得比界面密度更开。 */
@@ -182,6 +206,7 @@ internal object ThemeStore {
             codeLineNumbers = prefs.getBoolean(CODE_LINE_NUMBERS, false),
             pageSetId = prefs.getString(PAGE_SET, "")?.takeIf { it.isNotBlank() } ?: "miuix",
             mochiGlass = prefs.getBoolean(MOCHI_GLASS, false),
+            mochiAppearance = prefs.getString(MOCHI_APPEARANCE, null) ?: MochiAppearance.DEFAULT.name,
             topBrandSignature = prefs.getString(TOP_BRAND_SIGNATURE, "")?.trim() ?: "",
         )
     }
@@ -217,6 +242,7 @@ internal object ThemeStore {
                 .putBoolean(CODE_LINE_NUMBERS, settings.codeLineNumbers)
                 .putString(PAGE_SET, settings.pageSetId)
                 .putBoolean(MOCHI_GLASS, settings.mochiGlass)
+                .putString(MOCHI_APPEARANCE, settings.mochiAppearanceValue.name)
                 .putString(TOP_BRAND_SIGNATURE, settings.topBrandSignature.trim())
                 .commit()
         }

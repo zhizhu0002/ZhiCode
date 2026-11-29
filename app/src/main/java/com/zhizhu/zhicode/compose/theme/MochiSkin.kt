@@ -1,15 +1,23 @@
 package com.zhizhu.zhicode.compose.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhizhu.zhicode.compose.data.MochiAppearance
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import ui.feice.mochi.ios.iosColorScheme
+import ui.feice.mochi.ios.iosControlPalette
+import ui.feice.mochi.nothing.nothingColorScheme
+import ui.feice.mochi.nothing.nothingControlPalette
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.LocalMochiControlPalette
 import ui.feice.mochi.theme.MochiColorScheme
+import ui.feice.mochi.theme.MochiControlPalette
 import ui.feice.mochi.theme.MochiShapes
 import ui.feice.mochi.theme.MochiTextStyles
 import ui.feice.mochi.theme.MochiMaterials
@@ -26,18 +34,46 @@ fun ZhiMochiTheme(
     content: @Composable () -> Unit,
 ) {
     val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
-    MochiTheme(
-        colors = rememberZhiMochiColors(theme, isDark),
-        textStyles = zhiMochiTextStyles(),
-        shapes = zhiMochiShapes(),
-        materials = materials,
-        /* 这里**不**传那个 Boolean（MochiTheme 里真实的名字是 `systemBarAppearance`）。 */
-        content = content,
-    )
+    val appearance = theme.mochiAppearanceValue
+    CompositionLocalProvider(
+        LocalMochiControlPalette provides rememberMochiControlPalette(appearance, isDark),
+    ) {
+        MochiTheme(
+            colors = rememberZhiMochiColors(theme, isDark, appearance),
+            textStyles = zhiMochiTextStyles(),
+            shapes = zhiMochiShapes(),
+            materials = materials,
+            /* 这里**不**传那个 Boolean（MochiTheme 里真实的名字是 `systemBarAppearance`）。 */
+            content = content,
+        )
+    }
 }
 
+/** 控件色调：麻薯用组件默认，另两种外观各有自己的轨道与选中色。 */
 @Composable
-fun rememberZhiMochiColors(theme: ThemeSettings, isDark: Boolean): MochiColorScheme {
+private fun rememberMochiControlPalette(appearance: MochiAppearance, isDark: Boolean): MochiControlPalette? =
+    remember(appearance, isDark) {
+        when (appearance) {
+            MochiAppearance.MOCHI -> null
+            MochiAppearance.NOTHING -> nothingControlPalette(isDark)
+            MochiAppearance.IOS -> iosControlPalette(isDark)
+        }
+    }
+
+@Composable
+fun rememberZhiMochiColors(
+    theme: ThemeSettings,
+    isDark: Boolean,
+    appearance: MochiAppearance = theme.mochiAppearanceValue,
+): MochiColorScheme = when (appearance) {
+    MochiAppearance.NOTHING -> remember(isDark) { nothingColorScheme(isDark) }
+    MochiAppearance.IOS -> remember(isDark) { iosColorScheme(isDark) }
+    MochiAppearance.MOCHI -> rememberZhiMochiSeedColors(isDark)
+}
+
+/** 麻薯外观：整套色板从 Miuix 派生，三套主题的强调色始终一致。 */
+@Composable
+private fun rememberZhiMochiSeedColors(isDark: Boolean): MochiColorScheme {
     // 必须在 MiuixTheme 之内调用（顺序见文件头说明）：这两个色板就是对齐的来源。
     val miuix = MiuixTheme.colorScheme
     return remember(miuix, isDark) {

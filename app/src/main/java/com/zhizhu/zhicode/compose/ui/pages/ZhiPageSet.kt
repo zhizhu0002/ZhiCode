@@ -55,16 +55,8 @@ interface ZhiPageSet {
     /** 落盘用的稳定 id。**改名等于让老用户的选择失效**。 */
     val id: String
 
-    /**
-     * 是否 Material 3 Expressive 组。
-     *
-     * 有些共享文件（例如 `composer/ComposerPickers.kt`）内部按皮肤分叉，
-     * 但它们住在 `skin/miuix/` 下 —— 直接 `import ...skin.m3e.Material3ExpressivePageSet`
-     * 会造出 `miuix → m3e` 的反向依赖，与「M3E 建立在 Miuix 之上」的层次相反。
-     *
-     * 所以判据改成这个布尔：字符串常量在 `ui/pages`，两边都能引，且依赖保持单向。
-     */
-    val isM3e: Boolean get() = id == M3E_PAGE_SET_ID
+    /** 所属皮肤族，共享区按它分派。 */
+    val skin: ZhiSkin get() = ZhiSkin.byId(id)
 
     /** 设置页里显示的名字。 */
     val name: String
@@ -499,6 +491,26 @@ const val MIUIX_PAGE_SET_ID: String = "miuix"
 
 /** 见 [MIUIX_PAGE_SET_ID] 的说明。 */
 const val M3E_PAGE_SET_ID: String = "m3_expressive"
+
+/** 见 [MIUIX_PAGE_SET_ID] 的说明。 */
+const val MOCHI_PAGE_SET_ID: String = "mochi"
+
+/** 皮肤族。 */
+enum class ZhiSkin {
+    Miuix,
+    M3e,
+    Mochi;
+
+    companion object {
+
+        /** 未知 id 回落到 [Miuix]。 */
+        fun byId(id: String?): ZhiSkin = when (id) {
+            M3E_PAGE_SET_ID -> M3e
+            MOCHI_PAGE_SET_ID -> Mochi
+            else -> Miuix
+        }
+    }
+}
 
 object ZhiPageSets {
 
