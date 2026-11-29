@@ -216,6 +216,15 @@ object MochiPageSet : ZhiPageSet {
     // ------------------------------------------------------------------ 隐私
 
     @Composable
+    override fun Theme(theme: ThemeSettings, viewModel: WorkspaceViewModel) {
+        MochiThemePage(
+            theme = theme,
+            onDismiss = viewModel::closeThemePage,
+            onChange = viewModel::updateThemeSettings,
+        )
+    }
+
+    @Composable
     override fun ChatDisplay(theme: ThemeSettings, viewModel: WorkspaceViewModel) {
         MochiChatDisplayPage(
             theme = theme,
