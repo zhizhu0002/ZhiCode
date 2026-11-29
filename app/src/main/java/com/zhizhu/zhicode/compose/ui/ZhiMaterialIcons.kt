@@ -209,12 +209,6 @@ internal object ZhiMaterialIcons {
 
     /** 上游 `PowerSettingsNew`（materialsymbolsrounded / fill1）。 */
     val PowerSettingsNew: ImageVector by lazy { material("PowerSettingsNew", "M440-480v-320q0-17 11.5-28.5T480-840q17 0 28.5 11.5T520-800v320q0 17-11.5 28.5T480-440q-17 0-28.5-11.5T440-480Zm40 360q-74 0-139.5-28.5T226-226q-49-49-77.5-114.5T120-480q0-69 25-131t70-112q12-14 29.5-14.5T275-725q11 11 10 27.5T273-668q-35 38-54 86t-19 102q0 116 82 198t198 82q117 0 198.5-82T760-480q0-54-18.5-102T688-668q-12-13-13-29.5t10-27.5q13-13 31-12.5t30 14.5q45 50 69.5 112T840-480q0 74-28.5 139.5t-77 114.5q-48.5 49-114 77.5T480-120Z") }
-
-    /** ZalithLauncher2 的 `ic_arrow_left_rounded`：实心左三角。 */
-    val ArrowLeftRounded: ImageVector by lazy { material("ArrowLeftRounded", "M526,646 L381,501q-5,-5 -7,-10t-2,-11q0,-6 2,-11t7,-10l145,-145q3,-3 6.5,-4.5t7.5,-1.5q8,0 14,5.5t6,14.5v304q0,9 -6,14.5t-14,5.5q-2,0 -14,-6Z") }
-
-    /** ZalithLauncher2 的 `ic_arrow_right_rounded`：实心右三角。 */
-    val ArrowRightRounded: ImageVector by lazy { material("ArrowRightRounded", "M420,652q-8,0 -14,-5.5t-6,-14.5v-304q0,-9 6,-14.5t14,-5.5q2,0 14,6l145,145q5,5 7,10t2,11q0,6 -2,11t-7,10L434,646q-3,3 -6.5,4.5T420,652Z") }
 }
 
 /** 上游 svg 的 `viewBox` 边长的一半的倒数：960 → 24 就是除以 40。 */

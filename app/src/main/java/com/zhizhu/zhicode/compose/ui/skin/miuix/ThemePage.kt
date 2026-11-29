@@ -274,7 +274,7 @@ fun ThemePage(
                             SettingsSliderRow(
                                 title = "页面缩放", summary = "调整全局界面密度，不影响系统字体设置",
                                 value = theme.uiScale, valueText = formatUiScale(theme.uiScale),
-                                valueTextFor = { "${Math.round(it * 100f)}" }, unit = "%", step = 0.01f,
+                                valueTextFor = { "${Math.round(it * 100f)}" }, unit = "%",
                                 dialogScale = 100f,
                                 onValueChange = { }, commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
                                 valueRange = UI_SCALE_MIN..UI_SCALE_MAX,

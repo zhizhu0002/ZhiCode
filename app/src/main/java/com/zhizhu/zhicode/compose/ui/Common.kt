@@ -30,7 +30,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -625,8 +624,6 @@ fun ZhiTextField(
     interactionSource: MutableInteractionSource? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    /** 软键盘动作回调，例如把 `Done` 接成确认。 */
-    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val fieldState = remember { TextFieldState(value) }
@@ -671,7 +668,6 @@ fun ZhiTextField(
         trailingIcon = trailingIcon,
         interactionSource = interactionSource,
         cursorBrush = cursorBrush,
-        onKeyboardAction = onKeyboardAction,
     )
 }
 
@@ -695,8 +691,6 @@ fun ZhiTextField(
     interactionSource: MutableInteractionSource? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
-    /** 软键盘动作回调，例如把 `Done` 接成确认。 */
-    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val base = textStyle ?: MiuixTheme.textStyles.main
@@ -721,7 +715,6 @@ fun ZhiTextField(
         trailingIcon = trailingIcon,
         interactionSource = interactionSource,
         cursorBrush = cursorBrush,
-        onKeyboardAction = onKeyboardAction,
     )
 }
 

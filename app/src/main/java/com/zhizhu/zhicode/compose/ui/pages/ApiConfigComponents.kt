@@ -437,8 +437,6 @@ internal fun ProviderSlider(
     unit: String = "",
     /** 把滑杆值换成胶囊里的数值文字（不含单位）。 */
     valueTextFor: ((Float) -> String)? = null,
-    /** ± 的步长。 */
-    step: Float = 1f,
     /** 编辑弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
     dialogScale: Float = 1f,
 ) {
@@ -456,14 +454,13 @@ internal fun ProviderSlider(
             icon = ZhiIcons.tune,
             unit = unit,
             valueTextFor = valueTextFor,
-            step = step,
             dialogScale = dialogScale,
         )
     } else {
         SettingsSliderRow(
             title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
             valueText = valueText, summary = summary, icon = ZhiIcons.tune, plate = SettingsPlateColors.green,
-            unit = unit, valueTextFor = valueTextFor, step = step, dialogScale = dialogScale,
+            unit = unit, valueTextFor = valueTextFor, dialogScale = dialogScale,
         )
     }
 }

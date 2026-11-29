@@ -5,14 +5,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
+import com.zhizhu.zhicode.compose.ui.effects.pressSink
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -21,17 +22,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
-import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
+import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
+import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
+import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -48,6 +55,7 @@ import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import java.math.BigDecimal
 
 /** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card]，间距照官方 `SettingsPage` */
@@ -206,91 +214,53 @@ internal fun SettingsToggle(
     )
 }
 
-/** 滑杆右侧的数值胶囊：数值文字可点开编辑弹窗，`±` 直接改值，到边界即停在边界。 */
+/**
+ * 滑杆行右侧的数值胶囊。
+ *
+ * `fontFeatureSettings = "tnum"`（tabular numbers）让每个数字占同样宽度，
+ * 否则拖动时 `85%` → `100%` 的字符宽度变化会让胶囊左右抖。
+ */
 @Composable
-internal fun SettingsValueChip(
+internal fun SettingsValuePill(
     text: String,
     modifier: Modifier = Modifier,
-    unit: String = "",
-    enabled: Boolean = true,
-    onTextClick: (() -> Unit)? = null,
-    onDecrease: (() -> Unit)? = null,
-    onIncrease: (() -> Unit)? = null,
+    /** 非 null 时胶囊可点（打开精确输入弹窗）。 */
+    onClick: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Surface(
-        modifier = modifier,
-        shape = ZhiSquircle(ZhiRadius.inner),
-        color = scheme.primary,
-        contentColor = scheme.onPrimary,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.then(
-                    if (onTextClick != null) {
-                        Modifier.clickable(enabled = enabled, onClick = onTextClick)
-                    } else {
-                        Modifier
-                    },
-                ),
-            ) {
-                Text(
-                    text = text,
-                    // `tnum` 在 Miuix 的 Text 上通过 TextStyle 的 fontFeatureSettings 传下去。
-                    style = androidx.compose.ui.text.TextStyle(
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    maxLines = 1,
-                )
-                if (unit.isNotEmpty()) {
-                    Text(
-                        text = unit,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        maxLines = 1,
-                    )
-                }
+        modifier = modifier.then(
+            if (onClick == null) {
+                Modifier
+            } else {
+                Modifier
+                    .clickable(interactionSource = source, indication = null, onClick = onClick)
+                    .pressSink(source)
             }
-            if (onDecrease != null && onIncrease != null) {
-                Spacer(Modifier.width(8.dp))
-                ChipStepButton(icon = ZhiIcons.stepLeft, enabled = enabled, onClick = onDecrease)
-                Spacer(Modifier.width(8.dp))
-                ChipStepButton(icon = ZhiIcons.stepRight, enabled = enabled, onClick = onIncrease)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChipStepButton(
-    icon: Painter,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(ValueChipStepSize)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
+        ),
+        shape = CircleShape,
+        color = scheme.secondaryContainer,
+        contentColor = scheme.onSecondaryContainer,
     ) {
-        Icon(
-            painter = icon,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(ValueChipStepIconSize),
+        Text(
+            text = text,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum",
+            ),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
 
-/** 胶囊内 ± 按钮的触达框，与 ZalithLauncher2 的 `IconButton(26.dp)` 同尺寸。 */
-private val ValueChipStepSize = 26.dp
-
-/** 胶囊内 ± 箭头的大小，等于 `IconButton` 的默认图标尺寸。 */
-private val ValueChipStepIconSize = 24.dp
-
+/**
+ * 滑杆行：标题与数值胶囊在同一行，滑杆独占下一行并铺满宽度。
+ *
+ * 胶囊可点开精确输入；拖动中先写行内草稿，松手才交给 [commitValue]。
+ */
 @Composable
 internal fun SettingsSliderRow(
     title: String,
@@ -310,16 +280,14 @@ internal fun SettingsSliderRow(
     unit: String = "",
     /** 把浮点值格式化成胶囊里的数值文字（不含单位）。 */
     valueTextFor: ((Float) -> String)? = null,
-    /** ± 的步长；<= 0 时不画 ± 按钮。 */
-    step: Float = 1f,
-    /** 编辑弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
+    /** 精确输入弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
     dialogScale: Float = 1f,
 ) {
     val scheme = MiuixTheme.colorScheme
 
     // 拖动中的临时值。null = 没有正在进行的拖动，此时显示外部真值。
     var draft by remember { mutableStateOf<Float?>(null) }
-    // 外部值变了就丢掉草稿，否则草稿会一直压着真值。
+    // 外部值变了（比如弹窗精确输入）就丢掉草稿，否则草稿会一直压着真值。
     LaunchedEffect(value) { draft = null }
 
     val shown = draft ?: value
@@ -335,50 +303,31 @@ internal fun SettingsSliderRow(
         if (commitValue != null) commitValue(next) else onValueChange(next)
         draft = null
     }
-    // 外部传进来的值可能在范围外：夹回并落盘，与 ZalithLauncher2 的兜底一致。
-    LaunchedEffect(Unit) {
-        if (value !in valueRange) commit(value.coerceIn(valueRange))
-    }
-    // ± 恒在：到边界就停在边界，按钮位置不跳动。
-    val decrease: (() -> Unit)? = if (step > 0f) {
-        { commit(shown.stepBy(-step, valueRange)) }
-    } else {
-        null
-    }
-    val increase: (() -> Unit)? = if (step > 0f) {
-        { commit(shown.stepBy(step, valueRange)) }
-    } else {
-        null
-    }
     var dialogOpen by remember { mutableStateOf(false) }
 
+    val endActions: @Composable RowScope.() -> Unit = {
+        SettingsValuePill(
+            text = (valueTextFor?.invoke(shown) ?: valueText) + unit,
+            onClick = { dialogOpen = true },
+        )
+    }
     val bottom: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(
-                value = shown,
-                onValueChange = ::change,
-                onValueChangeFinished = {
-                    val pending = draft
-                    if (commitValue != null && pending != null) commitValue(pending)
-                    draft = null
-                },
-                valueRange = valueRange,
-                steps = steps,
-                showKeyPoints = showKeyPoints,
-                keyPoints = keyPoints,
-                magnetThreshold = magnetThreshold,
-                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                modifier = Modifier.weight(1f),
-            )
-            SettingsValueChip(
-                text = valueTextFor?.invoke(shown) ?: valueText,
-                modifier = Modifier.padding(start = 12.dp),
-                unit = unit,
-                onTextClick = { dialogOpen = true },
-                onDecrease = decrease,
-                onIncrease = increase,
-            )
-        }
+        Slider(
+            value = shown,
+            onValueChange = ::change,
+            onValueChangeFinished = {
+                val pending = draft
+                if (commitValue != null && pending != null) commitValue(pending)
+                draft = null
+            },
+            valueRange = valueRange,
+            steps = steps,
+            showKeyPoints = showKeyPoints,
+            keyPoints = keyPoints,
+            magnetThreshold = magnetThreshold,
+            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     BasicComponent(
@@ -387,27 +336,89 @@ internal fun SettingsSliderRow(
         summary = summary,
         summaryColor = hintColors(warn = false),
         startAction = plateStartAction(icon, plate),
+        endActions = endActions,
         bottomAction = bottom,
     )
 
     if (dialogOpen) {
-        SliderValueEditDialog(
+        SettingsNumberDialog(
+            show = true,
             title = title,
-            value = value,
-            valueRange = valueRange,
-            scale = dialogScale,
-            unit = unit,
-            onConfirm = ::commit,
+            initial = Math.round(value * dialogScale),
+            range = Math.round(valueRange.start * dialogScale)..Math.round(valueRange.endInclusive * dialogScale),
+            onConfirm = { typed -> commit(typed / dialogScale) },
             onDismiss = { dialogOpen = false },
+            suffix = unit,
+            summary = summary,
         )
     }
 }
 
-/** 按十进制加减再夹回范围，消除 `0.01f` 这类步长的累加漂移。 */
-internal fun Float.stepBy(delta: Float, range: ClosedFloatingPointRange<Float>): Float =
-    BigDecimal(toDouble()).add(BigDecimal(delta.toDouble())).toFloat()
-        .coerceIn(range.start, range.endInclusive)
+/** 整数输入弹窗：越界时「确定」不可按，并在框下说清合法区间。 */
+@Composable
+internal fun SettingsNumberDialog(
+    show: Boolean,
+    title: String,
+    initial: Int,
+    range: IntRange,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    suffix: String = "%",
+    summary: String? = null,
+) {
+    // 打开时按当前值重置输入：关掉再打开不该留着上一轮的半截输入。
+    var text by remember(show, initial) { mutableStateOf(initial.toString()) }
+    val parsed = text.trim().toIntOrNull()
+    val valid = parsed != null && parsed in range
+    val scheme = MiuixTheme.colorScheme
 
+    OverlayDialog(
+        show = show,
+        onDismissRequest = onDismiss,
+        largeScreen = true,
+        maxWidth = ZhiDialogWidth.Compact,
+        outsideMargin = DialogWideOutsideMargin,
+        insideMargin = DialogWideInsideMargin,
+    ) {
+        DialogShell(
+            title = title,
+            actions = {
+                SecondaryButton(text = "取消", onClick = onDismiss)
+                PrimaryButton(
+                    text = "确定",
+                    onClick = { parsed?.let { if (it in range) onConfirm(it) } },
+                    enabled = valid,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            },
+        ) {
+            ZhiTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                label = suffix,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    color = scheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (!valid) {
+                // 只在非法时出现：合法时不重复一遍区间，省一行视觉噪音。
+                Text(
+                    text = "请输入 ${range.first}–${range.last} 之间的整数",
+                    color = scheme.error,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
 
 /** 入口型设置项（点后离开设置页去做别的事）。 */
 @Composable
