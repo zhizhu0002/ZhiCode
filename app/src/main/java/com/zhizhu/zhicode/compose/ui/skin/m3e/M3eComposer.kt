@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -297,37 +296,84 @@ internal fun M3eComposer(
                     }
                 }
 
-                // 输入框：状态与 Miuix 版共用，切换皮肤不丢草稿。
-                Surface(
+                // 输入行：输入框在左，停止/发送贴右，底边对齐。
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.largeIncreased,
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, m3eFieldBorder()),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    TextField(
-                        state = textState.field,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { onFocusChanged(it.isFocused) },
-                        placeholder = {
-                            Text(
-                                text = "描述任务或向 ZhiCode 提问",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        },
-                        textStyle = MaterialTheme.typography.bodyMedium,
+                    // 输入框：状态与 Miuix 版共用，切换皮肤不丢草稿。
+                    Surface(
+                        modifier = Modifier.weight(1f),
                         shape = MaterialTheme.shapes.largeIncreased,
-                        colors = TextFieldDefaults.colors(
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            cursorColor = scheme.primary,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-                        enabled = !state.stopping,
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, m3eFieldBorder()),
+                    ) {
+                        TextField(
+                            state = textState.field,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { onFocusChanged(it.isFocused) },
+                            placeholder = {
+                                Text(
+                                    text = "描述任务或向 ZhiCode 提问",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            shape = MaterialTheme.shapes.largeIncreased,
+                            colors = TextFieldDefaults.colors(
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                cursorColor = scheme.primary,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                            enabled = !state.stopping,
+                        )
+                    }
+
+                    // 停止键：只在会话运行时出现，排在发送键左边。
+                    AnimatedVisibility(
+                        visible = state.composerBusy || state.stopping,
+                        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                            expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                    ) {
+                        M3eIconActionButton(
+                            painter = ZhiIcons.stop,
+                            description = if (state.stopping) {
+                                "停止指令已发出，再次点击会重发中断"
+                            } else {
+                                "立即停止当前任务"
+                            },
+                            onClick = onStop,
+                            containerColor = scheme.errorContainer,
+                            contentColor = scheme.onErrorContainer,
+                            modifier = Modifier.padding(start = 8.dp, bottom = 2.dp),
+                        )
+                    }
+
+                    M3eIconActionButton(
+                        painter = ZhiIcons.send,
+                        description = "发送消息（长按：只发送不等待回复）",
+                        onClick = onSend,
+                        containerColor = if (canSend) scheme.primary else scheme.surfaceContainerHighest,
+                        contentColor = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,
+                        enabled = canSend,
+                        // 点击与长按都由外层 combinedClickable 接管：
+                        // Surface(onClick) 只给单击，长按发送不等待回复就收不到。
+                        clickable = false,
+                        modifier = Modifier
+                            .padding(start = 8.dp, bottom = 2.dp)
+                            .combinedClickable(
+                                enabled = canSend,
+                                onClick = onSend,
+                                onLongClick = onSendWithoutReply,
+                            ),
                     )
                 }
 
@@ -454,51 +500,10 @@ internal fun M3eComposer(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
                     M3eContextUsageRingBadge(
                         tokens = state.contextTokens,
                         window = state.contextWindow,
                         onClick = { contextDetailOpen = true },
-                    )
-
-                    // 发送/停止并进底排，与输入框右缘对齐。
-                    AnimatedVisibility(
-                        visible = state.composerBusy || state.stopping,
-                        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                            expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
-                    ) {
-                        M3eIconActionButton(
-                            painter = ZhiIcons.stop,
-                            description = if (state.stopping) {
-                                "停止指令已发出，再次点击会重发中断"
-                            } else {
-                                "立即停止当前任务"
-                            },
-                            onClick = onStop,
-                            containerColor = scheme.errorContainer,
-                            contentColor = scheme.onErrorContainer,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                    M3eIconActionButton(
-                        painter = ZhiIcons.send,
-                        description = "发送消息（长按：只发送不等待回复）",
-                        onClick = onSend,
-                        containerColor = if (canSend) scheme.primary else scheme.surfaceContainerHighest,
-                        contentColor = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,
-                        enabled = canSend,
-                        // 点击与长按都由外层 combinedClickable 接管：
-                        // Surface(onClick) 只给单击，长按发送不等待回复就收不到。
-                        clickable = false,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .combinedClickable(
-                                enabled = canSend,
-                                onClick = onSend,
-                                onLongClick = onSendWithoutReply,
-                            ),
                     )
                 } // 底排 Row
             } // 内容 Column
