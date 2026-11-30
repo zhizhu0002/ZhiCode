@@ -191,9 +191,11 @@ internal fun M3eComposer(
     var contextDetailOpen by remember { mutableStateOf(false) }
 
     /* 发送键可用性：从输入框状态派生，只在「空/非空」翻转时让读它的地方失效。 */
-    val canSend by remember(textState) {
+    val hasSendText by remember(textState) {
         derivedStateOf { textState.field.text.isNotBlank() }
     }
+    val sendBlock = state.sessionSendBlockReason
+    val canSend = hasSendText && sendBlock == null
 
     /* 占位文字的显示条件，同样只在翻转时失效。 */
     val hasText by remember(textState) {
@@ -381,8 +383,8 @@ internal fun M3eComposer(
                     }
 
                     M3eIconActionButton(
-                        painter = ZhiIcons.send,
-                        description = "发送消息（长按：只发送不等待回复）",
+                        painter = if (sendBlock == null) ZhiIcons.send else ZhiIcons.timeout,
+                        description = sendBlock ?: "发送消息（长按：只发送不等待回复）",
                         onClick = onSend,
                         containerColor = if (canSend) scheme.primary else scheme.surfaceContainerHighest,
                         contentColor = if (canSend) scheme.onPrimary else scheme.onSurfaceVariant,

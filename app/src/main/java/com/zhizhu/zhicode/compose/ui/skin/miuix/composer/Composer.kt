@@ -158,9 +158,11 @@ fun Composer(
     var contextDetailOpen by remember { mutableStateOf(false) }
 
     /* 发送键可用性：从输入框状态派生，只在"空/非空"翻转时让读它的地方失效。 */
-    val canSend by remember(textState) {
+    val hasSendText by remember(textState) {
         derivedStateOf { textState.field.text.isNotBlank() }
     }
+    val sendBlock = state.sessionSendBlockReason
+    val canSend = hasSendText && sendBlock == null
 
 
     /* 输入触发：`/` 命令 与 `@` 文件引用。 */
@@ -395,8 +397,8 @@ fun Composer(
                         ),
                 ) {
                     ZhiFilledIconButton(
-                        description = "发送消息（长按：只发送不等待回复）",
-                        icon = ZhiIcons.send,
+                        description = sendBlock ?: "发送消息（长按：只发送不等待回复）",
+                        icon = if (sendBlock == null) ZhiIcons.send else ZhiIcons.timeout,
                         iconSize = 16.dp,
                         // 点击必须**真的**接在这里：见上面那段说明，
                         // 交给外层是收不到的。

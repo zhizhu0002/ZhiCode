@@ -152,7 +152,7 @@ import com.termux.app.zhicode.storage.ZhiMemory
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -229,8 +229,9 @@ class WorkspaceViewModel(
     /** 最近一次打开会话的序号，丢弃过时切换结果。 */
     @Volatile
     private var openSessionSeq: Long = 0L
-    @Volatile
-    private var restoringSession = false
+    private var restoringSession: Boolean
+        get() = _state.value.restoringSession
+        set(value) { _state.update { it.copy(restoringSession = value, sessionRestoreFailed = false) } }
 
     /** 正在进行的「提问」流程。 */
     private class PendingQuestions(
@@ -1485,7 +1486,8 @@ class WorkspaceViewModel(
     fun runInitFromUi() = runInitPrompt()
 
     private fun runInitPrompt() {
-        if (engine.isBusy() || restoringSession || _state.value.composerBusy) {
+        if (showSessionSendBlock()) return
+        if (engine.isBusy() || _state.value.composerBusy) {
             appendInfo("初始化项目说明", "ZhiCode 正在执行任务，请先等待或停止当前任务。")
             return
         }
@@ -1833,7 +1835,7 @@ class WorkspaceViewModel(
 
     /** 从输入框的**当前文字**发送。 */
     fun sendFromComposerText(textState: com.zhizhu.zhicode.compose.ui.core.ComposerTextState) {
-        if (restoringSession) return
+        if (showSessionSendBlock()) return
         val text = textState.text()
         if (text.isBlank()) return
         requestComposerText(text)
@@ -1897,7 +1899,7 @@ class WorkspaceViewModel(
     fun sendWithoutReplyFromComposerText(
         textState: com.zhizhu.zhicode.compose.ui.core.ComposerTextState,
     ) {
-        if (restoringSession) return
+        if (showSessionSendBlock()) return
         val text = textState.text()
         if (text.isBlank()) return
         requestComposerText(text)
@@ -1907,7 +1909,7 @@ class WorkspaceViewModel(
     }
 
     private fun sendInternal(waitForReply: Boolean) {
-        if (restoringSession) return
+        if (showSessionSendBlock()) return
         val text = _state.value.composerText.trim()
         if (text.isEmpty()) return
         if (text.startsWith("/")) {
@@ -1982,6 +1984,13 @@ class WorkspaceViewModel(
             it.copy(composerText = "", composerTextEpoch = it.composerTextEpoch + 1, slashQuery = null, slashMatches = emptyList())
         }
         dispatchComposerMessage(message)
+    }
+
+    private fun showSessionSendBlock(): Boolean {
+        val state = _state.value
+        val reason = state.sessionSendBlockReason ?: return false
+        _state.update { it.copy(message = reason, messageIsError = state.sessionRestoreFailed) }
+        return true
     }
 
     private fun dispatchComposerMessage(message: ComposerQueue.Message) {
@@ -2740,7 +2749,7 @@ class WorkspaceViewModel(
 
     override fun onEngineTurnComplete(stopReason: String) {
         activeComposerMessage = null
-        val canSendQueued = !restoringSession && !_state.value.stopping &&
+        val canSendQueued = _state.value.sessionSendBlockReason == null && !_state.value.stopping &&
             !stopReason.equals("cancelled", ignoreCase = true) && !stopReason.equals("aborted", ignoreCase = true)
         finalizeStreaming(keepIfEmpty = false)
         // 停止流程到此为止：引擎已经把这一轮收干净了（见 stop() 的说明）。
@@ -5198,7 +5207,7 @@ class WorkspaceViewModel(
                 modelThinkingPicker = null,
             )
         }
-        coroutineScope {
+        supervisorScope {
             val startedAt = android.os.SystemClock.elapsedRealtime()
             val pageDeferred = async(Dispatchers.IO) { runCatching { SessionReader.openPage(session.id) } }
             val modelDeferred = async(Dispatchers.IO) {
@@ -5233,17 +5242,8 @@ class WorkspaceViewModel(
             }
             val page = pageDeferred.await().getOrElse { error ->
                 modelDeferred.cancel()
-                if (seq != openSessionSeq) return@coroutineScope
-                restoringSession = false
-                _state.update {
-                    it.copy(
-                        transcriptLoading = false,
-                        workingStatus = null,
-                        message = "会话载入失败：" + (error.message ?: "未知原因"),
-                        messageIsError = true,
-                    )
-                }
-                return@coroutineScope
+                showSessionLoadFailure(seq, error)
+                return@supervisorScope
             }
             ZhiMemory.log(
                 "openPage session=" + session.id +
@@ -5251,9 +5251,12 @@ class WorkspaceViewModel(
                     " hasOlder=" + page.hasMore +
                     " ms=" + (android.os.SystemClock.elapsedRealtime() - startedAt),
             )
-            val (modelState, history) = modelDeferred.await()
+            val (modelState, history) = runCatching { modelDeferred.await() }.getOrElse { error ->
+                showSessionLoadFailure(seq, error)
+                return@supervisorScope
+            }
             val fastTokens = history.contextTokens
-            if (seq != openSessionSeq) return@coroutineScope
+            if (seq != openSessionSeq) return@supervisorScope
             // SQLite 本地分页先到先展示，不阻塞用户阅读历史对话等待 PRoot / Pi 冷启动握手。
             _state.update {
                 it.copy(
@@ -5285,9 +5288,10 @@ class WorkspaceViewModel(
                     transcriptLoading = false,
                 )
             }
-            val resumed = engine.resumeConversation(session.id, engineOverrides(), history).await()
-            if (seq != openSessionSeq) return@coroutineScope
-            restoringSession = false
+            val resumed = runCatching {
+                engine.resumeConversation(session.id, engineOverrides(), history).await().getOrThrow()
+            }
+            if (seq != openSessionSeq) return@supervisorScope
             val footprint = engine.memoryFootprint()
             ZhiMemory.log(
                 "resumeConversation session=" + session.id +
@@ -5299,12 +5303,29 @@ class WorkspaceViewModel(
             val finalTokens = if (measuredTokens > 0) measuredTokens else fastTokens
             _state.update {
                 it.copy(
+                    restoringSession = false,
+                    sessionRestoreFailed = resumed.isFailure,
                     contextTokens = finalTokens,
+                    messageIsError = resumed.isFailure,
                     message = resumed.exceptionOrNull()?.let { error ->
                         "会话历史已显示，但引擎恢复失败：" + (error.message ?: "未知原因")
                     },
                 )
             }
+        }
+    }
+
+    private fun showSessionLoadFailure(seq: Long, error: Throwable) {
+        if (seq != openSessionSeq) return
+        _state.update {
+            it.copy(
+                restoringSession = false,
+                sessionRestoreFailed = true,
+                transcriptLoading = false,
+                workingStatus = null,
+                message = "会话载入失败：" + (error.message ?: "未知原因"),
+                messageIsError = true,
+            )
         }
     }
 
