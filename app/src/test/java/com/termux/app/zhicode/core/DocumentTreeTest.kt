@@ -135,7 +135,7 @@ class DocumentTreeTest {
     fun symlinkEscapingHomeIsRejected() {
         val outside = tmp.newFolder("outside")
         assertTrue(File(outside, "secret.txt").createNewFile())
-        Files.createSymbolicLink(File(home, "escape").toPath(), outside.toPath())
+        Files.createSymbolicLink(File(home, "escape").toPath(), home.toPath().relativize(outside.toPath()))
 
         val error = assertThrows("经符号链接越出容器必须被拦住") {
             DocumentTree.fileForId(home, "debian/escape/secret.txt")

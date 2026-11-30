@@ -316,20 +316,7 @@ class WorkspaceViewModel(
     }
 
     init {
-        val oobeNeeded = OobeStore.isRequired(getApplication()) ||
-            !runCatching { installer.isInstalled() }.getOrDefault(false)
         initSessionState()
-        if (oobeNeeded) {
-            _state.update {
-                it.copy(
-                    oobeOpen = true,
-                    oobeStep = OobeStep.PERMISSIONS,
-                    oobePermissions = OobePermissions.inspect(getApplication()),
-                )
-            }
-        } else {
-            autoInstallRuntimeIfStale()
-        }
     }
 
     // ------------------------------------------------------------ 终端保活
@@ -426,6 +413,22 @@ class WorkspaceViewModel(
     /** 首次载入：列出磁盘上的真实会话，有历史就把最近一条打开。 */
     private fun initSessionState() {
         viewModelScope.launch(Dispatchers.IO) {
+            val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
+            val oobeNeeded = OobeStore.isRequired(getApplication()) || !installer.isInstalled()
+            if (oobeNeeded || recoveryError != null) {
+                val permissions = OobePermissions.inspect(getApplication())
+                _state.update {
+                    it.copy(
+                        oobeOpen = true,
+                        oobeStep = OobeStep.PERMISSIONS,
+                        oobePermissions = permissions,
+                        runtimeMessage = recoveryError?.message.orEmpty(),
+                    )
+                }
+            } else {
+                autoInstallRuntimeIfStale()
+            }
+            if (recoveryError != null) return@launch
             restoreUiSettings()
             restoreRuntimeChoices()
             // 顶栏的模型名/密钥状态要反映**真实生效**的配置，
@@ -5302,14 +5305,18 @@ class WorkspaceViewModel(
             }
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            val removed = SessionReader.delete(id)
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) { SessionReader.delete(id) }
+            if (!removed) {
+                _state.update { it.copy(message = "删除失败：会话可能已被移除", messageIsError = true) }
+                return@launch
+            }
+            val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val wasActive = _state.value.activeSessionId == id
             if (wasActive) {
                 engine.resetConversation()
                 discardStreamingAssistant()
             }
-            val sessions = SessionReader.listAll()
             val next = sessions.firstOrNull()
             _state.update {
                 it.copy(
@@ -5323,7 +5330,8 @@ class WorkspaceViewModel(
                     transcriptHasNewer = if (wasActive) false else it.transcriptHasNewer,
                     transcriptJumpRevision = if (wasActive) 0 else it.transcriptJumpRevision,
                     tasks = if (wasActive) emptyList() else it.tasks,
-                    message = if (removed) "会话已删除" else "删除失败：会话可能已被移除",
+                    message = "会话已删除",
+                    messageIsError = false,
                 )
             }
             // 删除后仍留历史时，顺手把最近一条打开，避免出现"删完一片空白"。

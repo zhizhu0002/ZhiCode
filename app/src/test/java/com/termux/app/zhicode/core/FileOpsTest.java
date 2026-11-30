@@ -373,6 +373,31 @@ public class FileOpsTest {
     }
 
     @Test
+    public void writeDoesNotUseAnExistingTemporaryName() throws Exception {
+        File dir = tmp.newFolder("existing-temp");
+        File file = new File(dir, "a.txt");
+        File existing = new File(dir, ".a.txt.tmp");
+        Files.write(existing.toPath(), "保留".getBytes(StandardCharsets.UTF_8));
+
+        assertNull(FileOps.write(file, "保存"));
+
+        assertEquals("保留", read(existing));
+        assertEquals("保存", read(file));
+    }
+
+    @Test
+    public void writePreservesExecutablePermissions() throws Exception {
+        File file = tmp.newFile("script.sh");
+        org.junit.Assume.assumeTrue(Files.getFileStore(file.toPath()).supportsFileAttributeView("posix"));
+        var permissions = java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-x---");
+        Files.setPosixFilePermissions(file.toPath(), permissions);
+
+        assertNull(FileOps.write(file, "#!/bin/sh\nexit 0\n"));
+
+        assertEquals(permissions, Files.getPosixFilePermissions(file.toPath()));
+    }
+
+    @Test
     public void writeRejectsDirectoriesAndHugeContent() throws Exception {
         File dir = tmp.newFolder("w");
         File sub = new File(dir, "sub");
