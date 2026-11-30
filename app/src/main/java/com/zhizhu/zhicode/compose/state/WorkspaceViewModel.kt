@@ -5184,7 +5184,7 @@ class WorkspaceViewModel(
                     selectedEffort = engineEffortToUi(effort),
                     keepProfileScope = profile != null,
                 )
-                modelState to history.contextTokens
+                modelState to history
             }
             val page = pageDeferred.await().getOrElse { error ->
                 modelDeferred.cancel()
@@ -5206,7 +5206,8 @@ class WorkspaceViewModel(
                     " hasOlder=" + page.hasMore +
                     " ms=" + (android.os.SystemClock.elapsedRealtime() - startedAt),
             )
-            val (modelState, fastTokens) = modelDeferred.await()
+            val (modelState, history) = modelDeferred.await()
+            val fastTokens = history.contextTokens
             if (seq != openSessionSeq) return@coroutineScope
             // SQLite 本地分页先到先展示，不阻塞用户阅读历史对话等待 PRoot / Pi 冷启动握手。
             _state.update {
@@ -5239,7 +5240,7 @@ class WorkspaceViewModel(
                     transcriptLoading = false,
                 )
             }
-            val resumed = engine.resumeConversation(session.id, engineOverrides()).await()
+            val resumed = engine.resumeConversation(session.id, engineOverrides(), history).await()
             if (seq != openSessionSeq) return@coroutineScope
             restoringSession = false
             val footprint = engine.memoryFootprint()
