@@ -44,7 +44,7 @@ internal object FileBrowser {
             .toList()
     }
 
-    fun read(path: String, charsetName: String = "UTF-8"): OpenFile {
+    fun read(path: String, charsetName: String? = null): OpenFile {
         val file = File(path)
         val name = file.name
         if (!file.isFile) {
@@ -54,7 +54,11 @@ internal object FileBrowser {
         val bytes = runCatching { readPrefix(file, MAX_PREVIEW_BYTES) }.getOrNull()
             ?: return OpenFile(name, path, "", "（读取失败，可能是权限不足）")
 
-        if (bytes.any { it == 0.toByte() }) {
+        val charset = charsetName?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() }
+            ?: utf16BomCharset(bytes)
+            ?: Charsets.UTF_8
+        val text = decodeNonBinaryText(bytes, charset)
+        if (text == null) {
             return OpenFile(
                 name = name,
                 path = path,
@@ -63,9 +67,6 @@ internal object FileBrowser {
             )
         }
 
-        val charset = runCatching { java.nio.charset.Charset.forName(charsetName) }
-            .getOrDefault(Charsets.UTF_8)
-        val text = String(bytes, charset)
         val content = if (size > MAX_PREVIEW_BYTES) {
             text + "\n\n…（文件共 $size 字节，此处只显示前 $MAX_PREVIEW_BYTES 字节）"
         } else {
@@ -86,8 +87,7 @@ internal object FileBrowser {
         if (!file.isFile) return null
         val bytes = runCatching { readPrefix(file, MAX_PREVIEW_BYTES) }.getOrNull() ?: return null
         if (bytes.isEmpty()) return ""
-        if (bytes.any { it == 0.toByte() }) return null
-        return String(bytes, Charsets.UTF_8)
+        return decodeNonBinaryText(bytes, utf16BomCharset(bytes) ?: Charsets.UTF_8)
     }
 
     private fun readPrefix(file: File, limit: Int): ByteArray {        file.inputStream().use { input ->
