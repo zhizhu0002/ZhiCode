@@ -17,6 +17,24 @@ import java.io.File
 
 class CompactionAndContextRestoreTest {
 
+    @Test
+    fun selectedSessionReturnsFileModelAndTokensTogether() {
+        val active = tempFolder.newFile("active.jsonl")
+        active.writeText("""{"type":"message","id":"a","message":{"role":"assistant","provider":"test","model":"glm","usage":{"totalTokens":72}}}""")
+        val empty = tempFolder.newFile("empty-first.jsonl")
+        empty.writeText("""{"type":"session","version":3,"id":"empty"}""")
+        val reads = mutableListOf<File>()
+
+        val selected = PiRpcBackend.selectLatestSessionHistory(listOf(active, empty).map(File::getName)) { path ->
+            (if (path == active.name) active else empty).also { reads += it }
+        }
+
+        assertEquals(listOf(empty, active), reads)
+        assertEquals(active.name, selected.sessionFile)
+        assertEquals("glm", selected.modelId)
+        assertEquals(72, selected.contextTokens)
+    }
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -68,7 +86,7 @@ class CompactionAndContextRestoreTest {
             ).joinToString("\n"),
         )
         // 3500 + ceil(8/4) = 3502
-        assertEquals(3502, PiRpcBackend.estimateContextTokensFromSessionFile(file))
+        assertEquals(3502, PiRpcBackend.readSessionHistory(file).contextTokens)
     }
 
     @Test
@@ -105,7 +123,7 @@ class CompactionAndContextRestoreTest {
             ).joinToString("\n"),
         )
         // compaction summary (8 chars -> 2 tokens), aborted response ignored
-        assertEquals(2, PiRpcBackend.estimateContextTokensFromSessionFile(file))
+        assertEquals(2, PiRpcBackend.readSessionHistory(file).contextTokens)
     }
 
     @Test
@@ -121,7 +139,7 @@ class CompactionAndContextRestoreTest {
         val emptyHeader = tempFolder.newFile("empty.jsonl")
         emptyHeader.writeText("""{"type":"session","version":3,"id":"empty"}""")
 
-        val chosen = PiRpcBackend.selectLatestUsableSessionFile(
+        val chosen = PiRpcBackend.selectLatestSessionHistory(
             listOf("/sessions/valid.jsonl", "/sessions/empty.jsonl", "/sessions/missing.jsonl"),
         ) { path ->
             when {
@@ -130,7 +148,7 @@ class CompactionAndContextRestoreTest {
                 else -> File(tempFolder.root, "nonexistent.jsonl")
             }
         }
-        assertEquals("/sessions/valid.jsonl", chosen)
+        assertEquals("/sessions/valid.jsonl", chosen.sessionFile)
     }
 
     @Test
@@ -140,12 +158,12 @@ class CompactionAndContextRestoreTest {
         val storedValid = tempFolder.newFile("stored-valid.jsonl")
         storedValid.writeText("""{"type":"message","id":"m1","message":{"role":"user","content":[{"type":"text","text":"hi there"}]}}""")
 
-        val picked = PiRpcBackend.selectLatestUsableSessionFile(
+        val picked = PiRpcBackend.selectLatestSessionHistory(
             listOf("/sessions/stored-valid.jsonl", "/sessions/bound-empty.jsonl"),
         ) { path ->
             if (path.endsWith("bound-empty.jsonl")) boundEmpty else storedValid
         }
-        assertEquals("/sessions/stored-valid.jsonl", picked)
+        assertEquals("/sessions/stored-valid.jsonl", picked.sessionFile)
     }
 
     @Test

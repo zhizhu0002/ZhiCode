@@ -382,7 +382,7 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
             }
         }
 
-    val shownExit = rememberLastNonNull(if (state.exitConfirm) true else null)
+    val shownExit = rememberLastNonNull(if (state.exitConfirm) state.pendingCharset != null else null)
     OverlayDialog(
         show = state.exitConfirm,
         onDismissRequest = viewModel::cancelExitConfirm,
@@ -391,26 +391,23 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
         outsideMargin = DialogWideOutsideMargin,
         insideMargin = DialogWideInsideMargin,
     ) {
-        if (shownExit != true) return@OverlayDialog
+        val reload = shownExit ?: return@OverlayDialog
         DialogShell(
-            title = "保存更改",
+            title = if (reload) "切换编码" else "保存更改",
             actions = {
                 SecondaryButton("取消", viewModel::cancelExitConfirm)
-                SecondaryButton("不保存", {
-                    viewModel.discardAndExit()
-                    onExit()
-                })
-                PrimaryButton("保存并退出", {
+                SecondaryButton(if (reload) "放弃修改" else "不保存", { viewModel.completeExitOrReload(onExit) })
+                PrimaryButton(if (reload) "保存并重读" else "保存并退出", {
                     viewModel.save { saved ->
-                        if (saved) {
-                            viewModel.discardAndExit()
-                            onExit()
-                        }
+                        if (saved && !viewModel.hasDirty()) viewModel.completeExitOrReload(onExit)
                     }
                 })
             },
         ) {
-            Text("「${state.fileName}」有未保存的修改，退出前要保存吗？", color = colors.onSurface)
+            Text(
+                "「${state.fileName}」有未保存的修改${if (reload) "，重读前要保存吗？" else "，退出前要保存吗？"}",
+                color = colors.onSurface,
+            )
         }
     }
 

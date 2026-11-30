@@ -3,6 +3,7 @@ package com.zhizhu.zhicode.compose.editor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rosemoe.sora.text.Content
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ data class EditorScreenState(
     val saving: Boolean = false,
     /** 非空即「未保存修改」的退出确认框正在显示。 */
     val exitConfirm: Boolean = false,
+    val pendingCharset: String? = null,
     /** 读盘失败：整页显示错误（文件不存在 / 二进制 / 过大 / 权限）。 */
     val error: String? = null,
     /** 保存失败：弹窗说明原因，正文与页面都留在原地。 */
@@ -36,7 +38,9 @@ data class EditorScreenState(
     val notice: String? = null,
 )
 
-class EditorViewModel : ViewModel() {
+class EditorViewModel : ViewModel {
+    constructor() : super()
+    internal constructor(scope: CoroutineScope) : super(scope)
 
     private val _state = MutableStateFlow(EditorScreenState())
     val state: StateFlow<EditorScreenState> = _state.asStateFlow()
@@ -69,6 +73,7 @@ class EditorViewModel : ViewModel() {
                 saveError = null,
                 notice = null,
                 exitConfirm = false,
+                pendingCharset = null,
             )
         }
         viewModelScope.launch {
@@ -105,11 +110,13 @@ class EditorViewModel : ViewModel() {
 
     /** 换一个编码重新读盘。正文会被换成一个新的 `Content` 实例。 */
     fun reload(charsetName: String?) {
-        val path = _state.value.path
-        if (path.isEmpty() || charsetName == null) return
-        if (charsetName == _state.value.charsetName) return
-        // 用户指定的编码要传下去：不传的话 load 会重新自动识别，菜单点了等于没点。
-        load(path, forceCharset = charsetName)
+        val current = _state.value
+        if (current.path.isEmpty() || charsetName == null || charsetName == current.charsetName) return
+        if (current.dirty) {
+            _state.update { it.copy(exitConfirm = true, pendingCharset = charsetName) }
+        } else {
+            load(current.path, forceCharset = charsetName)
+        }
     }
 
     /** 正文被用户改动。只置标志位 —— 文本本身已经是共享的那个实例。 */
@@ -166,10 +173,19 @@ class EditorViewModel : ViewModel() {
 
     fun dismissSaveError() = _state.update { it.copy(saveError = null) }
 
-    fun requestExitConfirm() = _state.update { it.copy(exitConfirm = true) }
+    fun requestExitConfirm() = _state.update { it.copy(exitConfirm = true, pendingCharset = null) }
 
-    fun cancelExitConfirm() = _state.update { it.copy(exitConfirm = false) }
+    fun cancelExitConfirm() = _state.update { it.copy(exitConfirm = false, pendingCharset = null) }
 
-    /** 用户选了「不保存，退出」：确认框关掉即可，关页面由 Activity 负责。 */
-    fun discardAndExit() = _state.update { it.copy(exitConfirm = false) }
+    fun completeExitOrReload(onExit: () -> Unit) {
+        val current = _state.value
+        if (!current.exitConfirm) return
+        val charset = current.pendingCharset
+        if (charset != null) {
+            load(current.path, forceCharset = charset)
+        } else {
+            cancelExitConfirm()
+            onExit()
+        }
+    }
 }

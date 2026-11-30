@@ -308,7 +308,9 @@ final class SessionArchive {
                         writtenRows++;
                     } else if (TYPE_SNAPSHOT.equals(type)) {
                         JSONArray messages = object.optJSONArray(KEY_MESSAGES);
-                        if (messages != null) store.appendContextSnapshot(messages);
+                        if (messages != null) {
+                            store.appendContextSnapshot(messages, archiveTimestamp(object, "created_at", System.currentTimeMillis()));
+                        }
                     } else if (TYPE_PI_ENTRY.equals(type) && format >= 2) {
                         history.append(object.getJSONObject("entry"));
                     }
@@ -352,17 +354,23 @@ final class SessionArchive {
     /** @return 这一行是不是一条消息 */
     private static boolean appendRow(SessionStore store, JSONObject row) {
         String rowType = row.optString("row_type", "");
+        long time = archiveTimestamp(row, "timestamp", System.currentTimeMillis());
         if (isMessageRow(rowType)) {
             JSONArray content = row.optJSONArray(KEY_CONTENT);
             store.appendMessage(row.optString(KEY_ROLE, "user"),
                     content == null ? new JSONArray() : content,
                     row.optString("message_id", ""), row.optString("turn_id", ""),
-                    row.optString("origin", ""));
+                    row.optString("origin", ""), time);
             return true;
         }
         JSONObject payload = row.optJSONObject(KEY_PAYLOAD);
-        store.appendEvent(rowType, payload == null ? new JSONObject() : payload);
+        store.appendEvent(rowType, payload == null ? new JSONObject() : payload, time);
         return false;
+    }
+
+    static long archiveTimestamp(JSONObject row, String key, long importedAt) {
+        long value = row.optLong(key, -1L);
+        return value >= 0 ? value : importedAt;
     }
 
     /**

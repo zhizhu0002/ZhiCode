@@ -35,6 +35,7 @@ internal data class PiSessionHistory(
     val providerId: String = "",
     val modelId: String = "",
     val thinkingLevel: String = "",
+    val sessionFile: String = "",
 )
 
 internal class PiRpcBackend(
@@ -87,6 +88,10 @@ internal class PiRpcBackend(
     }
 
     private val pendingRpcResponses = PiRpcResponses()
+    private data class CachedHistory(val size: Long, val modifiedAt: Long, val history: PiSessionHistory)
+    private val historyCache = object : LinkedHashMap<String, CachedHistory>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedHistory>): Boolean = size > 8
+    }
     private val rpcTimeouts = Handler(Looper.getMainLooper())
     private val activeTools = ConcurrentHashMap<String, ToolCall>()
     private val activeToolStartMs = ConcurrentHashMap<String, Long>()
@@ -156,12 +161,8 @@ internal class PiRpcBackend(
 
     fun estimateContextTokens(): Int = if (lastMeasuredContextTokens > 0L) lastMeasuredContextTokens.toInt() else 0
 
-    fun sessionHistory(sessionId: String): PiSessionHistory {
-        val targetFile = findPiSessionFile(sessionId)
-        if (targetFile.isEmpty()) return PiSessionHistory()
-        val hostFile = File(ContainerPaths.guestToHost(targetFile).absolutePath)
-        return readSessionHistory(hostFile)
-    }
+    fun sessionHistory(sessionId: String): PiSessionHistory =
+        selectStoredSessionHistory(SessionStore.loadPiSessionFiles(sessionId))
 
     fun contextPercent(): Int {
         val window = maxOf(1, currentConfig.contextWindowTokens)
@@ -410,14 +411,15 @@ internal class PiRpcBackend(
             }
         }.get()
 
-    fun resumeConversation(sessionId: String, restoredConfig: SessionConfig) {
+    fun resumeConversation(sessionId: String, restoredConfig: SessionConfig, preparedHistory: PiSessionHistory? = null) {
         cancel()
         sessionStore?.flush()
         sessionStore = SessionStore.resume(sessionId)
-        val targetFile = findPiSessionFile(sessionId)
+        val history = preparedHistory ?: sessionHistory(sessionId)
+        val targetFile = history.sessionFile
         piSessionFile = targetFile
         val hostFile = if (targetFile.isNotEmpty()) File(ContainerPaths.guestToHost(targetFile).absolutePath) else null
-        val fileEstimated = if (hostFile != null && hostFile.isFile) estimateContextTokensFromSessionFile(hostFile) else 0
+        val fileEstimated = history.contextTokens
         lastMeasuredContextTokens = if (fileEstimated > 0) fileEstimated.toLong() else -1L
         val config = updateCurrentConfig(restoredConfig)
         val synced = PiConfigSync.syncToContainer(appContext, config)
@@ -630,7 +632,8 @@ internal class PiRpcBackend(
             }
             val sessionFile = stateResp.optJSONObject("data")?.optString("sessionFile", "") ?: ""
             if (recordInitialSessionFile) {
-                val existingFile = resolveExistingSessionFileForRestart()
+                val existing = resolveSessionHistoryForRestart()
+                val existingFile = existing.sessionFile
                 if (existingFile.isNotEmpty()) {
                     val switchResp = sendCommandBlocking(
                         JSONObject().put("type", "switch_session").put("sessionPath", existingFile),
@@ -643,8 +646,7 @@ internal class PiRpcBackend(
                     piSessionFile = existingFile
                     // switch_session 会恢复历史文件中的 model_change，必须在恢复后重新强制切到当前选中模型。
                     applyModelAndThinkingLocked(synced.providerId, synced.modelId, synced.thinkingLevel, throwOnFailure = true)
-                    val hostFile = File(ContainerPaths.guestToHost(existingFile).absolutePath)
-                    val estimated = estimateContextTokensFromSessionFile(hostFile)
+                    val estimated = existing.contextTokens
                     if (estimated > 0 && lastMeasuredContextTokens <= 0L) {
                         lastMeasuredContextTokens = estimated.toLong()
                     }
@@ -1109,19 +1111,13 @@ internal class PiRpcBackend(
         }
     }
 
-    private fun resolveExistingSessionFileForRestart(): String {
+    private fun resolveSessionHistoryForRestart(): PiSessionHistory {
         val sid = sessionStore?.sessionId.orEmpty()
-        val candidates = ArrayList<String>(2)
-        if (sid.isNotEmpty()) {
-            val stored = findPiSessionFile(sid)
-            if (stored.isNotEmpty()) candidates.add(stored)
-        }
+        val candidates = if (sid.isNotEmpty()) SessionStore.loadPiSessionFiles(sid) else mutableListOf()
         if (piSessionFile.isNotBlank() && piSessionFile !in candidates) {
             candidates.add(piSessionFile)
         }
-        return selectLatestUsableSessionFile(candidates) { guestPath ->
-            File(ContainerPaths.guestToHost(guestPath).absolutePath)
-        }
+        return selectStoredSessionHistory(candidates)
     }
 
     private fun recordPiSessionFile(sessionFile: String, targetStore: SessionStore? = sessionStore) {
@@ -1133,11 +1129,22 @@ internal class PiRpcBackend(
         store.flush()
     }
 
-    private fun findPiSessionFile(sessionId: String): String {
-        val candidates = SessionStore.loadPiSessionFiles(sessionId)
-        return selectLatestUsableSessionFile(candidates) { guestPath ->
-            File(ContainerPaths.guestToHost(guestPath).absolutePath)
+    private fun selectStoredSessionHistory(candidates: List<String>): PiSessionHistory =
+        selectLatestSessionHistory(candidates, ::readCachedSessionHistory, ContainerPaths::guestToHost)
+
+    private fun readCachedSessionHistory(file: File): PiSessionHistory {
+        val size = file.length()
+        val modifiedAt = file.lastModified()
+        synchronized(historyCache) {
+            historyCache[file.absolutePath]?.let {
+                if (it.size == size && it.modifiedAt == modifiedAt) return it.history
+            }
         }
+        val history = readSessionHistory(file)
+        if (size == file.length() && modifiedAt == file.lastModified()) {
+            synchronized(historyCache) { historyCache[file.absolutePath] = CachedHistory(size, modifiedAt, history) }
+        }
+        return history
     }
 
     private fun processRestartKey(config: SessionConfig, synced: PiConfigSync.SyncedConfig): String {
@@ -1176,24 +1183,24 @@ internal class PiRpcBackend(
         }
 
         /** 从候选 Pi 会话路径中优先选取最新且磁盘存在有效对话的文件，跳过未落盘的空白临时会话。 */
-        internal fun selectLatestUsableSessionFile(
+        internal fun selectLatestSessionHistory(
             candidates: List<String>,
+            readHistory: (File) -> PiSessionHistory = ::readSessionHistory,
             hostResolver: (String) -> File,
-        ): String {
-            var existingFallback = ""
+        ): PiSessionHistory {
+            var existingFallback: PiSessionHistory? = null
             for (i in candidates.lastIndex downTo 0) {
                 val path = candidates[i]
                 val file = hostResolver(path)
                 if (!file.isFile || file.length() <= 0L) continue
-                if (existingFallback.isEmpty()) existingFallback = path
-                if (estimateContextTokensFromSessionFile(file) > 0) return path
+                val history = readHistory(file).copy(sessionFile = path)
+                if (history.contextTokens > 0) return history
+                if (existingFallback == null) existingFallback = history
             }
-            return existingFallback
+            return existingFallback ?: PiSessionHistory()
         }
 
         /** 从 Pi 会话 `.jsonl` 解析当前分支最新有效上下文 token 占用，无须启动子进程。 */
-        internal fun estimateContextTokensFromSessionFile(file: File): Int = readSessionHistory(file).contextTokens
-
         internal fun readSessionHistory(file: File): PiSessionHistory {
             if (!file.isFile) return PiSessionHistory()
             val entries = ArrayList<JSONObject>()
