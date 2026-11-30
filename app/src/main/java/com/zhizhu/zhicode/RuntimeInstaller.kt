@@ -35,6 +35,7 @@ class RuntimeInstaller(private val context: Context) {
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 60_000
         private const val MAX_DOWNLOAD_RETRIES = 3
+        private val installLock = Any()
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -51,18 +52,20 @@ class RuntimeInstaller(private val context: Context) {
     /** 检查宿主 `libproot.so`、Ubuntu 容器根目录与基础命令（bash/node/pi）是否全部就绪。 */
     fun isInstalled(): Boolean {
         val rootfs = ContainerPaths.rootfsDir()
+        return hasInstalledFiles(rootfs) &&
+            ProotCommand.prootBinary(context).isFile &&
+            ProotCommand.loaderBinary(context).isFile
+    }
+
+    private fun hasInstalledFiles(rootfs: File): Boolean {
         val bash = File(rootfs, "bin/bash")
         val usrBash = File(rootfs, "usr/bin/bash")
         val node = File(rootfs, "usr/local/bin/node")
         val pi = File(rootfs, "usr/local/bin/pi")
-        val proot = ProotCommand.prootBinary(context)
-        val loader = ProotCommand.loaderBinary(context)
         return rootfs.isDirectory &&
             (bash.exists() || usrBash.exists()) &&
             node.isFile &&
             pi.exists() &&
-            proot.isFile &&
-            loader.isFile &&
             markerFile(rootfs).isFile
     }
 
@@ -89,10 +92,10 @@ class RuntimeInstaller(private val context: Context) {
 
     /** 幂等修复：清理半成品目录、补齐 proot 所需配置与共享存储软链。 */
     @Throws(Exception::class)
-    fun repairIfInstalled() {
+    fun repairIfInstalled() = synchronized(installLock) {
         val filesDir = context.filesDir
-        FileTree.deleteRecursive(File(filesDir, "ubuntu-staging"))
-        FileTree.deleteRecursive(File(filesDir, "ubuntu-backup"))
+        recoverInterruptedInstall()
+        clearStaging(File(filesDir, "ubuntu-staging"))
         if (!isInstalled()) return
 
         val rootfs = ContainerPaths.rootfsDir()
@@ -102,7 +105,8 @@ class RuntimeInstaller(private val context: Context) {
 
     /** 若已存在 Ubuntu 容器但内置 Node/Pi 归档更新，仅离线刷新 `usr/local`。 */
     @Throws(Exception::class)
-    fun upgradeNodePiIfInstalled(progress: Progress? = null) {
+    fun upgradeNodePiIfInstalled(progress: Progress? = null) = synchronized(installLock) {
+        recoverInterruptedInstall()
         if (!isInstalled()) return
         val rootfs = ContainerPaths.rootfsDir()
         report(progress, "正在校验内置 Node.js 与 Pi 归档…", 10)
@@ -128,7 +132,7 @@ class RuntimeInstaller(private val context: Context) {
     }
 
     @Throws(Exception::class)
-    fun install(mirror: UbuntuMirrorSource, progress: Progress? = null) {
+    fun install(mirror: UbuntuMirrorSource, progress: Progress? = null) = synchronized(installLock) {
         setSelectedMirror(mirror)
         val abis = Build.SUPPORTED_ABIS ?: emptyArray()
         if (!abis.any { it == "arm64-v8a" }) {
@@ -151,8 +155,9 @@ class RuntimeInstaller(private val context: Context) {
         val staging = File(filesDir, "ubuntu-staging")
         val backup = File(filesDir, "ubuntu-backup")
         val downloadPart = File(filesDir, "ubuntu-rootfs.download")
-        FileTree.deleteRecursive(staging)
-        FileTree.deleteRecursive(backup)
+        val swap = rootfsSwap()
+        swap.recover()
+        clearStaging(staging)
         downloadPart.delete()
         if (!staging.mkdirs() && !staging.isDirectory) {
             throw IOException("无法创建临时解压目录：$staging")
@@ -210,16 +215,16 @@ class RuntimeInstaller(private val context: Context) {
 
             report(progress, "正在配置 Ubuntu 24.04 软件源与 PRoot 环境…", 95)
             ensureContainerEssentials(staging, mirror)
-            migrateLegacyZhiCodeData(filesDir, File(staging, "root"))
+            writeMarker(staging, "${mirror.id} · ${spec.versionLabel}")
 
-            activateRootfs(staging, rootfs, backup)
+            swap.activate()
+            migrateLegacyZhiCodeData(filesDir, File(rootfs, "root"))
             setupStorageLinks()
             ProotCommand.ensureProotTmpDir()
-            writeMarker(rootfs, "${mirror.id} · ${spec.versionLabel}")
 
             report(progress, "Ubuntu 24.04 + Node.js + Pi 已就绪", 100)
         } catch (t: Throwable) {
-            FileTree.deleteRecursive(staging)
+            if (!backup.exists()) FileTree.deleteRecursive(staging)
             throw t
         } finally {
             downloadPart.delete()
@@ -423,41 +428,18 @@ deb $portsUrl noble-security main restricted universe multiverse
         }
     }
 
-    @Throws(Exception::class)
-    private fun activateRootfs(staging: File, rootfs: File, backup: File) {
-        val hadPrevious = rootfs.exists()
-        val preservedRoot = if (hadPrevious) File(rootfs, "root").takeIf { it.isDirectory } else null
-        val stagedRoot = File(staging, "root")
+    internal fun recoverInterruptedInstall() = synchronized(installLock) { rootfsSwap().recover() }
 
-        if (hadPrevious) {
-            FileTree.deleteRecursive(backup)
-            if (!rootfs.renameTo(backup)) {
-                throw IOException("Cannot preserve current Ubuntu rootfs: $rootfs")
-            }
-        }
+    private fun rootfsSwap() = RuntimeRootfsSwap(
+        ContainerPaths.rootfsDir(),
+        File(context.filesDir, "ubuntu-staging"),
+        File(context.filesDir, "ubuntu-backup"),
+        { FileTree.deleteRecursive(it) },
+        ::hasInstalledFiles,
+    )
 
-        val backupRoot = File(backup, "root")
-        if (preservedRoot != null && backupRoot.isDirectory) {
-            val defaultBashrc = File(stagedRoot, ".bashrc").takeIf { it.isFile }?.readText()
-            val defaultProfile = File(stagedRoot, ".profile").takeIf { it.isFile }?.readText()
-            FileTree.deleteRecursive(stagedRoot)
-            if (backupRoot.renameTo(stagedRoot)) {
-                if (defaultBashrc != null && !File(stagedRoot, ".bashrc").exists()) {
-                    writeText(File(stagedRoot, ".bashrc"), defaultBashrc)
-                }
-                if (defaultProfile != null && !File(stagedRoot, ".profile").exists()) {
-                    writeText(File(stagedRoot, ".profile"), defaultProfile)
-                }
-            }
-        }
-
-        if (!staging.renameTo(rootfs)) {
-            if (hadPrevious && backup.exists() && !backup.renameTo(rootfs)) {
-                throw IOException("Cannot restore previous Ubuntu rootfs: $rootfs")
-            }
-            throw IOException("Cannot activate Ubuntu rootfs: $rootfs")
-        }
-        if (hadPrevious) FileTree.deleteRecursive(backup)
+    private fun clearStaging(staging: File) {
+        if (!FileTree.deleteRecursive(staging)) throw IOException("无法清理运行环境暂存目录：$staging")
     }
 
     fun setupStorageLinks() {
