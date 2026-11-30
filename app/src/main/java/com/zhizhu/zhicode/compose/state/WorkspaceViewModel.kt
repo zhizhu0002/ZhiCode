@@ -639,6 +639,7 @@ class WorkspaceViewModel(
 
     private val attachmentPayloads = mutableMapOf<String, AttachmentPayload>()
     private val composerQueue = ComposerQueue()
+    private var activeComposerMessage: ComposerQueue.Message? = null
 
     /** 取某个待发附件的图片（给输入器的缩略图用）。 */
     fun currentAttachmentImage(id: String): ChatImage? = attachmentPayloads[id]?.image
@@ -1858,15 +1859,34 @@ class WorkspaceViewModel(
 
     /** 把队列里的一条取回输入框（编辑后重新发送）。 */
     fun editQueuedPrompt(chatItemId: String) {
-        val queued = _state.value.pendingInputs.firstOrNull { it.chatItemId == chatItemId } ?: return
-        removeQueuedPrompt(chatItemId)
+        val current = _state.value
+        if (current.composerText.isNotBlank() || current.attachments.isNotEmpty()) {
+            _state.update { it.copy(message = "输入栏已有草稿，处理后再取回") }
+            return
+        }
+        val queued = composerQueue.remove(chatItemId) ?: return
+        restoreQueuedDrafts(listOf(queued))
         _state.update {
+            val remaining = composerQueue.preview()
             it.copy(
-                composerText = queued.text,
+                pendingInputs = remaining,
+                workingStatus = if (remaining.isEmpty()) null else queuedStatus(remaining.size),
+                composerText = queued.item.body,
                 composerTextEpoch = it.composerTextEpoch + 1,
                 message = "已取回输入框，可修改后重新发送",
             )
         }
+    }
+
+    private fun restoreQueuedDrafts(messages: List<ComposerQueue.Message>) {
+        if (messages.isEmpty()) return
+        for (message in messages) {
+            for ((id, image) in message.draftImages) {
+                attachmentPayloads[id] = AttachmentPayload(bytes = null, mimeType = image.mimeType, image = image)
+            }
+        }
+        val attachments = messages.flatMap { it.draftAttachments }
+        _state.update { it.copy(attachments = (attachments + it.attachments).distinctBy { attachment -> attachment.id }) }
     }
 
     fun send() = sendInternal(waitForReply = true)
@@ -1934,7 +1954,13 @@ class WorkspaceViewModel(
             images = currentImages(),
             attachments = currentFiles(),
         )
-        val message = ComposerQueue.Message(userItem, buildPromptWithTextAttachments(text), buildImageBlocks())
+        val draftAttachments = _state.value.attachments
+        val draftImages = draftAttachments.mapNotNull { attachment ->
+            currentAttachmentImage(attachment.id)?.let { attachment.id to it }
+        }.toMap()
+        val message = ComposerQueue.Message(
+            userItem, buildPromptWithTextAttachments(text), buildImageBlocks(), draftAttachments, draftImages,
+        )
         clearAttachments()
         if (engine.isBusy() || _state.value.composerBusy) {
             composerQueue.add(message)
@@ -1959,6 +1985,7 @@ class WorkspaceViewModel(
     }
 
     private fun dispatchComposerMessage(message: ComposerQueue.Message) {
+        activeComposerMessage = message
         _state.update {
             it.copy(
                 pendingInputs = composerQueue.preview(),
@@ -2142,7 +2169,8 @@ class WorkspaceViewModel(
         val attempt = stopAttempts + 1
         stopAttempts = attempt
         val firstAttempt = attempt == 1
-        composerQueue.clear()
+        val queued = composerQueue.takeAll()
+        restoreQueuedDrafts(queued)
 
         // 引擎的 cancel() 会一并取消权限/提问/计划三个门控，
         // 所以这里不需要再单独回执一次权限，只要把界面状态收干净。
@@ -2157,7 +2185,8 @@ class WorkspaceViewModel(
         }
         _state.update {
             // 停止时把还在排队的预输入**还原回输入框**（拼成多行逐条显示）
-            val restored = it.pendingInputs.joinToString("\n") { q -> q.text }
+            val restored = (queued.map { q -> q.item.body } + it.composerText)
+                .filter { text -> text.isNotBlank() }.joinToString("\n")
             it.copy(
                 stopping = true,
                 // 保持忙碌态：真实状态就是"命令可能还在跑"。
@@ -2168,7 +2197,7 @@ class WorkspaceViewModel(
                     "正在停止当前任务…（第 $attempt 次）"
                 },
                 permissionRequest = null,
-                composerText = if (restored.isNotEmpty()) restored else it.composerText,
+                composerText = restored,
                 composerTextEpoch = it.composerTextEpoch + 1,
                 pendingInputs = emptyList(),
                 message = when {
@@ -2710,6 +2739,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineTurnComplete(stopReason: String) {
+        activeComposerMessage = null
         val canSendQueued = !restoringSession && !_state.value.stopping &&
             !stopReason.equals("cancelled", ignoreCase = true) && !stopReason.equals("aborted", ignoreCase = true)
         finalizeStreaming(keepIfEmpty = false)
@@ -2788,6 +2818,9 @@ class WorkspaceViewModel(
         turnSessionId = null
         turnStartedAtElapsedMs = 0L
         if (owner != null && owner != _state.value.activeSessionId) return
+        val errorId = nextId("e")
+        activeComposerMessage?.let { composerQueue.rememberFailure(errorId, it, _state.value.transcript) }
+        activeComposerMessage = null
 
         finalizeStreaming(keepIfEmpty = false)
         // 以错误收尾也算"停止流程结束了"：不取消看门狗的话，它几秒后还会
@@ -2796,7 +2829,7 @@ class WorkspaceViewModel(
         _state.update { s ->
             s.copy(
                 transcript = s.transcript + ChatItem(
-                    id = nextId("e"),
+                    id = errorId,
                     kind = ChatKind.ERROR,
                     title = "错误",
                     body = text,
@@ -2809,6 +2842,7 @@ class WorkspaceViewModel(
             )
         }
         pendingPermissionId = null
+        syncActiveSessionFromDisk()
     }
 
     /** 结束流式状态。[keepIfEmpty] 为 false 时，空白气泡会被丢弃（原版 discardEmptyStreamingMessage）。 */
@@ -3083,6 +3117,15 @@ class WorkspaceViewModel(
     }
 
     private fun retryLastUserPrompt(from: ChatItem?) {
+        val saved = composerQueue.failedMessage(from?.id)
+        if (saved != null) {
+            if (restoringSession || _state.value.composerBusy || engine.isBusy()) {
+                _state.update { it.copy(message = "当前回合结束后再重试") }
+                return
+            }
+            dispatchComposerMessage(saved.copy(item = saved.item.copy(id = newUserMessageId())))
+            return
+        }
         // 定位逻辑在纯逻辑层（`ChatNavigation.previousUserPrompt`，有单测）：
         // 这里只负责把对话流翻译成它需要的最小输入。
         val transcript = _state.value.transcript
@@ -5060,6 +5103,7 @@ class WorkspaceViewModel(
         openSessionSeq++
         restoringSession = false
         composerQueue.clear()
+        activeComposerMessage = null
         if (_state.value.editingMessageId != null) attachmentPayloads.clear()
         pendingQuestions = null
         engine.resetConversation()
@@ -5118,6 +5162,7 @@ class WorkspaceViewModel(
         // transcript 里写（引擎的 cancel 会连带取消三个门控）。
         engine.cancel()
         composerQueue.clear()
+        activeComposerMessage = null
         if (_state.value.editingMessageId != null) attachmentPayloads.clear()
         pendingQuestions = null
         discardStreamingAssistant()
