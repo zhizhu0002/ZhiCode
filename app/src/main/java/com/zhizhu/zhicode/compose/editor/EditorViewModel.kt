@@ -46,6 +46,8 @@ class EditorViewModel : ViewModel() {
 
     /** 正文的修改计数。 */
     private var editVersion = 0
+    private var loadVersion = 0L
+    private var loadedContentHash: ByteArray? = null
 
     /** 至少成功保存过一次。Activity 用它决定 `finish()` 时回给主界面 RESULT_OK。 */
     var savedAtLeastOnce: Boolean = false
@@ -55,6 +57,8 @@ class EditorViewModel : ViewModel() {
 
     /** 读盘并建立文本模型。切文件、或换一个编码重读都走它。 */
     fun load(path: String, forceCharset: String? = null) {
+        val version = ++loadVersion
+        loadedContentHash = null
         val name = runCatching { File(path).name }.getOrDefault(path)
         _state.update {
             it.copy(
@@ -73,10 +77,11 @@ class EditorViewModel : ViewModel() {
             }
             _state.update { current ->
                 // 读盘期间可能又换了一次文件：过期的结果不能覆盖新页面。
-                if (current.path != path) return@update current
+                if (current.path != path || version != loadVersion) return@update current
                 result.fold(
                     onSuccess = { loaded ->
                         editVersion = 0
+                        loadedContentHash = loaded.contentHash
                         current.copy(
                             loading = false,
                             content = loaded.content,
@@ -118,20 +123,26 @@ class EditorViewModel : ViewModel() {
         val current = _state.value
         if (current.saving) return
         val content = current.content ?: return onDone(false)
+        val expectedHash = loadedContentHash ?: return onDone(false)
         val path = current.path
         val charsetName = current.charsetName
         // 导出一次字符串就够：真正写盘在 IO 线程，编辑器那边继续可写。
         val payload = content.toString()
         val version = editVersion
+        val loadingVersion = loadVersion
 
         _state.update { it.copy(saving = true, saveError = null, notice = null) }
         saveJob = viewModelScope.launch {
-            val error = withContext(Dispatchers.IO) { EditorFileIo.save(path, payload, charsetName) }
+            val result = withContext(Dispatchers.IO) {
+                EditorFileIo.saveChecked(path, payload, charsetName, expectedHash)
+            }
+            val error = result.error
             // 保存期间用户可能已经把文件关了/换了一个：过期的结果只用来关掉 saving。
             _state.update { state ->
-                if (state.path != path) {
+                if (state.path != path || loadingVersion != loadVersion) {
                     state.copy(saving = false)
                 } else {
+                    result.contentHash?.let { loadedContentHash = it }
                     state.copy(
                         saving = false,
                         // 只有"这次保存覆盖的就是当前正文"时才清脏。
