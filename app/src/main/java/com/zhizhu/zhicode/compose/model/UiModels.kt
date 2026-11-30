@@ -353,6 +353,8 @@ data class WorkspaceUiState(
     val transcriptLoadingOlder: Boolean = false,
     /** 正在**首次**加载这条会话的消息。 */
     val transcriptLoading: Boolean = false,
+    val restoringSession: Boolean = false,
+    val sessionRestoreFailed: Boolean = false,
     val composerTextEpoch: Int = 0,
     /** `@` 文件补全的查询串（null = 没在补全）。 */
     val fileQuery: String? = null,
@@ -504,6 +506,13 @@ data class WorkspaceUiState(
 ) {
     val activeSession: SessionSummary?
         get() = sessions.firstOrNull { it.id == activeSessionId }
+
+    val sessionSendBlockReason: String?
+        get() = when {
+            restoringSession -> "正在恢复会话…"
+            sessionRestoreFailed -> "会话恢复失败，请重新打开"
+            else -> null
+        }
 
     val contextFraction: Float
         get() = if (contextWindow <= 0) 0f else (contextTokens.toFloat() / contextWindow).coerceIn(0f, 1f)

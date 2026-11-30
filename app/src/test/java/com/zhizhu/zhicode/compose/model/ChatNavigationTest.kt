@@ -11,6 +11,19 @@ import org.junit.Test
  * 问题 —— 纯逻辑错误，肉眼看界面基本发现不了。这里逐条钉住。
  */
 class ChatNavigationTest {
+    @Test
+    fun sessionConstructionBlocksSendingWithoutDiscardingTheDraft() {
+        val draft = WorkspaceUiState(composerText = "还未发送")
+        assertNull(draft.sessionSendBlockReason)
+
+        val restoring = draft.copy(restoringSession = true)
+        assertEquals("正在恢复会话…", restoring.sessionSendBlockReason)
+        assertEquals(draft.composerText, restoring.composerText)
+
+        val failed = restoring.copy(restoringSession = false, sessionRestoreFailed = true)
+        assertEquals("会话恢复失败，请重新打开", failed.sessionSendBlockReason)
+        assertEquals(draft.composerText, failed.composerText)
+    }
 
     @Test
     fun openingAnotherSessionClearsActionsAndAnOldMessageEdit() {
