@@ -744,22 +744,6 @@ class WorkspaceViewModel(
         _state.update { it.copy(attachments = emptyList()) }
     }
 
-    /** 把待发的**文本**附件拼进提示词。 */
-    private fun buildPromptWithTextAttachments(prompt: String): String {
-        val texts = _state.value.attachments.filter { !it.isImage && it.textBody != null }
-        if (texts.isEmpty()) return prompt
-        return buildString {
-            append(prompt).append("\n\n<attached_context>")
-            texts.forEach { attachment ->
-                append("\n<attachment name=\"").append(attachment.label.replace("\"", "'")).append("\">\n")
-                val body = attachment.textBody.orEmpty()
-                append(if (body.length > TEXT_ATTACHMENT_LIMIT) body.take(TEXT_ATTACHMENT_LIMIT) + "\n[…attachment truncated…]" else body)
-                append("\n</attachment>")
-            }
-            append("\n</attached_context>")
-        }
-    }
-
     // ---------- Skill ----------
 
     /** 导入 SKILL.md 的体积上限。 */
@@ -1939,7 +1923,7 @@ class WorkspaceViewModel(
             currentAttachmentImage(attachment.id)?.let { attachment.id to it }
         }.toMap()
         val message = ComposerQueue.Message(
-            userItem, buildPromptWithTextAttachments(text), buildImageBlocks(), draftAttachments, draftImages,
+            userItem, buildPromptWithTextAttachments(text, draftAttachments), buildImageBlocks(), draftAttachments, draftImages,
         )
         clearAttachments()
         if (waitForReply && (engine.isBusy() || _state.value.composerBusy)) {
@@ -2048,7 +2032,7 @@ class WorkspaceViewModel(
             images = currentImages(),
             attachments = currentFiles(),
         )
-        val prompt = buildPromptWithTextAttachments(text)
+        val prompt = buildPromptWithTextAttachments(text, snapshot.attachments)
         val imageBlocks = buildImageBlocks()
         val seq = openSessionSeq
         restoringSession = true
@@ -6934,7 +6918,6 @@ class WorkspaceViewModel(
         private const val ENGINE_NOTHING_TO_COMPACT = "上下文已经足够精简"
 
         /** 文本附件（技能）拼进提示词的长度上限，与原版一致。 */
-        private const val TEXT_ATTACHMENT_LIMIT = 60_000
 
         private const val UNSET_MODEL_LABEL = "未设置"
 

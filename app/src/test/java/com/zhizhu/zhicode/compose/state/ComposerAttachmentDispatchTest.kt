@@ -13,11 +13,10 @@ class ComposerAttachmentDispatchTest {
             .readText()
         val send = source.substringAfter("private fun sendInternal(")
             .substringBefore("private fun editAndResend(")
-        val dispatch = send.substringAfter("已发送（不等待回复）")
-        val prepare = dispatch.indexOf("buildPromptWithTextAttachments(text)")
-        val clear = dispatch.indexOf("clearAttachments()")
+        val prepare = send.indexOf("buildPromptWithTextAttachments(text, draftAttachments)")
+        val clear = send.indexOf("clearAttachments()")
 
         assertTrue("清理附件之前应先生成请求内容", prepare in 0 until clear)
-        assertTrue(dispatch.contains("startTurn(message.prompt, message.images, message.item.id)"))
+        assertTrue(send.contains("startTurn(message.prompt, message.images, message.item.id)"))
     }
 }
