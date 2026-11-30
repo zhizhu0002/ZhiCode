@@ -1,5 +1,7 @@
 package com.termux.app.zhicode.storage;
 
+import com.termux.shared.termux.TermuxConstants;
+import com.zhizhu.zhicode.ContainerPaths;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -11,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -35,13 +38,14 @@ import java.util.zip.GZIPOutputStream;
  * <p>gzip 压缩的 JSONL，一行一个对象，第一行必须是 {@code archive_header}：
  *
  * <pre>
- * {"type":"archive_header","format":1,"exported_at":…,"session_id":…,"project":…,
+ * {"type":"archive_header","format":2,"exported_at":…,"session_id":…,"project":…,
  *  "title":…,"note":…,"title_override":…,"workflow_id":…,"created_at":…,"updated_at":…,
  *  "message_count":…}
  * {"type":"row","seq":1,"type_":"message","role":"user","timestamp":…,"origin":"human",
  *  "content":[…内容块内联…]}
  * {"type":"row","seq":2,"row_type":"tool_diff","timestamp":…,"payload":{…}}
  * {"type":"snapshot","seq":5,"created_at":…,"messages":[…]}
+ * {"type":"pi_entry","entry":{…Pi 会话条目…}}
  * </pre>
  *
  * <p><b>内容块内联</b>，所以归档是自包含的 —— 不需要并列一个 {@code blobs/} 目录。
@@ -64,11 +68,13 @@ import java.util.zip.GZIPOutputStream;
 final class SessionArchive {
 
     /** 归档格式版本。读不认识的版本时直接拒绝，不要去猜字段。 */
-    static final int FORMAT = 1;
+    static final int FORMAT = 2;
 
     private static final String TYPE_HEADER = "archive_header";
     private static final String TYPE_ROW = "row";
     private static final String TYPE_SNAPSHOT = "snapshot";
+    private static final String TYPE_PI_ENTRY = "pi_entry";
+    private static final String ROW_TYPE_PI_SESSION = "pi_session";
 
     private static final String KEY_TYPE = "type";
     private static final String KEY_FORMAT = "format";
@@ -125,11 +131,14 @@ final class SessionArchive {
         }
 
         int rows = 0;
+        File piHistory = PiArchiveHistory.findSource(new File(TermuxConstants.TERMUX_HOME_DIR_PATH),
+                SessionStore.loadPiSessionFiles(sessionId));
         try (GZIPOutputStream gzip = new GZIPOutputStream(
                 new FileOutputStream(target), 64 * 1024);
              BufferedWriter writer = new BufferedWriter(
                      new OutputStreamWriter(gzip, StandardCharsets.UTF_8), 64 * 1024)) {
-            long totalChars = writeLine(writer, headerLine(header), MAX_HEADER_CHARS, 0);
+            ArchiveWriter archive = new ArchiveWriter(writer);
+            archive.write(headerLine(header), MAX_HEADER_CHARS);
 
             long after = -1L;
             while (true) {
@@ -138,8 +147,9 @@ final class SessionArchive {
                 for (int i = 0; i < chunk.length(); i++) {
                     JSONObject row = chunk.optJSONObject(i);
                     if (row == null) continue;
-                    totalChars = writeLine(writer, rowLine(row), MAX_LINE_CHARS, totalChars);
                     after = Math.max(after, row.optLong(KEY_SEQ, after));
+                    if (ROW_TYPE_PI_SESSION.equals(row.optString(KEY_TYPE))) continue;
+                    archive.write(rowLine(row), MAX_LINE_CHARS);
                     rows++;
                 }
             }
@@ -148,8 +158,10 @@ final class SessionArchive {
             for (int i = 0; i < snapshots.length(); i++) {
                 JSONObject snapshot = snapshots.optJSONObject(i);
                 if (snapshot == null) continue;
-                totalChars = writeLine(writer, snapshotLine(snapshot), MAX_LINE_CHARS, totalChars);
+                archive.write(snapshotLine(snapshot), MAX_LINE_CHARS);
             }
+            if (piHistory != null) PiArchiveHistory.read(piHistory,
+                    entry -> archive.write(new JSONObject().put(KEY_TYPE, TYPE_PI_ENTRY).put("entry", entry), MAX_LINE_CHARS));
         } catch (Exception failed) {
             // 导出失败时不要留半个文件：下次导出的判断是"文件在不在"，
             // 半个文件会被当成一次成功的导出。
@@ -162,16 +174,23 @@ final class SessionArchive {
         return target;
     }
 
-    private static long writeLine(BufferedWriter writer, JSONObject value, int maxLineChars, long totalChars)
-            throws IOException {
-        String line = value.toString();
-        long nextTotal = totalChars + line.length() + 1L;
-        if (line.length() > maxLineChars || nextTotal > MAX_TOTAL_CHARS) {
-            throw new IOException("会话超过归档大小上限");
+    private static final class ArchiveWriter {
+        private final BufferedWriter writer;
+        private long totalChars;
+
+        ArchiveWriter(BufferedWriter writer) {
+            this.writer = writer;
         }
-        writer.write(line);
-        writer.write('\n');
-        return nextTotal;
+
+        void write(JSONObject value, int maxLineChars) throws IOException {
+            String line = value.toString();
+            totalChars += line.length() + 1L;
+            if (line.length() > maxLineChars || totalChars > MAX_TOTAL_CHARS) {
+                throw new IOException("会话超过归档大小上限");
+            }
+            writer.write(line);
+            writer.write('\n');
+        }
     }
 
     private static JSONObject headerLine(JSONObject session) throws Exception {
@@ -263,7 +282,7 @@ final class SessionArchive {
                 throw new IOException("不是 ZhiCode 会话归档（第一行不是 archive_header）");
             }
             int format = header.optInt(KEY_FORMAT, 0);
-            if (format != FORMAT) {
+            if (format < 1 || format > FORMAT) {
                 throw new IOException("归档格式版本 " + format + " 不受支持（当前 " + FORMAT + "）");
             }
             project = header.optString("project", "");
@@ -271,30 +290,53 @@ final class SessionArchive {
 
             SessionStore store = SessionStore.forImport(sessionId, project);
 
-            String line;
-            while ((line = reader.readLine(MAX_LINE_CHARS)) != null) {
-                if (line.isEmpty()) continue;
-                JSONObject object = new JSONObject(line);
-                String type = object.optString(KEY_TYPE, "");
-                if (TYPE_ROW.equals(type)) {
-                    if (appendRow(store, object)) importedMessages++;
-                    writtenRows++;
-                } else if (TYPE_SNAPSHOT.equals(type)) {
-                    JSONArray messages = object.optJSONArray(KEY_MESSAGES);
-                    if (messages != null) store.appendContextSnapshot(messages);
+            File home = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
+            try (PiArchiveHistory history = new PiArchiveHistory(home, sessionId, ContainerPaths.hostToGuest(project))) {
+                HashSet<String> legacyFiles = new HashSet<>();
+                String line;
+                while ((line = reader.readLine(MAX_LINE_CHARS)) != null) {
+                    if (line.isEmpty()) continue;
+                    JSONObject object = new JSONObject(line);
+                    String type = object.optString(KEY_TYPE, "");
+                    if (TYPE_ROW.equals(type)) {
+                        if (ROW_TYPE_PI_SESSION.equals(object.optString(KEY_ROW_TYPE))) {
+                            JSONObject payload = object.optJSONObject(KEY_PAYLOAD);
+                            if (format == 1 && payload != null) legacyFiles.add(payload.optString("session_file"));
+                            continue;
+                        }
+                        if (appendRow(store, object)) importedMessages++;
+                        writtenRows++;
+                    } else if (TYPE_SNAPSHOT.equals(type)) {
+                        JSONArray messages = object.optJSONArray(KEY_MESSAGES);
+                        if (messages != null) store.appendContextSnapshot(messages);
+                    } else if (TYPE_PI_ENTRY.equals(type) && format >= 2) {
+                        history.append(object.getJSONObject("entry"));
+                    }
                 }
-                // 其它类型：不认识的类型一律跳过，不猜。
+                String originalId = header.optString("session_id");
+                if (!legacyFiles.isEmpty() && !originalId.isEmpty() && expectedMessages >= 0
+                        && SessionStore.storedMessageCount(originalId) == expectedMessages) {
+                    var known = SessionStore.loadPiSessionFiles(originalId);
+                    known.retainAll(legacyFiles);
+                    File legacyHistory = PiArchiveHistory.findSource(home, known);
+                    if (legacyHistory != null) PiArchiveHistory.read(legacyHistory, history::append);
+                }
+                String sessionFile = history.publish();
+                if (!sessionFile.isEmpty()) {
+                    store.appendEvent(ROW_TYPE_PI_SESSION, new JSONObject().put("session_file", sessionFile));
+                }
+                if (!store.flush()) throw new IOException("导入会话仍有未提交内容");
+
+                SessionStore.applyImportedMetadata(sessionId,
+                        header.optString("title", ""), header.optString("note", ""),
+                        header.optString("title_override", ""),
+                        header.optLong("created_at", System.currentTimeMillis()),
+                        header.optLong("updated_at", System.currentTimeMillis()),
+                        "");
+
+                verify(sessionId, expectedMessages, importedMessages);
+                history.keep();
             }
-            if (!store.flush()) throw new IOException("导入会话仍有未提交内容");
-
-            SessionStore.applyImportedMetadata(sessionId,
-                    header.optString("title", ""), header.optString("note", ""),
-                    header.optString("title_override", ""),
-                    header.optLong("created_at", System.currentTimeMillis()),
-                    header.optLong("updated_at", System.currentTimeMillis()),
-                    header.optString("workflow_id", ""));
-
-            verify(sessionId, expectedMessages, importedMessages);
         } catch (Exception failed) {
             // 半份历史比没有历史更糟：它看起来是完整的，只是少了一段。
             SessionStore.discardPartialImport(sessionId);
