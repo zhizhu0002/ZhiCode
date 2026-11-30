@@ -1900,6 +1900,7 @@ class WorkspaceViewModel(
         textState: com.zhizhu.zhicode.compose.ui.core.ComposerTextState,
     ) {
         if (showSessionSendBlock()) return
+        if (showQuietEditBlock()) return
         val text = textState.text()
         if (text.isBlank()) return
         requestComposerText(text)
@@ -1910,9 +1911,10 @@ class WorkspaceViewModel(
 
     private fun sendInternal(waitForReply: Boolean) {
         if (showSessionSendBlock()) return
+        if (!waitForReply && showQuietEditBlock()) return
         val text = _state.value.composerText.trim()
         if (text.isEmpty()) return
-        if (text.startsWith("/")) {
+        if (waitForReply && text.startsWith("/")) {
             _state.update { it.copy(composerText = "", composerTextEpoch = it.composerTextEpoch + 1, slashQuery = null, slashMatches = emptyList()) }
             runSlashCommand(text)
             return
@@ -1923,31 +1925,6 @@ class WorkspaceViewModel(
             editAndResend(editingId, text)
             return
         }
-        /* 「只发不回复」在引擎忙的时候**没有意义**：那时本来就不发 startTurn */
-        if (!waitForReply && !engine.isBusy()) {
-            val userItem = ChatItem(
-                id = nextId("u"),
-                kind = ChatKind.USER,
-                title = "你",
-                body = text,
-                // 与下面两条分支同理：附件必须在 clearAttachments() 之前取。
-                images = currentImages(),
-                attachments = currentFiles(),
-            )
-            clearAttachments()
-            _state.update {
-                it.copy(
-                    composerText = "",
-                    composerTextEpoch = it.composerTextEpoch + 1,
-                    slashQuery = null,
-                    slashMatches = emptyList(),
-                    transcript = it.transcript + userItem,
-                    message = "已发送（不等待回复）",
-                    scrollToBottomToken = it.scrollToBottomToken + 1,
-                )
-            }
-            return
-        }
         val userItem = ChatItem(
             id = newUserMessageId(),
             kind = ChatKind.USER,
@@ -1955,6 +1932,7 @@ class WorkspaceViewModel(
             body = text,
             images = currentImages(),
             attachments = currentFiles(),
+            quietContext = !waitForReply,
         )
         val draftAttachments = _state.value.attachments
         val draftImages = draftAttachments.mapNotNull { attachment ->
@@ -1964,7 +1942,7 @@ class WorkspaceViewModel(
             userItem, buildPromptWithTextAttachments(text), buildImageBlocks(), draftAttachments, draftImages,
         )
         clearAttachments()
-        if (engine.isBusy() || _state.value.composerBusy) {
+        if (waitForReply && (engine.isBusy() || _state.value.composerBusy)) {
             composerQueue.add(message)
             _state.update { s ->
                 val queue = composerQueue.preview()
@@ -1983,7 +1961,44 @@ class WorkspaceViewModel(
         _state.update {
             it.copy(composerText = "", composerTextEpoch = it.composerTextEpoch + 1, slashQuery = null, slashMatches = emptyList())
         }
-        dispatchComposerMessage(message)
+        if (waitForReply) dispatchComposerMessage(message) else saveQuietMessage(message)
+    }
+
+    private fun showQuietEditBlock(): Boolean {
+        if (_state.value.editingMessageId == null) return false
+        _state.update { it.copy(message = "编辑历史消息时，请点按发送") }
+        return true
+    }
+
+    private fun saveQuietMessage(message: ComposerQueue.Message) {
+        val seq = openSessionSeq
+        _state.update {
+            it.copy(transcript = it.transcript + message.item, scrollToBottomToken = it.scrollToBottomToken + 1)
+        }
+        val saved = runCatching {
+            engine.recordQuietMessage(message.prompt, message.images, engineOverrides(), message.item.id)
+        }
+        viewModelScope.launch {
+            val result = saved.fold(onSuccess = { it.await() }, onFailure = { Result.failure(it) })
+            if (seq != openSessionSeq) {
+                if (result.isSuccess) refreshSessions()
+                return@launch
+            }
+            result.onSuccess { sessionId ->
+                syncActiveSessionFromDisk(sessionId)
+            }.onFailure { error ->
+                restoreQueuedDrafts(listOf(message))
+                _state.update {
+                    it.copy(
+                        transcript = it.transcript.filterNot { item -> item.id == message.item.id },
+                        composerText = listOf(message.item.body, it.composerText).filter(String::isNotBlank).joinToString("\n\n"),
+                        composerTextEpoch = it.composerTextEpoch + 1,
+                        message = ToolText.friendlyError(error.cause?.message ?: error.message, error),
+                        messageIsError = true,
+                    )
+                }
+            }
+        }
     }
 
     private fun showSessionSendBlock(): Boolean {
@@ -2794,9 +2809,8 @@ class WorkspaceViewModel(
     }
 
     /** 回合结束后把当前会话对齐到库里状态。 */
-    private fun syncActiveSessionFromDisk() {
+    private fun syncActiveSessionFromDisk(settledSessionId: String = engine.sessionId().orEmpty()) {
         val seq = openSessionSeq
-        val settledSessionId = engine.sessionId().orEmpty()
         viewModelScope.launch {
             val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val adoptSession = seq == openSessionSeq && !restoringSession &&
@@ -3128,7 +3142,8 @@ class WorkspaceViewModel(
     private fun retryLastUserPrompt(from: ChatItem?) {
         val saved = composerQueue.failedMessage(from?.id)
         if (saved != null) {
-            if (restoringSession || _state.value.composerBusy || engine.isBusy()) {
+            if (showSessionSendBlock()) return
+            if (_state.value.composerBusy || engine.isBusy()) {
                 _state.update { it.copy(message = "当前回合结束后再重试") }
                 return
             }
@@ -3142,7 +3157,7 @@ class WorkspaceViewModel(
             entries = transcript.map { item ->
                 ChatNavigation.Entry(
                     id = item.id,
-                    isUser = item.kind == ChatKind.USER,
+                    isUser = item.kind == ChatKind.USER && !item.quietContext,
                     body = item.body,
                 )
             },
@@ -4662,8 +4677,8 @@ class WorkspaceViewModel(
 
     fun showMessageActions(item: ChatItem) {
         val options = when (item.kind) {
-            // 用户消息：删除是明确需求（发错、打错又不想改）。
-            ChatKind.USER -> listOf("复制", "自由复制", "再次发送", "编辑后发送", "删除")
+            ChatKind.USER -> if (item.quietContext) listOf("复制", "自由复制")
+                else listOf("复制", "自由复制", "再次发送", "编辑后发送", "删除")
             ChatKind.ASSISTANT, ChatKind.ERROR ->
                 listOf("复制", "自由复制", "重新生成", "删除")
             else -> listOf("复制概要", "自由复制")

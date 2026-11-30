@@ -269,8 +269,9 @@ internal class PiRpcBackend(
         ioExecutor.execute {
             try {
                 if (synchronized(hostToolCalls) { hostTurn != turn }) return@execute
-                ensureSessionStore(config)
-                recordUserMessage(prompt, images, chatItemId)
+                val store = ensureSessionStore(config)
+                val input = PiTurnInput.prepare(prompt, extraContent, store.loadQuietMessages(), config.visionEnabled)
+                if (!input.includesQuietContext) recordUserMessage(store, prompt, images, chatItemId)
                 val synced = PiConfigSync.syncToContainer(appContext, config)
                 activeProviderKey = synced.providerId
                 activeModelId = synced.modelId
@@ -292,22 +293,17 @@ internal class PiRpcBackend(
                     }
                 }
 
-                val cmd = JSONObject()
-                    .put("type", "prompt")
-                    .put("message", prompt)
-                if (images.isNotEmpty()) {
-                    val arr = JSONArray()
-                    for (img in images) {
-                        arr.put(JSONObject().put("type", "image").put("data", img.data).put("mimeType", img.mimeType))
-                    }
-                    cmd.put("images", arr)
-                }
-
                 synchronized(hostToolCalls) {
                     if (hostTurn != turn) return@execute
                     hostToolCalls.beginTurn()
                 }
-                val resp = sendCommandBlocking(cmd, CMD_TIMEOUT_MS)
+                val resp = sendCommandBlocking(input.toCommand(), CMD_TIMEOUT_MS) { reply ->
+                    if (input.includesQuietContext && reply.optBoolean("success") &&
+                        reply.optJSONObject("data")?.optString("disposition") == "started"
+                    ) {
+                        recordUserMessage(store, prompt, images, chatItemId, SessionStore.QUIET_CONTEXT_TURN)
+                    }
+                }
                 if (!resp.optBoolean("success", false)) {
                     hostToolCalls.endTurn()
                     busyFlag.set(false)
@@ -327,6 +323,15 @@ internal class PiRpcBackend(
             }
         }
     }
+
+    fun recordQuietMessage(prompt: String, images: JSONArray, config: SessionConfig, chatItemId: String): String =
+        ioExecutor.submit<String> {
+            val store = ensureSessionStore(config)
+            val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
+            for (index in 0 until images.length()) content.put(images.getJSONObject(index))
+            store.appendQuietMessage(content, chatItemId)
+            store.sessionId
+        }.get()
 
     fun cancel() {
         cancelHostTools()
@@ -748,7 +753,11 @@ internal class PiRpcBackend(
         }
     }
 
-    private fun sendCommandAsync(command: JSONObject, timeoutMs: Long = CMD_TIMEOUT_MS): CompletableFuture<JSONObject> {
+    private fun sendCommandAsync(
+        command: JSONObject,
+        timeoutMs: Long = CMD_TIMEOUT_MS,
+        onResponse: ((JSONObject) -> Unit)? = null,
+    ): CompletableFuture<JSONObject> {
         val id = "rpc-${cmdSeq.incrementAndGet()}"
         val payload = JSONObject(command.toString()).put("id", id)
         val future = pendingRpcResponses.register(id)
@@ -757,16 +766,26 @@ internal class PiRpcBackend(
         }
         rpcTimeouts.postDelayed(timeout, timeoutMs)
         future.whenComplete { _, _ -> rpcTimeouts.removeCallbacks(timeout) }
+        val reply = if (onResponse == null) future else future.thenApply { response ->
+            onResponse(response)
+            response
+        }.also { processed ->
+            processed.whenComplete { _, _ -> if (processed.isCancelled) future.cancel(false) }
+        }
         try {
             sendRawJson(payload)
         } catch (t: Throwable) {
             future.completeExceptionally(t)
         }
-        return future
+        return reply
     }
 
-    private fun sendCommandBlocking(command: JSONObject, timeoutMs: Long): JSONObject {
-        return pendingRpcResponses.await(sendCommandAsync(command, timeoutMs), timeoutMs)
+    private fun sendCommandBlocking(
+        command: JSONObject,
+        timeoutMs: Long,
+        onResponse: ((JSONObject) -> Unit)? = null,
+    ): JSONObject {
+        return pendingRpcResponses.await(sendCommandAsync(command, timeoutMs, onResponse), timeoutMs)
     }
 
     private fun sendRawJson(obj: JSONObject) {
@@ -1036,8 +1055,13 @@ internal class PiRpcBackend(
         return created
     }
 
-    private fun recordUserMessage(prompt: String, images: List<ChatImage>, chatItemId: String) {
-        val store = sessionStore ?: return
+    private fun recordUserMessage(
+        store: SessionStore,
+        prompt: String,
+        images: List<ChatImage>,
+        chatItemId: String,
+        turnId: String = "",
+    ) {
         val content = JSONArray()
         if (prompt.isNotEmpty()) {
             content.put(JSONObject().put("type", "text").put("text", prompt))
@@ -1049,7 +1073,7 @@ internal class PiRpcBackend(
                     .put("source", JSONObject().put("type", "base64").put("media_type", img.mimeType).put("data", img.data)),
             )
         }
-        store.appendMessage("user", content, chatItemId, "", "human")
+        store.appendMessage("user", content, chatItemId, turnId, "human")
     }
 
     private fun flushPendingAssistantToStore() {
