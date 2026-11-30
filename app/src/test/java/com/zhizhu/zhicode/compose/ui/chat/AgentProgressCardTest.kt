@@ -2,6 +2,7 @@ package com.zhizhu.zhicode.compose.ui.chat
 
 import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.TaskState
+import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.currentWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,6 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.panes
 
-import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.limitLines
+import com.zhizhu.zhicode.compose.ui.core.limitLines
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --stacktrace --console=plain \
-            :app:assembleDebug :app:assembleRelease
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 
       - name: Verify signed release APK
         if: steps.signing.outputs.signed == 'true'
