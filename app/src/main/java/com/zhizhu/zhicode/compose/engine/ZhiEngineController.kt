@@ -26,6 +26,7 @@ import com.termux.app.zhicode.model.ToolExecutionResult
 import com.zhizhu.zhicode.compose.model.PlanApproval
 import com.zhizhu.zhicode.compose.model.readChatImageBlocks
 import com.termux.app.zhicode.storage.ApiSettingsStore
+import com.termux.app.zhicode.storage.SessionStore
 import com.termux.app.zhicode.tasks.TaskStore
 import com.zhizhu.zhicode.pi.PiRpcBackend
 import com.zhizhu.zhicode.pi.PiSessionHistory
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Deferred
 import org.json.JSONObject
 import java.util.LinkedHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** 界面侧覆盖项。 */
 internal data class EngineOverrides(
@@ -144,6 +146,7 @@ internal class ZhiEngineController(
     /** 回合代际。取消/重置后自增，用来静默丢弃在途的旧回调。 */
     @Volatile
     private var generation = 0L
+    private val closed = AtomicBoolean(false)
 
     private var engine: ZhiCodeEngine? = null
     private var piBackend: PiRpcBackend? = null
@@ -265,7 +268,9 @@ internal class ZhiEngineController(
         }
     }
 
+    @Synchronized
     private fun pi(): PiRpcBackend {
+        check(!closed.get()) { "工作区已关闭" }
         piBackend?.let { return it }
         return PiRpcBackend(appContext, piSink).also { piBackend = it }
     }
@@ -294,7 +299,9 @@ internal class ZhiEngineController(
 
 
     /** 拿到引擎，需要时创建并配置。 */
+    @Synchronized
     fun engine(): ZhiCodeEngine {
+        check(!closed.get()) { "工作区已关闭" }
         engine?.let { return it }
         val created = ZhiCodeEngine(appContext, this)
         engine = created
@@ -347,7 +354,7 @@ internal class ZhiEngineController(
     fun hasEngine(): Boolean = if (usePiBackend()) piBackend != null else engine != null
 
     /** 发送一轮请求。 */
-    fun sendPrompt(prompt: String, extraContent: JSONArray?, overrides: EngineOverrides) {
+    fun sendPrompt(prompt: String, extraContent: JSONArray?, overrides: EngineOverrides, chatItemId: String = "") {
         val genAtSubmit = ++generation
         engineOps.execute {
             if (generation != genAtSubmit) return@execute
@@ -355,7 +362,7 @@ internal class ZhiEngineController(
                 val config = configure(overrides, prepareForPrompt = true)
                 if (generation != genAtSubmit) return@execute
                 when {
-                    usePiBackend(config) -> pi().sendPrompt(prompt, extraContent, config)
+                    usePiBackend(config) -> pi().sendPrompt(prompt, extraContent, config, chatItemId)
                     extraContent == null || extraContent.length() == 0 -> engine().sendPrompt(prompt)
                     else -> engine().sendPrompt(prompt, extraContent)
                 }
@@ -453,6 +460,35 @@ internal class ZhiEngineController(
         return saved
     }
 
+    fun forkBeforeMessage(
+        sessionId: String,
+        chatItemId: String,
+        overrides: EngineOverrides,
+    ): Deferred<Result<String>> {
+        val fork = CompletableDeferred<Result<String>>()
+        val expected = generation
+        engineOps.execute {
+            fork.complete(runCatching {
+                check(generation == expected && sessionId() == sessionId && !isBusy()) { "原会话已切换" }
+                val config = configure(overrides, prepareForPrompt = true)
+                if (usePiBackend(config)) {
+                    pi().forkBeforeMessage(sessionId, chatItemId, config)
+                } else {
+                    val anchor = SessionStore.findForkAnchor(sessionId, chatItemId)
+                    val store = SessionStore.forkBefore(sessionId, anchor.sequence())
+                    try {
+                        engine().resumeConversation(store.sessionId)
+                        store.sessionId
+                    } catch (failure: Exception) {
+                        SessionStore.deleteSession(store.sessionId)
+                        throw failure
+                    }
+                }
+            })
+        }
+        return fork
+    }
+
     fun resetConversation() {
         piBackend?.cancelHostTools()
         generation++
@@ -480,13 +516,19 @@ internal class ZhiEngineController(
     }
 
     fun shutdown() {
+        if (!closed.compareAndSet(false, true)) return
         generation++
-        main.removeCallbacks(flushDelta)
-        main.removeCallbacks(flushThinking)
-        main.removeCallbacks(flushToolProgress)
-        runCatching { piBackend?.shutdown() }
-        runCatching { engine?.shutdown() }
-        engineOps.shutdownNow()
+        main.removeCallbacksAndMessages(null)
+        piBackend?.cancelHostTools()
+        engineOps.execute {
+            synchronized(this) {
+                runCatching { piBackend?.shutdown() }
+                runCatching { engine?.shutdown() }
+                piBackend = null
+                engine = null
+            }
+        }
+        engineOps.shutdown()
     }
 
 
@@ -633,6 +675,7 @@ internal class ZhiEngineController(
 
     /** 主线程：把合并好的块交给界面。 */
     private fun flushPendingText() {
+        if (closed.get()) return
         val chunk: String
         val gen: Long
         synchronized(deltaLock) {
@@ -654,13 +697,15 @@ internal class ZhiEngineController(
     private fun currentGeneration(): Long = generation
 
     private fun onMain(action: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) action() else main.post(action)
+        if (closed.get()) return
+        if (Looper.myLooper() == Looper.getMainLooper()) action()
+        else main.post { if (!closed.get()) action() }
     }
 
     /** 投递到主线程并校验代际；代际不符则静默丢弃（同原版 `postRuntimeUi`）。 */
     private fun onMainForGeneration(gen: Long, action: () -> Unit) {
         main.post {
-            if (gen != generation) return@post
+            if (closed.get() || gen != generation) return@post
             action()
         }
     }
@@ -734,6 +779,7 @@ internal class ZhiEngineController(
     }
 
     private fun flushPendingThinking() {
+        if (closed.get()) return
         val text: String
         val gen: Long
         synchronized(thinkingLock) {
@@ -746,6 +792,7 @@ internal class ZhiEngineController(
     }
 
     private fun flushPendingToolProgress() {
+        if (closed.get()) return
         val rows: List<ToolProgressBuffer>
         synchronized(toolProgressLock) {
             rows = pendingToolProgress.values.toList()

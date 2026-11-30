@@ -18,6 +18,6 @@ class ComposerAttachmentDispatchTest {
         val clear = dispatch.indexOf("clearAttachments()")
 
         assertTrue("清理附件之前应先生成请求内容", prepare in 0 until clear)
-        assertTrue(dispatch.contains("startTurn(message.prompt, message.images)"))
+        assertTrue(dispatch.contains("startTurn(message.prompt, message.images, message.item.id)"))
     }
 }

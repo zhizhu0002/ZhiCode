@@ -1866,6 +1866,72 @@ public final class SessionStore {
 
     // ------------------------------------------------------------ 消息引用与编辑
 
+    public record ForkAnchor(long sequence, int promptIndex, List<String> prompts) {}
+
+    public static ForkAnchor findForkAnchor(String sessionId, String chatItemId) throws IOException {
+        List<String> prompts = new ArrayList<>();
+        long targetSeq = -1L;
+        int promptIndex = -1;
+        for (Row row : loadRows(sessionId, -1L, Long.MAX_VALUE, true, RowType.MESSAGE, false)) {
+            JSONObject message = row.json;
+            if (message == null || !Role.USER.equals(message.optString(Field.ROLE))) continue;
+            String origin = message.optString(Field.ORIGIN);
+            if (!origin.isEmpty() && !"human".equals(origin)) continue;
+            String prompt = firstHumanText(message.optJSONArray(Field.CONTENT));
+            if (prompt.isEmpty()) continue;
+            if (chatItemId.equals("session-u-" + row.seq) || chatItemId.equals(message.optString(Field.MESSAGE_ID))) {
+                targetSeq = row.seq;
+                promptIndex = prompts.size();
+            }
+            prompts.add(prompt);
+        }
+        if (targetSeq < 0) throw new IOException("找不到可重新生成的历史消息");
+        return new ForkAnchor(targetSeq, promptIndex, prompts);
+    }
+
+    public static SessionStore forkBefore(String sessionId, long beforeSeq) throws IOException {
+        SessionSummary original = summarizeOrNull(sessionId);
+        if (original == null) throw new IOException("会话不存在");
+        SessionStore fork = new SessionStore(original.project);
+        try {
+            for (long after = -1; after < beforeSeq - 1; ) {
+                long upper = Math.min(beforeSeq, after + 129);
+                for (Row row : loadRows(sessionId, after, upper, true, null, true)) {
+                    JSONObject message = row.json;
+                    if (message == null) continue;
+                    String type = message.optString(Field.TYPE);
+                    long timestamp = message.optLong(Field.TIMESTAMP);
+                    if (RowType.MESSAGE.equals(type)) {
+                        JSONArray content = message.optJSONArray(Field.CONTENT);
+                        String origin = message.optString(Field.ORIGIN);
+                        fork.enqueue(new PendingRow(true, type, timestamp, message.optString(Field.ROLE),
+                                message.optString(Field.MESSAGE_ID), message.optString(Field.TURN_ID),
+                                origin, content, null),
+                                origin.isEmpty() || "human".equals(origin) ? firstHumanText(content) : "");
+                    } else if ("tool_diff".equals(type) || "turn_elapsed".equals(type)
+                            || RowType.COMPACTION.equals(type) || RowType.TASK_SNAPSHOT.equals(type)) {
+                        fork.enqueue(new PendingRow(false, type, timestamp, "", "", "", "", null,
+                                message.optJSONObject(Field.PAYLOAD)), "");
+                    }
+                }
+                after = upper - 1;
+            }
+            if (!fork.flush()) throw new IOException("无法保存分支会话");
+            try (Cursor cursor = SessionDatabase.get().db().rawQuery(
+                    "SELECT COUNT(*) FROM " + SessionDatabase.TABLE_EVENTS + " WHERE " + C_SESSION_ID
+                            + " = ? AND " + C_ROW_TYPE + " = ? AND " + C_SEQ + " < ?",
+                    new String[]{sessionId, RowType.MESSAGE, String.valueOf(beforeSeq)})) {
+                if (!cursor.moveToFirst() || cursor.getLong(0) != fork.messageCount) {
+                    throw new IOException("分支会话的历史消息不完整");
+                }
+            }
+            return fork;
+        } catch (Exception failure) {
+            discardPartialImport(fork.sessionId);
+            throw failure;
+        }
+    }
+
     /** 内容块的稳定摘要，用于校验「要改的确实是这一条」。 */
     public static String messageContentHash(JSONArray content) {
         return ProjectPaths.shortHash(content == null ? "[]" : content.toString());
