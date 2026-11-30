@@ -241,7 +241,7 @@ internal class PiRpcBackend(
         }
     }
 
-    fun sendPrompt(prompt: String, extraContent: JSONArray?, turnConfig: SessionConfig) {
+    fun sendPrompt(prompt: String, extraContent: JSONArray?, turnConfig: SessionConfig, chatItemId: String = "") {
         val config = updateCurrentConfig(turnConfig)
         val images = extractPromptImages(extraContent, config.visionEnabled)
         if (prompt.isBlank() && images.isEmpty()) {
@@ -269,7 +269,7 @@ internal class PiRpcBackend(
             try {
                 if (synchronized(hostToolCalls) { hostTurn != turn }) return@execute
                 ensureSessionStore(config)
-                recordUserMessage(prompt, images)
+                recordUserMessage(prompt, images, chatItemId)
                 val synced = PiConfigSync.syncToContainer(appContext, config)
                 activeProviderKey = synced.providerId
                 activeModelId = synced.modelId
@@ -370,6 +370,43 @@ internal class PiRpcBackend(
         store.appendProfileBinding(config)
         store.flush()
     }
+
+    fun forkBeforeMessage(sessionId: String, chatItemId: String, config: SessionConfig): String =
+        ioExecutor.submit<String> {
+            val original = checkNotNull(sessionStore?.takeIf { it.sessionId == sessionId }) { "原会话已切换" }
+            check(!isBusy() && original.flush()) { "原会话尚未保存" }
+            val anchor = SessionStore.findForkAnchor(sessionId, chatItemId)
+            val synced = PiConfigSync.syncToContainer(appContext, config)
+            ensureProcessStarted(config = config, prepared = synced)
+            val messages = sendCommandBlocking(JSONObject().put("type", "get_fork_messages"), CMD_TIMEOUT_MS)
+                .optJSONObject("data")?.optJSONArray("messages") ?: error("Pi 无法读取历史消息")
+            val entryId = findPiForkEntry(messages, anchor.prompts(), anchor.promptIndex())
+                ?: error("本地记录与 Pi 历史无法对应，请重新打开会话后再试")
+            val fork = SessionStore.forkBefore(sessionId, anchor.sequence())
+            try {
+                val reply = sendCommandBlocking(
+                    JSONObject().put("type", "fork").put("entryId", entryId), CMD_TIMEOUT_MS,
+                )
+                check(reply.optBoolean("success", false) && reply.optJSONObject("data")?.optBoolean("cancelled") == false) {
+                    reply.optString("error", "Pi 未能创建分支")
+                }
+                val state = sendCommandBlocking(JSONObject().put("type", "get_state"), CMD_TIMEOUT_MS)
+                val file = state.optJSONObject("data")?.optString("sessionFile").orEmpty()
+                check(file.isNotBlank() && file != piSessionFile) { "Pi 未返回独立的分支文件" }
+                applyModelAndThinkingLocked(synced.providerId, synced.modelId, synced.thinkingLevel)
+                fork.appendProfileBinding(config)
+                fork.appendEvent("pi_session", JSONObject().put("session_file", file))
+                check(fork.flush()) { "分支会话保存失败" }
+                sessionStore = fork
+                piSessionFile = file
+                lastMeasuredContextTokens = -1L
+                fork.sessionId
+            } catch (failure: Exception) {
+                runCatching { stopProcessQuietly() }
+                SessionStore.deleteSession(fork.sessionId)
+                throw failure
+            }
+        }.get()
 
     fun resumeConversation(sessionId: String, restoredConfig: SessionConfig) {
         cancel()
@@ -994,7 +1031,7 @@ internal class PiRpcBackend(
         return created
     }
 
-    private fun recordUserMessage(prompt: String, images: List<ChatImage>) {
+    private fun recordUserMessage(prompt: String, images: List<ChatImage>, chatItemId: String) {
         val store = sessionStore ?: return
         val content = JSONArray()
         if (prompt.isNotEmpty()) {
@@ -1007,7 +1044,7 @@ internal class PiRpcBackend(
                     .put("source", JSONObject().put("type", "base64").put("media_type", img.mimeType).put("data", img.data)),
             )
         }
-        store.appendMessage("user", content, "", "", "human")
+        store.appendMessage("user", content, chatItemId, "", "human")
     }
 
     private fun flushPendingAssistantToStore() {
