@@ -577,6 +577,7 @@ internal class PiRpcBackend(
         prepared: PiConfigSync.SyncedConfig? = null,
     ) {
         synchronized(processLock) {
+            check(!shutdownFlag.get()) { "Pi 已关闭" }
             val current = process
             if (current != null && current.isAlive) return
 
