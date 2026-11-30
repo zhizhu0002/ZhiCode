@@ -38,6 +38,11 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Set up Node.js for the Pi RPC test
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -98,6 +103,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p tmp
+          pi_test_dir=$(mktemp -d "$PWD/tmp/pi-conversation-integration.XXXXXX")
+          trap 'rm -rf -- "$pi_test_dir"' EXIT
+          tar -xzf app/src/main/assets/node-pi-linux-arm64.tgz -C "$pi_test_dir" usr/local/lib/node_modules
+          export ZHI_TEST_PI_TMP="$pi_test_dir"
+          export ZHI_TEST_PI_ENTRY="$pi_test_dir/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/rpc-entry.js"
           ./gradlew --no-daemon --stacktrace --console=plain \
             :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 
