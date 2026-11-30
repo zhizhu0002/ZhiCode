@@ -3,10 +3,10 @@ package com.termux.app.zhicode.core;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.io.Writer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -242,37 +242,46 @@ public final class FileOps {
             return "内容太大（" + bytes.length + " 字节，上限 " + MAX_WRITE_BYTES + "）";
         }
         if (target.isDirectory()) return "这是一个目录，不能保存为文件";
-        File parent = target.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+        File parent = target.getAbsoluteFile().getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
             return "上级目录不存在：" + parent.getAbsolutePath();
         }
-        // 先写临时文件再改名：中途断电/被杀不会留下一个**半截**的源文件 ——
-        // 那比保存失败糟得多（用户会以为文件本来就是坏的）。
-        File temp = new File(parent, "." + target.getName() + ".tmp");
-        try (FileOutputStream out = new FileOutputStream(temp);
-             Writer writer = new OutputStreamWriter(out, charset)) {
-            writer.write(text);
-            writer.flush();
-        } catch (IOException e) {
-            //noinspection ResultOfMethodCallIgnored
-            temp.delete();
-            return "写入失败：" + describe(e);
-        }
-        if (!temp.renameTo(target)) {
-            // 改名失败（目标被占）时退一步直接覆盖写，别把内容丢在临时文件里。
-            try (FileOutputStream out = new FileOutputStream(target);
-                 Writer writer = new OutputStreamWriter(out, charset)) {
-                writer.write(text);
-                writer.flush();
-            } catch (IOException e) {
-                //noinspection ResultOfMethodCallIgnored
-                temp.delete();
-                return "写入失败：" + describe(e);
+        File temp = null;
+        try {
+            temp = File.createTempFile(".zhi-save-", ".tmp", parent);
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(bytes);
+                out.getFD().sync();
             }
-            //noinspection ResultOfMethodCallIgnored
-            temp.delete();
+            if (target.exists()) preservePermissions(target, temp);
+            if (!temp.renameTo(target)) {
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (NoClassDefFoundError unavailable) {
+                    return "无法原子替换文件：" + target.getAbsolutePath();
+                }
+            }
+            return null;
+        } catch (IOException e) {
+            return "写入失败：" + describe(e);
+        } finally {
+            if (temp != null) temp.delete();
         }
-        return null;
+    }
+
+    private static void preservePermissions(File original, File replacement) throws IOException {
+        try {
+            var permissions = Files.getPosixFilePermissions(original.toPath());
+            if (!permissions.equals(Files.getPosixFilePermissions(replacement.toPath()))) {
+                Files.setPosixFilePermissions(replacement.toPath(), permissions);
+            }
+        } catch (UnsupportedOperationException | NoClassDefFoundError ignored) {
+            if (original.canExecute() && !replacement.canExecute()
+                    && !replacement.setExecutable(true, true)) {
+                throw new IOException("无法保留执行权限：" + original.getAbsolutePath());
+            }
+        }
     }
 
     /*
