@@ -342,21 +342,23 @@ internal class PiRpcBackend(
     fun resetConversation() {
         cancelHostTools()
         busyFlag.set(false)
-        sessionStore?.flush()
-        sessionStore = null
-        piSessionFile = ""
-        lastMeasuredContextTokens = -1L
-        activeTools.clear()
-        clearPendingAssistant()
-        if (process?.isAlive == true) {
-            ioExecutor.execute {
-                if (process?.isAlive == true) {
-                    runCatching { sendCommandBlocking(JSONObject().put("type", "clear_queue"), CMD_TIMEOUT_MS) }
-                    runCatching { sendCommandBlocking(JSONObject().put("type", "abort"), CMD_TIMEOUT_MS) }
-                    runCatching { sendCommandBlocking(JSONObject().put("type", "new_session"), CMD_TIMEOUT_MS) }
-                }
+        ioExecutor.submit {
+            if (process?.isAlive == true) {
+                runCatching { sendCommandBlocking(JSONObject().put("type", "clear_queue"), CMD_TIMEOUT_MS) }
+                runCatching { sendCommandBlocking(JSONObject().put("type", "abort"), CMD_TIMEOUT_MS) }
+                val reset = runCatching {
+                    sendCommandBlocking(JSONObject().put("type", "new_session"), CMD_TIMEOUT_MS)
+                        .optBoolean("success", false)
+                }.getOrDefault(false)
+                if (!reset) stopProcessQuietly()
             }
-        }
+            sessionStore?.flush()
+            sessionStore = null
+            piSessionFile = ""
+            lastMeasuredContextTokens = -1L
+            activeTools.clear()
+            clearPendingAssistant()
+        }.get()
     }
 
     fun saveSessionModel(sessionId: String, config: SessionConfig) {
