@@ -1,6 +1,8 @@
 package com.zhizhu.zhicode.compose.editor
 
 import com.termux.app.zhicode.core.FileOps
+import com.zhizhu.zhicode.compose.data.decodeNonBinaryText
+import com.zhizhu.zhicode.compose.data.utf16BomCharset
 import io.github.rosemoe.sora.text.Content
 import java.io.File
 import java.nio.ByteBuffer
@@ -37,23 +39,14 @@ internal object EditorFileIo {
         val bytes = runCatching { file.readBytes() }.getOrElse {
             throw Failure("读取失败，可能是权限不足：${it.message ?: "未知原因"}")
         }
-        // 含 NUL 的按二进制处理：显示乱码比明说"这是二进制文件"更没用，
-        // 而且一旦被"编辑-保存"就会把原文件写坏。
-        if (bytes.any { it == 0.toByte() }) {
-            throw Failure("这是二进制文件（$size 字节），不能用文本编辑器打开")
-        }
         // forceCharset 来自菜单里的「编码」选择（用户在纠正自动识别结果）；
         // 不指定时按 BOM → 严格 UTF-8 → GBK 这一串推定。
         val charset = forceCharset
             ?.let { runCatching { Charset.forName(it) }.getOrNull() }
             ?: detectCharset(bytes)
-        return Loaded(Content(String(bytes, charset)), charset.name(), file.canWrite(), contentHash(bytes))
-    }
-
-    /** 按 charsetName 把文本写回文件。 */
-    internal fun save(path: String, text: String, charsetName: String): String? {
-        val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(StandardCharsets.UTF_8)
-        return FileOps.write(File(path), text, charset)
+        val text = decodeNonBinaryText(bytes, charset)
+            ?: throw Failure("这是二进制文件（$size 字节），不能用文本编辑器打开")
+        return Loaded(Content(text), charset.name(), file.canWrite(), contentHash(bytes))
     }
 
     internal data class Saved(val contentHash: ByteArray?, val error: String?)
@@ -69,7 +62,10 @@ internal object EditorFileIo {
 
     /** 先看 BOM，再试**严格** UTF-8，最后回退 GBK（历史中文文本文件的常见编码）。 */
     private fun detectCharset(bytes: ByteArray): Charset {
-        val bom = detectBom(bytes)
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+        ) return StandardCharsets.UTF_8
+        val bom = utf16BomCharset(bytes)
         if (bom != null) return bom
         val decoder = StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
@@ -80,19 +76,6 @@ internal object EditorFileIo {
         } catch (e: CharacterCodingException) {
             runCatching { Charset.forName("GBK") }.getOrDefault(StandardCharsets.UTF_8)
         }
-    }
-
-    private fun detectBom(bytes: ByteArray): Charset? = when {
-        bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
-            bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() -> StandardCharsets.UTF_8
-
-        bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
-            StandardCharsets.UTF_16LE
-
-        bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
-            StandardCharsets.UTF_16BE
-
-        else -> null
     }
 
     /** 用户可以手动指定的编码（菜单里的「编码」子菜单）。 */

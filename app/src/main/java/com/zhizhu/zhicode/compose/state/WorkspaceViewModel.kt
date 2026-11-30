@@ -317,20 +317,7 @@ class WorkspaceViewModel(
     }
 
     init {
-        val oobeNeeded = OobeStore.isRequired(getApplication()) ||
-            !runCatching { installer.isInstalled() }.getOrDefault(false)
         initSessionState()
-        if (oobeNeeded) {
-            _state.update {
-                it.copy(
-                    oobeOpen = true,
-                    oobeStep = OobeStep.PERMISSIONS,
-                    oobePermissions = OobePermissions.inspect(getApplication()),
-                )
-            }
-        } else {
-            autoInstallRuntimeIfStale()
-        }
     }
 
     // ------------------------------------------------------------ 终端保活
@@ -427,6 +414,22 @@ class WorkspaceViewModel(
     /** 首次载入：列出磁盘上的真实会话，有历史就把最近一条打开。 */
     private fun initSessionState() {
         viewModelScope.launch(Dispatchers.IO) {
+            val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
+            val oobeNeeded = OobeStore.isRequired(getApplication()) || !installer.isInstalled()
+            if (oobeNeeded || recoveryError != null) {
+                val permissions = OobePermissions.inspect(getApplication())
+                _state.update {
+                    it.copy(
+                        oobeOpen = true,
+                        oobeStep = OobeStep.PERMISSIONS,
+                        oobePermissions = permissions,
+                        runtimeMessage = recoveryError?.message.orEmpty(),
+                    )
+                }
+            } else {
+                autoInstallRuntimeIfStale()
+            }
+            if (recoveryError != null) return@launch
             restoreUiSettings()
             restoreRuntimeChoices()
             // 顶栏的模型名/密钥状态要反映**真实生效**的配置，
@@ -1930,20 +1933,18 @@ class WorkspaceViewModel(
             }
             return
         }
+        val userItem = ChatItem(
+            id = nextId("u"),
+            kind = ChatKind.USER,
+            title = "你",
+            body = text,
+            images = currentImages(),
+            attachments = currentFiles(),
+        )
+        val imageBlocks = buildImageBlocks()
+        val promptWithTextAttachments = buildPromptWithTextAttachments(text)
+        clearAttachments()
         if (engine.isBusy()) {
-            val userItem = ChatItem(
-                id = nextId("u"),
-                kind = ChatKind.USER,
-                title = "你",
-                body = text,
-                images = currentImages(),
-                attachments = currentFiles(),
-            )
-            // 顺序很重要：先编好要发的内容块与拼好提示词，再把附件清掉。
-            // 反过来的话队列里这条预输入就永远发不出那张图、也丢掉附加的技能了。
-            val imageBlocks = buildImageBlocks()
-            val promptWithTextAttachments = buildPromptWithTextAttachments(text)
-            clearAttachments()
             _state.update { s ->
                 val toolsRunning = s.transcript.lastOrNull()
                     ?.tools?.any { !it.completed } == true
@@ -1981,18 +1982,6 @@ class WorkspaceViewModel(
             }
             return
         }
-        val userItem = ChatItem(
-            id = nextId("u"),
-            kind = ChatKind.USER,
-            title = "你",
-            body = text,
-            // 同上：必须在下面的 clearAttachments() 之前取，否则拿到的是空列表。
-            images = currentImages(),
-            attachments = currentFiles(),
-        )
-        // 同上：先编内容块再清附件。
-        val imageBlocks = buildImageBlocks()
-        clearAttachments()
         _state.update {
             it.copy(
                 composerText = "",
@@ -2008,7 +1997,7 @@ class WorkspaceViewModel(
                 scrollToBottomToken = it.scrollToBottomToken + 1,
             )
         }
-        startTurn(buildPromptWithTextAttachments(text), imageBlocks)
+        startTurn(promptWithTextAttachments, imageBlocks)
     }
 
     /** 改写一条历史用户消息，并丢掉它之后的所有条目后重新生成。 */
