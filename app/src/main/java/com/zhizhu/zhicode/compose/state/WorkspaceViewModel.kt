@@ -104,7 +104,6 @@ import com.zhizhu.zhicode.compose.model.ModelPickerState
 import com.zhizhu.zhicode.compose.model.PermissionMode
 import com.zhizhu.zhicode.compose.model.PermissionRequest
 import com.zhizhu.zhicode.compose.model.PromptSlot
-import com.zhizhu.zhicode.compose.model.QueuedPrompt
 import com.zhizhu.zhicode.compose.model.PlanApproval
 import com.zhizhu.zhicode.compose.model.RiskLevel
 import com.zhizhu.zhicode.compose.model.RoleCard
@@ -317,20 +316,7 @@ class WorkspaceViewModel(
     }
 
     init {
-        val oobeNeeded = OobeStore.isRequired(getApplication()) ||
-            !runCatching { installer.isInstalled() }.getOrDefault(false)
         initSessionState()
-        if (oobeNeeded) {
-            _state.update {
-                it.copy(
-                    oobeOpen = true,
-                    oobeStep = OobeStep.PERMISSIONS,
-                    oobePermissions = OobePermissions.inspect(getApplication()),
-                )
-            }
-        } else {
-            autoInstallRuntimeIfStale()
-        }
     }
 
     // ------------------------------------------------------------ 终端保活
@@ -427,6 +413,22 @@ class WorkspaceViewModel(
     /** 首次载入：列出磁盘上的真实会话，有历史就把最近一条打开。 */
     private fun initSessionState() {
         viewModelScope.launch(Dispatchers.IO) {
+            val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
+            val oobeNeeded = OobeStore.isRequired(getApplication()) || !installer.isInstalled()
+            if (oobeNeeded || recoveryError != null) {
+                val permissions = OobePermissions.inspect(getApplication())
+                _state.update {
+                    it.copy(
+                        oobeOpen = true,
+                        oobeStep = OobeStep.PERMISSIONS,
+                        oobePermissions = permissions,
+                        runtimeMessage = recoveryError?.message.orEmpty(),
+                    )
+                }
+            } else {
+                autoInstallRuntimeIfStale()
+            }
+            if (recoveryError != null) return@launch
             restoreUiSettings()
             restoreRuntimeChoices()
             // 顶栏的模型名/密钥状态要反映**真实生效**的配置，
@@ -634,6 +636,7 @@ class WorkspaceViewModel(
     private class AttachmentPayload(val bytes: ByteArray?, val mimeType: String, val image: ChatImage?)
 
     private val attachmentPayloads = mutableMapOf<String, AttachmentPayload>()
+    private val composerQueue = ComposerQueue()
 
     /** 取某个待发附件的图片（给输入器的缩略图用）。 */
     fun currentAttachmentImage(id: String): ChatImage? = attachmentPayloads[id]?.image
@@ -1839,22 +1842,12 @@ class WorkspaceViewModel(
 
     /** 从输入框发送，并**等待回复**（普通点按发送键）。 */
     fun removeQueuedPrompt(chatItemId: String) {
+        if (composerQueue.remove(chatItemId) == null) return
         _state.update { s ->
-            val remaining = s.pendingInputs.filterNot { it.chatItemId == chatItemId }
+            val remaining = composerQueue.preview()
             s.copy(
                 pendingInputs = remaining,
-                // 队列空了就把工作状态清掉，否则会一直挂着「已预输入…」。
-                workingStatus = if (remaining.isEmpty()) null else s.workingStatus,
-                transcript = if (remaining.size == s.pendingInputs.size) {
-                    s.transcript
-                } else {
-                    s.transcript.filterNot { it.id == chatItemId }
-                },
-                transcriptRevision = if (remaining.size == s.pendingInputs.size) {
-                    s.transcriptRevision
-                } else {
-                    s.transcriptRevision + 1
-                },
+                workingStatus = if (remaining.isEmpty()) null else queuedStatus(remaining.size),
                 message = "已取消这条排队消息",
             )
         }
@@ -1930,76 +1923,43 @@ class WorkspaceViewModel(
             }
             return
         }
-        if (engine.isBusy()) {
-            val userItem = ChatItem(
-                id = nextId("u"),
-                kind = ChatKind.USER,
-                title = "你",
-                body = text,
-                images = currentImages(),
-                attachments = currentFiles(),
-            )
-            // 顺序很重要：先编好要发的内容块与拼好提示词，再把附件清掉。
-            // 反过来的话队列里这条预输入就永远发不出那张图、也丢掉附加的技能了。
-            val imageBlocks = buildImageBlocks()
-            val promptWithTextAttachments = buildPromptWithTextAttachments(text)
-            clearAttachments()
-            _state.update { s ->
-                val toolsRunning = s.transcript.lastOrNull()
-                    ?.tools?.any { !it.completed } == true
-                val queuedNote = when {
-                    s.permissionRequest != null || toolsRunning -> "已预输入：当前工具完成后加载"
-                    else -> "已预输入：当前回复完成后加载"
-                }
-                val queue = s.pendingInputs + QueuedPrompt(userItem.id, text)
-                s.copy(
-                    composerText = "",
-                    composerTextEpoch = s.composerTextEpoch + 1,
-                    slashQuery = null,
-                    slashMatches = emptyList(),
-                    transcript = s.transcript + userItem,
-                    pendingInputs = queue,
-                    workingStatus = queuedStatus(queue.size),
-                    message = queuedNote,
-                    // 发出去就必须看得见：用户可能正在翻历史，而此刻的意图很明确。
-                    scrollToBottomToken = s.scrollToBottomToken + 1,
-                )
-            }
-            // 真正的排队交给引擎：它会在「当前工具执行完 / 当前模型回复结束」这个
-            val steered = engine.steer(promptWithTextAttachments, userItem.id, imageBlocks)
-            if (!steered) {
-                // 极端竞态：这里判定为忙，但真正入队时回合已经结束。
-                // 不静默丢弃 —— 把文字放回输入框，用户能直接重发。
-                _state.update { s ->
-                    s.copy(
-                        pendingInputs = s.pendingInputs.filterNot { q -> q.chatItemId == userItem.id },
-                        composerText = text,
-                        composerTextEpoch = s.composerTextEpoch + 1,
-                        message = "上一回合刚好结束，消息未能入队，已放回输入框",
-                    )
-                }
-            }
-            return
-        }
         val userItem = ChatItem(
             id = nextId("u"),
             kind = ChatKind.USER,
             title = "你",
             body = text,
-            // 同上：必须在下面的 clearAttachments() 之前取，否则拿到的是空列表。
             images = currentImages(),
             attachments = currentFiles(),
         )
-        // 同上：先编内容块再清附件。
-        val imageBlocks = buildImageBlocks()
+        val message = ComposerQueue.Message(userItem, buildPromptWithTextAttachments(text), buildImageBlocks())
         clearAttachments()
+        if (engine.isBusy() || _state.value.composerBusy) {
+            composerQueue.add(message)
+            _state.update { s ->
+                val queue = composerQueue.preview()
+                s.copy(
+                    composerText = "",
+                    composerTextEpoch = s.composerTextEpoch + 1,
+                    slashQuery = null,
+                    slashMatches = emptyList(),
+                    pendingInputs = queue,
+                    workingStatus = queuedStatus(queue.size),
+                    message = "已预输入：当前回合结束后发送",
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(composerText = "", composerTextEpoch = it.composerTextEpoch + 1, slashQuery = null, slashMatches = emptyList())
+        }
+        dispatchComposerMessage(message)
+    }
+
+    private fun dispatchComposerMessage(message: ComposerQueue.Message) {
         _state.update {
             it.copy(
-                composerText = "",
-                composerTextEpoch = it.composerTextEpoch + 1,
-                slashQuery = null,
-                slashMatches = emptyList(),
-                transcript = it.transcript + userItem,
+                pendingInputs = composerQueue.preview(),
+                transcript = it.transcript + message.item,
                 contextTokens = it.contextTokens + 1_100,
                 composerBusy = true,
                 workingStatus = "正在思考…",
@@ -2008,7 +1968,7 @@ class WorkspaceViewModel(
                 scrollToBottomToken = it.scrollToBottomToken + 1,
             )
         }
-        startTurn(buildPromptWithTextAttachments(text), imageBlocks)
+        startTurn(message.prompt, message.images)
     }
 
     /** 改写一条历史用户消息，并丢掉它之后的所有条目后重新生成。 */
@@ -2122,6 +2082,7 @@ class WorkspaceViewModel(
         val attempt = stopAttempts + 1
         stopAttempts = attempt
         val firstAttempt = attempt == 1
+        composerQueue.clear()
 
         // 引擎的 cancel() 会一并取消权限/提问/计划三个门控，
         // 所以这里不需要再单独回执一次权限，只要把界面状态收干净。
@@ -2655,21 +2616,6 @@ class WorkspaceViewModel(
         }
     }
 
-    override fun onEngineQueuedPromptApplied() {
-        // 引擎已经把队首预输入并入了对话。界面这边做的是：
-        // 出队一条（FIFO），并把还在流的上一段回复收尾。
-        finalizeStreaming(keepIfEmpty = false)
-        turnStartedAtElapsedMs = SystemClock.elapsedRealtime()
-        _state.update { s ->
-            val rest = s.pendingInputs.drop(1)
-            s.copy(
-                pendingInputs = rest,
-                workingStatus = "预输入已加载，正在继续…",
-                message = if (rest.isEmpty()) "预输入已加载，正在继续" else "预输入已加载，还剩 ${rest.size} 条",
-            )
-        }
-    }
-
     override fun onEngineResponseRetry() {
         // 重试会重发整段回复：把上一次失败尝试留下的半截气泡丢掉，
         // 否则界面上会出现"半句话 + 完整回复"。
@@ -2704,6 +2650,8 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineTurnComplete(stopReason: String) {
+        val canSendQueued = !restoringSession && !_state.value.stopping &&
+            !stopReason.equals("cancelled", ignoreCase = true) && !stopReason.equals("aborted", ignoreCase = true)
         finalizeStreaming(keepIfEmpty = false)
         // 停止流程到此为止：引擎已经把这一轮收干净了（见 stop() 的说明）。
         // 这里取消看门狗，所以"等一下就好"那条兜底路径不会再多说一句话。
@@ -2743,6 +2691,7 @@ class WorkspaceViewModel(
         // 第一轮结束后会话才真正落库（引擎在 sendPrompt 里创建 SessionStore），
         // 所以这里必须重读列表，否则新会话在侧栏里不存在。
         syncActiveSessionFromDisk()
+        if (canSendQueued) composerQueue.takeNext()?.let(::dispatchComposerMessage)
     }
 
     /** 回合结束后把当前会话对齐到库里状态。 */
@@ -5029,6 +4978,7 @@ class WorkspaceViewModel(
     fun newSession() {
         openSessionSeq++
         restoringSession = false
+        composerQueue.clear()
         engine.resetConversation()
         discardStreamingAssistant()
         // 上一轮即使还在跑也已经不属于任何会话了，清掉归属标记避免误拦。
@@ -5060,6 +5010,7 @@ class WorkspaceViewModel(
                 tasks = emptyList(),
                 contextTokens = 0,
                 composerBusy = false,
+                pendingInputs = emptyList(),
                 workingStatus = null,
                 tab = WorkspaceTab.CHAT,
                 sidebarOpen = false,
@@ -5084,6 +5035,7 @@ class WorkspaceViewModel(
         // 切会话必须先把引擎这一轮停掉：否则旧会话的回调还会继续往新的
         // transcript 里写（引擎的 cancel 会连带取消三个门控）。
         engine.cancel()
+        composerQueue.clear()
         discardStreamingAssistant()
         // 切走会话：上一轮的迟到事件一律不应再落到新会话里。
         currentGroupId = null
@@ -5108,6 +5060,7 @@ class WorkspaceViewModel(
                 tab = WorkspaceTab.CHAT,
                 workingStatus = null,
                 transcriptLoading = true,
+                pendingInputs = emptyList(),
                 transcript = emptyList(),
                 contextTokens = 0,
                 transcriptHasOlder = false,
@@ -5352,14 +5305,18 @@ class WorkspaceViewModel(
             }
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            val removed = SessionReader.delete(id)
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) { SessionReader.delete(id) }
+            if (!removed) {
+                _state.update { it.copy(message = "删除失败：会话可能已被移除", messageIsError = true) }
+                return@launch
+            }
+            val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val wasActive = _state.value.activeSessionId == id
             if (wasActive) {
                 engine.resetConversation()
                 discardStreamingAssistant()
             }
-            val sessions = SessionReader.listAll()
             val next = sessions.firstOrNull()
             _state.update {
                 it.copy(
@@ -5373,7 +5330,8 @@ class WorkspaceViewModel(
                     transcriptHasNewer = if (wasActive) false else it.transcriptHasNewer,
                     transcriptJumpRevision = if (wasActive) 0 else it.transcriptJumpRevision,
                     tasks = if (wasActive) emptyList() else it.tasks,
-                    message = if (removed) "会话已删除" else "删除失败：会话可能已被移除",
+                    message = "会话已删除",
+                    messageIsError = false,
                 )
             }
             // 删除后仍留历史时，顺手把最近一条打开，避免出现"删完一片空白"。

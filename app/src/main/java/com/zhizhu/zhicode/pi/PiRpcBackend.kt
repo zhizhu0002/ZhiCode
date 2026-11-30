@@ -1,6 +1,8 @@
 package com.zhizhu.zhicode.pi
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.termux.app.zhicode.core.PermissionModePolicy
 import com.termux.app.zhicode.mcp.McpRuntime
 import com.termux.app.zhicode.model.PlanWorkflowState
@@ -23,6 +25,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -61,7 +64,6 @@ internal class PiRpcBackend(
         fun onPermissionRequest(requestId: String, toolName: String, summary: String, highRisk: Boolean)
         fun onHostPermissionClosed(requestId: String)
         fun onResponseRetry()
-        fun onQueuedPromptApplied()
         fun onUsage(inputTokens: Long, outputTokens: Long)
         fun onStatus(status: String)
         fun onTurnComplete(stopReason: String)
@@ -84,7 +86,8 @@ internal class PiRpcBackend(
         Thread(runnable, "pi-host-tool").apply { isDaemon = true }
     }
 
-    private val pendingRpcResponses = ConcurrentHashMap<String, CompletableFuture<JSONObject>>()
+    private val pendingRpcResponses = PiRpcResponses()
+    private val rpcTimeouts = Handler(Looper.getMainLooper())
     private val activeTools = ConcurrentHashMap<String, ToolCall>()
     private val activeToolStartMs = ConcurrentHashMap<String, Long>()
     private val stderrTail = ArrayDeque<String>(STDERR_TAIL_LIMIT)
@@ -322,31 +325,6 @@ internal class PiRpcBackend(
                 sink.onError("启动或调用 Pi 失败：${t.message ?: t.javaClass.simpleName}", t)
             }
         }
-    }
-
-    fun steer(prompt: String, extraContent: JSONArray?, @Suppress("UNUSED_PARAMETER") messageId: String): Boolean {
-        if (!busyFlag.get() || process?.isAlive != true) return false
-        val images = extractPromptImages(extraContent, currentConfig.visionEnabled)
-        ioExecutor.execute {
-            recordUserMessage(prompt, images)
-            val cmd = JSONObject()
-                .put("type", "steer")
-                .put("message", prompt)
-            if (images.isNotEmpty()) {
-                val arr = JSONArray()
-                for (img in images) {
-                    arr.put(JSONObject().put("type", "image").put("data", img.data).put("mimeType", img.mimeType))
-                }
-                cmd.put("images", arr)
-            }
-            runCatching {
-                val resp = sendCommandBlocking(cmd, CMD_TIMEOUT_MS)
-                if (resp.optBoolean("success", false)) {
-                    sink.onQueuedPromptApplied()
-                }
-            }
-        }
-        return true
     }
 
     fun cancel() {
@@ -655,10 +633,7 @@ internal class PiRpcBackend(
                 }
             }
             val err = IllegalStateException("Pi 进程已关闭")
-            for (future in pendingRpcResponses.values) {
-                future.completeExceptionally(err)
-            }
-            pendingRpcResponses.clear()
+            pendingRpcResponses.failAll(err)
         }
     }
 
@@ -716,10 +691,7 @@ internal class PiRpcBackend(
         val err = IllegalStateException(
             if (tail.isNotBlank()) "Pi 进程已退出：\n$tail" else "Pi 进程意外退出",
         )
-        for (future in pendingRpcResponses.values) {
-            future.completeExceptionally(err)
-        }
-        pendingRpcResponses.clear()
+        pendingRpcResponses.failAll(err)
         if (wasBusy && !shutdownFlag.get()) {
             sink.onError(err.message ?: "Pi 进程意外退出", err)
         }
@@ -732,23 +704,25 @@ internal class PiRpcBackend(
         }
     }
 
-    private fun sendCommandAsync(command: JSONObject): CompletableFuture<JSONObject> {
+    private fun sendCommandAsync(command: JSONObject, timeoutMs: Long = CMD_TIMEOUT_MS): CompletableFuture<JSONObject> {
         val id = "rpc-${cmdSeq.incrementAndGet()}"
         val payload = JSONObject(command.toString()).put("id", id)
-        val future = CompletableFuture<JSONObject>()
-        pendingRpcResponses[id] = future
+        val future = pendingRpcResponses.register(id)
+        val timeout = Runnable {
+            future.completeExceptionally(TimeoutException("Pi 请求超时：${command.optString("type")}"))
+        }
+        rpcTimeouts.postDelayed(timeout, timeoutMs)
+        future.whenComplete { _, _ -> rpcTimeouts.removeCallbacks(timeout) }
         try {
             sendRawJson(payload)
         } catch (t: Throwable) {
-            pendingRpcResponses.remove(id)
             future.completeExceptionally(t)
         }
         return future
     }
 
     private fun sendCommandBlocking(command: JSONObject, timeoutMs: Long): JSONObject {
-        val future = sendCommandAsync(command)
-        return future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        return pendingRpcResponses.await(sendCommandAsync(command, timeoutMs), timeoutMs)
     }
 
     private fun sendRawJson(obj: JSONObject) {
@@ -767,7 +741,7 @@ internal class PiRpcBackend(
         if (type == "response") {
             val id = event.optString("id", "")
             if (id.isNotEmpty()) {
-                pendingRpcResponses.remove(id)?.complete(event)
+                pendingRpcResponses.complete(id, event)
             }
             return
         }
