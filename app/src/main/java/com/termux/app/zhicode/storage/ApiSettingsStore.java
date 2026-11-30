@@ -619,6 +619,16 @@ public final class ApiSettingsStore {
                 .apply();
     }
 
+    public static boolean isForcedKeepAliveEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(Key.FORCED_KEEP_ALIVE, false);
+    }
+
+    public static boolean isRootExecutionEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(Key.ROOT_EXECUTION, false);
+    }
+
     // ------------------------------------------------ 界面侧设置（非 SessionConfig）
 
     /**

@@ -8,7 +8,9 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 
 import com.termux.app.zhicode.storage.ApiSettingsStore;
@@ -36,9 +38,7 @@ import java.util.concurrent.Executors;
  * 于是「从通知停掉保活」并没有把开关关掉，下次启动界面还显示开启。
  *
  * <h3>root 加强是可选的</h3>
- * 只有启动时带了 {@code root=true} 才去调 {@link RootKeepAliveController}。
- * 没带的时候反而要主动撤回（{@code revoke}）：上一次可能是带 root 启动的，
- * 而这次用户关掉了那个开关。
+ * 服务重建时从设置恢复 Root 加强开关。
  */
 public final class KeepAliveService extends Service {
 
@@ -61,6 +61,8 @@ public final class KeepAliveService extends Service {
     private static final int API_CHANNELS = 26;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private int activeStartId;
     private volatile PowerManager.WakeLock wakeLock;
 
     /**
@@ -91,13 +93,19 @@ public final class KeepAliveService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         createNotificationChannel();
-        acquireWakeLock();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        activeStartId = startId;
         String action = intent == null ? ACTION_START : intent.getAction();
-        if (ACTION_STOP.equals(action)) return handleStop();
-        return handleStart(intent);
+        if (ACTION_STOP.equals(action)
+                || (intent == null && !ApiSettingsStore.isForcedKeepAliveEnabled(this))) {
+            return handleStop(startId);
+        }
+        boolean rootRequested = intent == null
+                ? ApiSettingsStore.isRootExecutionEnabled(this)
+                : intent.getBooleanExtra(EXTRA_ROOT, false);
+        return handleStart(startId, rootRequested);
     }
 
     /**
@@ -109,16 +117,16 @@ public final class KeepAliveService extends Service {
      *   <li>撤掉前台通知（{@code stopForeground(true)} 连通知一起清掉）；
      *   <li>放掉唤醒锁，否则进程活着但 CPU 一直被占；
      *   <li>在后台撤掉 root 加强（要执行 shell，不能卡住主线程）；
-     *   <li>{@code stopSelf()} 让服务真正结束。</li>
+     *   <li>{@code stopSelfResult(startId)} 结束本次启动。</li>
      * </ol>
      */
-    private int handleStop() {
+    private int handleStop(int startId) {
         ApiSettingsStore.setForcedKeepAliveEnabled(this, false);
         stopForeground(true);
         releaseWakeLock();
         worker.execute(() -> {
             RootKeepAliveController.revoke(this);
-            stopSelf();
+            stopSelfResult(startId);
         });
         // 不粘性：用户明确停掉的东西不该被系统重新拉起来。
         return START_NOT_STICKY;
@@ -131,22 +139,27 @@ public final class KeepAliveService extends Service {
      * 先去跑 shell（可能要好几秒）会把这几秒用光。root 加强因此放进工作线程，
      * 结果回来之后原地更新同一条通知。
      */
-    private int handleStart(Intent intent) {
+    private int handleStart(int startId, boolean rootRequested) {
+        ApiSettingsStore.setForcedKeepAliveEnabled(this, true);
         startForeground(NOTIFICATION_ID, buildNotification(STARTED_TEXT));
-        boolean rootRequested = intent != null && intent.getBooleanExtra(EXTRA_ROOT, false);
+        if (wakeLock == null) acquireWakeLock();
         worker.execute(() -> {
             if (!rootRequested) {
                 // 上次可能是带 root 启动的，而这次用户关了那个开关。
                 RootKeepAliveController.revoke(this);
                 return;
             }
-            updateNotification(RootKeepAliveController.apply(this));
+            var result = RootKeepAliveController.apply(this);
+            main.post(() -> {
+                if (activeStartId == startId) updateNotification(result);
+            });
         });
         // 粘性：保活被系统回收后应当自己恢复 —— 这正是用户要的效果。
         return START_STICKY;
     }
 
     @Override public void onDestroy() {
+        activeStartId = 0;
         releaseWakeLock();
         worker.shutdownNow();
         super.onDestroy();
