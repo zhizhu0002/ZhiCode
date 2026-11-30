@@ -403,30 +403,25 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
     }
 
     if (state.exitConfirm) {
+        val reload = state.pendingCharset != null
         M3eDialogShell(
-            title = "保存更改",
+            title = if (reload) "切换编码" else "保存更改",
             onDismissRequest = viewModel::cancelExitConfirm,
             actions = {
                 TextButton(onClick = viewModel::cancelExitConfirm) { Text("取消") }
                 TextButton(
-                    onClick = {
-                        viewModel.discardAndExit()
-                        onExit()
-                    },
-                ) { Text("不保存") }
+                    onClick = { viewModel.completeExitOrReload(onExit) },
+                ) { Text(if (reload) "放弃修改" else "不保存") }
                 Button(
                     onClick = {
                         viewModel.save { saved ->
-                            if (saved) {
-                                viewModel.discardAndExit()
-                                onExit()
-                            }
+                            if (saved && !viewModel.hasDirty()) viewModel.completeExitOrReload(onExit)
                         }
                     },
-                ) { Text("保存并退出") }
+                ) { Text(if (reload) "保存并重读" else "保存并退出") }
             },
         ) {
-            Text("「${state.fileName}」有未保存的修改，退出前要保存吗？")
+            Text("「${state.fileName}」有未保存的修改${if (reload) "，重读前要保存吗？" else "，退出前要保存吗？"}")
         }
     }
     if (state.saving) {
