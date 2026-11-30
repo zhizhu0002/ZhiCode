@@ -17,3 +17,20 @@ object ChatNavigation {
         return null
     }
 }
+
+internal fun WorkspaceUiState.clearSessionInteractions(): WorkspaceUiState {
+    val editingHistory = editingMessageId != null
+    return copy(
+        editingMessageId = null,
+        composerText = if (editingHistory) "" else composerText,
+        composerTextEpoch = if (editingHistory) composerTextEpoch + 1 else composerTextEpoch,
+        attachments = if (editingHistory) emptyList() else attachments,
+        pendingInputs = emptyList(),
+        permissionRequest = null,
+        planApproval = null,
+        choicePicker = choicePicker?.takeUnless {
+            it.intent == ChoiceIntent.QUESTION || it.intent == ChoiceIntent.PLAN_GOAL ||
+                it.intent == ChoiceIntent.MESSAGE_ACTION
+        },
+    )
+}
