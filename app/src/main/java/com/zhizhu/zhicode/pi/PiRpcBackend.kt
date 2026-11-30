@@ -64,7 +64,6 @@ internal class PiRpcBackend(
         fun onPermissionRequest(requestId: String, toolName: String, summary: String, highRisk: Boolean)
         fun onHostPermissionClosed(requestId: String)
         fun onResponseRetry()
-        fun onQueuedPromptApplied()
         fun onUsage(inputTokens: Long, outputTokens: Long)
         fun onStatus(status: String)
         fun onTurnComplete(stopReason: String)
@@ -326,31 +325,6 @@ internal class PiRpcBackend(
                 sink.onError("启动或调用 Pi 失败：${t.message ?: t.javaClass.simpleName}", t)
             }
         }
-    }
-
-    fun steer(prompt: String, extraContent: JSONArray?, @Suppress("UNUSED_PARAMETER") messageId: String): Boolean {
-        if (!busyFlag.get() || process?.isAlive != true) return false
-        val images = extractPromptImages(extraContent, currentConfig.visionEnabled)
-        ioExecutor.execute {
-            recordUserMessage(prompt, images)
-            val cmd = JSONObject()
-                .put("type", "steer")
-                .put("message", prompt)
-            if (images.isNotEmpty()) {
-                val arr = JSONArray()
-                for (img in images) {
-                    arr.put(JSONObject().put("type", "image").put("data", img.data).put("mimeType", img.mimeType))
-                }
-                cmd.put("images", arr)
-            }
-            runCatching {
-                val resp = sendCommandBlocking(cmd, CMD_TIMEOUT_MS)
-                if (resp.optBoolean("success", false)) {
-                    sink.onQueuedPromptApplied()
-                }
-            }
-        }
-        return true
     }
 
     fun cancel() {
