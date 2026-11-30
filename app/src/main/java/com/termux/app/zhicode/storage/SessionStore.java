@@ -485,8 +485,13 @@ public final class SessionStore {
      */
     public synchronized String appendMessage(String role, JSONArray content, String messageId,
                                              String turnId, String origin) {
+        return appendMessage(role, content, messageId, turnId, origin, System.currentTimeMillis());
+    }
+
+    synchronized String appendMessage(String role, JSONArray content, String messageId,
+                                      String turnId, String origin, long timestamp) {
         String id = isBlank(messageId) ? UUID.randomUUID().toString() : messageId;
-        PendingRow row = new PendingRow(true, RowType.MESSAGE, System.currentTimeMillis(), role, id,
+        PendingRow row = new PendingRow(true, RowType.MESSAGE, timestamp, role, id,
                 turnId, origin, content, null);
         enqueue(row, isBlank(origin) || "human".equals(origin) ? firstHumanText(content) : "");
         return id;
@@ -513,7 +518,11 @@ public final class SessionStore {
      * 不该把主流程（发消息、跑工具）带崩。
      */
     public synchronized void appendEvent(String type, JSONObject payload) {
-        PendingRow row = new PendingRow(false, type == null ? "" : type, System.currentTimeMillis(),
+        appendEvent(type, payload, System.currentTimeMillis());
+    }
+
+    synchronized void appendEvent(String type, JSONObject payload, long timestamp) {
+        PendingRow row = new PendingRow(false, type == null ? "" : type, timestamp,
                 "", "", "", "", null, payload == null ? new JSONObject() : payload);
         enqueue(row, "");
     }
@@ -556,6 +565,10 @@ public final class SessionStore {
      * 先记 seq 再 flush 会让快照把自己的起点算晚一步，恢复时漏掉一批消息。
      */
     public synchronized void appendContextSnapshot(JSONArray messages) {
+        appendContextSnapshot(messages, System.currentTimeMillis());
+    }
+
+    synchronized void appendContextSnapshot(JSONArray messages, long createdAt) {
         try {
             JSONArray snapshot = messages == null ? new JSONArray() : copy(messages);
             if (!commitPending()) return;
@@ -576,7 +589,7 @@ public final class SessionStore {
                     ContentValues values = new ContentValues();
                     values.put(C_SESSION_ID, sessionId);
                     values.put(C_SEQ, seq);
-                    values.put(C_CREATED_AT, System.currentTimeMillis());
+                    values.put(C_CREATED_AT, createdAt);
                     if (blobRef.isEmpty()) values.put("messages", encoded);
                     else {
                         values.put(C_BLOB_REF, blobRef);
