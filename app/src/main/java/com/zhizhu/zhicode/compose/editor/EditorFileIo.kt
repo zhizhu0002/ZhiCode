@@ -10,6 +10,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 internal object EditorFileIo {
 
@@ -21,6 +22,7 @@ internal object EditorFileIo {
         val content: Content,
         val charsetName: String,
         val writable: Boolean,
+        val contentHash: ByteArray,
     )
 
     /** 读盘失败（文件不存在 / 是二进制 / 太大 / 权限不足）。消息是直接给用户看的中文。 */
@@ -44,14 +46,19 @@ internal object EditorFileIo {
             ?: detectCharset(bytes)
         val text = decodeNonBinaryText(bytes, charset)
             ?: throw Failure("这是二进制文件（$size 字节），不能用文本编辑器打开")
-        return Loaded(Content(text), charset.name(), file.canWrite())
+        return Loaded(Content(text), charset.name(), file.canWrite(), contentHash(bytes))
     }
 
-    /** 按 charsetName 把文本写回文件。 */
-    internal fun save(path: String, text: String, charsetName: String): String? {
+    internal data class Saved(val contentHash: ByteArray?, val error: String?)
+
+    internal fun saveChecked(path: String, text: String, charsetName: String, expectedHash: ByteArray): Saved {
         val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(StandardCharsets.UTF_8)
-        return FileOps.write(File(path), text, charset)
+        val bytes = text.toByteArray(charset)
+        val error = FileOps.writeBytes(File(path), bytes, expectedHash)
+        return Saved(if (error == null) contentHash(bytes) else null, error)
     }
+
+    private fun contentHash(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 
     /** 先看 BOM，再试**严格** UTF-8，最后回退 GBK（历史中文文本文件的常见编码）。 */
     private fun detectCharset(bytes: ByteArray): Charset {

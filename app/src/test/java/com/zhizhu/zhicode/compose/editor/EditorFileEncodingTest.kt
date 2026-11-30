@@ -20,7 +20,8 @@ class EditorFileEncodingTest {
 
         assertEquals("UTF-16LE", opened.charsetName)
         assertEquals("echo 你好", opened.content.toString().removePrefix("\uFEFF"))
-        assertEquals(null, EditorFileIo.save(file.path, opened.content.toString(), opened.charsetName))
+        val saved = EditorFileIo.saveChecked(file.path, opened.content.toString(), opened.charsetName, opened.contentHash)
+        assertEquals(null, saved.error)
         assertEquals("\uFEFFecho 你好", file.readBytes().toString(Charsets.UTF_16LE))
         assertEquals("echo 你好", FileBrowser.read(file.path).content.removePrefix("\uFEFF"))
     }
