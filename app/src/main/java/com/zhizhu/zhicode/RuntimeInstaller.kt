@@ -5,9 +5,7 @@ import android.os.Build
 import android.system.Os
 import com.termux.app.zhicode.core.StorageLinks
 import com.termux.shared.termux.TermuxConstants
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,7 +32,6 @@ class RuntimeInstaller(private val context: Context) {
         private const val MARKER_RELATIVE_PATH = "etc/zhicode-ubuntu-v1"
         private const val CONNECT_TIMEOUT_MS = 20_000
         private const val READ_TIMEOUT_MS = 60_000
-        private const val MAX_DOWNLOAD_RETRIES = 3
         private val installLock = Any()
     }
 
@@ -158,7 +155,6 @@ class RuntimeInstaller(private val context: Context) {
         val swap = rootfsSwap()
         swap.recover()
         clearStaging(staging)
-        downloadPart.delete()
         if (!staging.mkdirs() && !staging.isDirectory) {
             throw IOException("无法创建临时解压目录：$staging")
         }
@@ -171,7 +167,7 @@ class RuntimeInstaller(private val context: Context) {
             val spec = resolveDownloadSpec(mirror)
 
             report(progress, "正在从 ${mirror.displayName} 下载 Ubuntu 24.04…", 8)
-            val actualSha = downloadWithResumeAndSha256(spec.archiveUrl, downloadPart) { downloaded, total ->
+            RuntimeArchiveDownload.download(spec.archiveUrl, downloadPart, spec.expectedSha256) { downloaded, total ->
                 val pct = if (total > 0L) {
                     8 + ((downloaded.coerceAtMost(total) * 52) / total).toInt()
                 } else {
@@ -185,9 +181,6 @@ class RuntimeInstaller(private val context: Context) {
                     "正在从 ${mirror.displayName} 下载 Ubuntu 24.04（${mb} MB）…"
                 }
                 report(progress, label, pct.coerceIn(8, 60))
-            }
-            if (!actualSha.equals(spec.expectedSha256, ignoreCase = true)) {
-                throw IOException("Ubuntu 24.04 镜像 SHA-256 校验失败（$actualSha != ${spec.expectedSha256}）")
             }
 
             val archiveTotal = downloadPart.length().coerceAtLeast(1L)
@@ -203,7 +196,6 @@ class RuntimeInstaller(private val context: Context) {
                     report(progress, "正在解压 Ubuntu 24.04 根文件系统…", pct.coerceIn(62, 82))
                 }
             }
-            downloadPart.delete()
 
             report(progress, "正在安装内置 Node.js 与 Pi 运行时…", 84)
             context.assets.open(BOOTSTRAP_ASSET).use { input ->
@@ -221,13 +213,12 @@ class RuntimeInstaller(private val context: Context) {
             migrateLegacyZhiCodeData(filesDir, File(rootfs, "root"))
             setupStorageLinks()
             ProotCommand.ensureProotTmpDir()
+            RuntimeArchiveDownload.discard(downloadPart)
 
             report(progress, "Ubuntu 24.04 + Node.js + Pi 已就绪", 100)
         } catch (t: Throwable) {
             if (!backup.exists()) FileTree.deleteRecursive(staging)
             throw t
-        } finally {
-            downloadPart.delete()
         }
     }
 
@@ -281,79 +272,6 @@ class RuntimeInstaller(private val context: Context) {
         } finally {
             conn.disconnect()
         }
-    }
-
-    /** 支持 HTTP Range 断点续传的下载，并对全文件计算 SHA-256。 */
-    private fun downloadWithResumeAndSha256(
-        urlString: String,
-        target: File,
-        onBytes: (Long, Long) -> Unit,
-    ): String {
-        var lastError: Throwable? = null
-        var knownTotal = -1L
-
-        for (attempt in 1..MAX_DOWNLOAD_RETRIES) {
-            val existingBytes = if (target.isFile) target.length() else 0L
-            val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "ZhiCode")
-                if (existingBytes > 0L) {
-                    setRequestProperty("Range", "bytes=$existingBytes-")
-                }
-            }
-            try {
-                val code = conn.responseCode
-                val append = code == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
-                if (code !in 200..299 && !append) {
-                    throw IOException("下载失败 HTTP $code: $urlString")
-                }
-                val contentLen = conn.contentLengthLong
-                if (knownTotal <= 0L && contentLen > 0L) {
-                    knownTotal = if (append) existingBytes + contentLen else contentLen
-                }
-                var downloaded = if (append) existingBytes else 0L
-                var lastReport = downloaded
-                BufferedInputStream(conn.inputStream, 64 * 1024).use { input ->
-                    FileOutputStream(target, append).use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            out.write(buf, 0, read)
-                            downloaded += read
-                            if (downloaded - lastReport >= 512 * 1024 || (knownTotal > 0L && downloaded >= knownTotal)) {
-                                lastReport = downloaded
-                                onBytes(downloaded, knownTotal)
-                            }
-                        }
-                    }
-                }
-                if (knownTotal > 0L && target.length() < knownTotal) {
-                    throw IOException("下载未完成（${target.length()} / $knownTotal 字节）")
-                }
-                lastError = null
-                break
-            } catch (t: Throwable) {
-                lastError = t
-                if (attempt == MAX_DOWNLOAD_RETRIES) break
-            } finally {
-                conn.disconnect()
-            }
-        }
-        if (lastError != null) throw lastError
-
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buf = ByteArray(64 * 1024)
-        target.inputStream().use { input ->
-            while (true) {
-                val read = input.read(buf)
-                if (read <= 0) break
-                digest.update(buf, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun ensureContainerEssentials(rootfs: File, mirror: UbuntuMirrorSource) {
