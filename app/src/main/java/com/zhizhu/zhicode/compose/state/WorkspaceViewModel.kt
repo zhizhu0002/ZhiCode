@@ -317,20 +317,7 @@ class WorkspaceViewModel(
     }
 
     init {
-        val oobeNeeded = OobeStore.isRequired(getApplication()) ||
-            !runCatching { installer.isInstalled() }.getOrDefault(false)
         initSessionState()
-        if (oobeNeeded) {
-            _state.update {
-                it.copy(
-                    oobeOpen = true,
-                    oobeStep = OobeStep.PERMISSIONS,
-                    oobePermissions = OobePermissions.inspect(getApplication()),
-                )
-            }
-        } else {
-            autoInstallRuntimeIfStale()
-        }
     }
 
     // ------------------------------------------------------------ 终端保活
@@ -427,6 +414,22 @@ class WorkspaceViewModel(
     /** 首次载入：列出磁盘上的真实会话，有历史就把最近一条打开。 */
     private fun initSessionState() {
         viewModelScope.launch(Dispatchers.IO) {
+            val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
+            val oobeNeeded = OobeStore.isRequired(getApplication()) || !installer.isInstalled()
+            if (oobeNeeded || recoveryError != null) {
+                val permissions = OobePermissions.inspect(getApplication())
+                _state.update {
+                    it.copy(
+                        oobeOpen = true,
+                        oobeStep = OobeStep.PERMISSIONS,
+                        oobePermissions = permissions,
+                        runtimeMessage = recoveryError?.message.orEmpty(),
+                    )
+                }
+            } else {
+                autoInstallRuntimeIfStale()
+            }
+            if (recoveryError != null) return@launch
             restoreUiSettings()
             restoreRuntimeChoices()
             // 顶栏的模型名/密钥状态要反映**真实生效**的配置，
