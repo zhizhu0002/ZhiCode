@@ -445,17 +445,18 @@ internal class ZhiEngineController(
         return future
     }
 
-    fun saveSessionModel(sessionId: String, profileId: String, model: String, effort: String): Deferred<Unit> {
-        val saved = CompletableDeferred<Unit>()
+    fun saveSessionModel(sessionId: String, profileId: String, model: String, effort: String): Deferred<Result<Unit>> {
+        val saved = CompletableDeferred<Result<Unit>>()
         engineOps.execute {
-            runCatching {
-                ApiSettingsStore(appContext).resolveProfile(profileId, null)?.let { config ->
-                    config.model = model
-                    config.effort = effort
-                    piBackend?.saveSessionModel(sessionId, config)
+            saved.complete(runCatching {
+                val config = checkNotNull(ApiSettingsStore(appContext).resolveProfile(profileId, null)) {
+                    "模型供应商已移除"
                 }
-            }
-            saved.complete(Unit)
+                config.model = model
+                config.effort = effort
+                if (engine?.sessionId == sessionId || !usePiBackend()) engine().saveSessionModel(sessionId, config)
+                else pi().saveSessionModel(sessionId, config)
+            })
         }
         return saved
     }

@@ -366,9 +366,11 @@ internal class PiRpcBackend(
     }
 
     fun saveSessionModel(sessionId: String, config: SessionConfig) {
-        val store = sessionStore?.takeIf { it.sessionId == sessionId } ?: return
-        store.appendProfileBinding(config)
-        store.flush()
+        ioExecutor.submit {
+            val store = sessionStore?.takeIf { it.sessionId == sessionId } ?: SessionStore.resume(sessionId)
+            store.appendProfileBinding(config)
+            check(store.flush()) { "会话模型配置写入失败" }
+        }.get()
     }
 
     fun forkBeforeMessage(sessionId: String, chatItemId: String, config: SessionConfig): String =

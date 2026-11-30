@@ -2756,16 +2756,23 @@ class WorkspaceViewModel(
 
     /** 回合结束后把当前会话对齐到库里状态。 */
     private fun syncActiveSessionFromDisk() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val sessions = SessionReader.listAll()
-            val sessionId = engine.sessionId()
+        val seq = openSessionSeq
+        val settledSessionId = engine.sessionId().orEmpty()
+        viewModelScope.launch {
+            val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
+            val adoptSession = seq == openSessionSeq && !restoringSession &&
+                _state.value.activeSessionId.isEmpty() && settledSessionId.isNotEmpty()
             _state.update { s ->
-                val activeId = when {
-                    s.activeSessionId.isNotEmpty() -> s.activeSessionId
-                    sessionId != null -> sessionId
-                    else -> ""
+                s.copy(sessions = sessions, activeSessionId = if (adoptSession) settledSessionId else s.activeSessionId)
+            }
+            if (adoptSession) {
+                if (turnSessionId == "") turnSessionId = settledSessionId
+                val current = _state.value
+                val profileId = current.modelProfileId
+                val modelId = configuredModelIdOrNull(current.modelLabel)
+                if (profileId != null && modelId != null) {
+                    persistSessionModel(settledSessionId, profileId, modelId, current.effort)
                 }
-                s.copy(sessions = sessions, activeSessionId = activeId)
             }
         }
     }
@@ -4267,7 +4274,7 @@ class WorkspaceViewModel(
         }
         if (profile != null && sessionId.isNotEmpty()) {
             val modelId = configuredModelIdOrNull(updated.modelLabel) ?: profile.model
-            sessionModelSave = engine.saveSessionModel(sessionId, profile.id, modelId, updated.effort.toEngineEffort())
+            persistSessionModel(sessionId, profile.id, modelId, updated.effort)
         } else if (updated.modelProfileId == null) {
             persistRuntimeChoice(effort = updated.effort)
         }
@@ -4583,7 +4590,21 @@ class WorkspaceViewModel(
             engine.sessionId()?.takeIf { state.composerBusy }.orEmpty()
         }
         if (sessionId.isNotEmpty()) {
-            sessionModelSave = engine.saveSessionModel(sessionId, profile.id, modelId, state.effort.toEngineEffort())
+            persistSessionModel(sessionId, profile.id, modelId, state.effort)
+        }
+    }
+
+    private fun persistSessionModel(sessionId: String, profileId: String, modelId: String, effort: EffortLevel) {
+        val seq = openSessionSeq
+        val saved = engine.saveSessionModel(sessionId, profileId, modelId, effort.toEngineEffort())
+        sessionModelSave = saved
+        viewModelScope.launch {
+            saved.await().onFailure { failure ->
+                if (sessionModelSave === saved && seq == openSessionSeq) {
+                    val detail = failure.cause?.message ?: failure.message ?: "未知原因"
+                    _state.update { it.copy(message = "模型配置保存失败：$detail", messageIsError = true) }
+                }
+            }
         }
     }
 
