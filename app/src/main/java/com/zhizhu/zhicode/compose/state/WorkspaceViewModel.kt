@@ -341,6 +341,7 @@ class WorkspaceViewModel(
     }
 
     override fun onCleared() {
+        engine.shutdown()
         releaseTerminalPane()
         super.onCleared()
     }
