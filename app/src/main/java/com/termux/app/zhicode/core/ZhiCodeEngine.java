@@ -456,6 +456,13 @@ public final class ZhiCodeEngine {
         return sessionStore == null ? null : sessionStore.getSessionId();
     }
 
+    public void saveSessionModel(String sessionId, SessionConfig profile) {
+        SessionStore store = sessionStore;
+        if (store == null || !sessionId.equals(store.getSessionId())) store = SessionStore.resume(sessionId);
+        store.appendProfileBinding(profile);
+        if (!store.flush()) throw new IllegalStateException("会话模型配置写入失败");
+    }
+
     private void appendMessage(String role, JSONArray content) throws Exception {
         appendMessage(role, content, "", activeTurnId, ORIGIN_INTERNAL);
     }
