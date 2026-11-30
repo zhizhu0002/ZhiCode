@@ -1482,21 +1482,22 @@ class WorkspaceViewModel(
     fun runInitFromUi() = runInitPrompt()
 
     private fun runInitPrompt() {
-        if (engine.isBusy()) {
+        if (engine.isBusy() || restoringSession || _state.value.composerBusy) {
             appendInfo("初始化项目说明", "ZhiCode 正在执行任务，请先等待或停止当前任务。")
             return
         }
         runCatching { engine.cancelPlanModeFromUi("/init 使用快速直接模式") }
 
+        val item = ChatItem(id = newUserMessageId(), kind = ChatKind.USER, title = "你", body = "/init")
         _state.update {
             it.copy(
-                transcript = it.transcript + ChatItem(id = nextId("u"), kind = ChatKind.USER, title = "你", body = "/init"),
+                transcript = it.transcript + item,
                 composerBusy = true,
                 workingStatus = "正在整理项目说明…",
                 busySessionIds = it.busySessionIds + it.activeSessionId,
             )
         }
-        startTurn(PromptSlot.INIT.resolve(_state.value.settings.initPrompt))
+        startTurn(PromptSlot.INIT.resolve(_state.value.settings.initPrompt), chatItemId = item.id)
     }
 
     /** 写入一个提示词槽位（空串 = 恢复默认）。 */
@@ -1924,7 +1925,7 @@ class WorkspaceViewModel(
             return
         }
         val userItem = ChatItem(
-            id = nextId("u"),
+            id = newUserMessageId(),
             kind = ChatKind.USER,
             title = "你",
             body = text,
@@ -1968,39 +1969,95 @@ class WorkspaceViewModel(
                 scrollToBottomToken = it.scrollToBottomToken + 1,
             )
         }
-        startTurn(message.prompt, message.images)
+        startTurn(message.prompt, message.images, message.item.id)
     }
 
-    /** 改写一条历史用户消息，并丢掉它之后的所有条目后重新生成。 */
+    private fun newUserMessageId(): String = "u-${java.util.UUID.randomUUID()}"
+
+    /** 从历史消息前创建分支并重新生成。 */
     private fun editAndResend(messageId: String, text: String) {
-        val transcript = _state.value.transcript
-        val index = transcript.indexOfFirst { it.id == messageId }
-        if (index < 0) {
+        val snapshot = _state.value
+        val previous = snapshot.transcript.firstOrNull { it.id == messageId && it.kind == ChatKind.USER }
+        if (previous == null) {
             _state.update { it.copy(editingMessageId = null, message = "找不到要编辑的消息") }
             return
         }
-        if (engine.isBusy()) {
+        if (engine.isBusy() || snapshot.composerBusy) {
             _state.update { it.copy(message = "正在生成，等这一轮结束再改", messageIsError = true) }
             return
         }
-        val kept = transcript.subList(0, index)
-        val edited = transcript[index].copy(body = text)
-        clearAttachments()
-        _state.update {
-            it.copy(
-                composerText = "",
-                composerTextEpoch = it.composerTextEpoch + 1,
-                editingMessageId = null,
-                slashQuery = null,
-                slashMatches = emptyList(),
-                transcript = kept + edited,
-                composerBusy = true,
-                workingStatus = "正在思考…",
-                busySessionIds = it.busySessionIds + it.activeSessionId,
-                scrollToBottomToken = it.scrollToBottomToken + 1,
-            )
+        val original = snapshot.activeSessionId.ifEmpty { engine.sessionId().orEmpty() }
+        val edited = ChatItem(
+            id = newUserMessageId(),
+            kind = ChatKind.USER,
+            title = "你",
+            body = text,
+            images = currentImages(),
+            attachments = currentFiles(),
+        )
+        val prompt = buildPromptWithTextAttachments(text)
+        val imageBlocks = buildImageBlocks()
+        val seq = openSessionSeq
+        restoringSession = true
+        _state.update { it.copy(workingStatus = "正在创建会话分支…") }
+        viewModelScope.launch {
+            val originalImages = withContext(Dispatchers.IO) {
+                previous.images.map { image ->
+                    val data = image.data.ifEmpty { image.origin?.let(SessionReader::imageData).orEmpty() }
+                    image.copy(data = data, origin = null)
+                }
+            }
+            if (seq != openSessionSeq) return@launch
+            if (originalImages.any { it.data.isEmpty() }) {
+                restoringSession = false
+                _state.update { it.copy(workingStatus = null, message = "无法读取原消息的图片", messageIsError = true) }
+                return@launch
+            }
+            originalImages.forEach { image ->
+                imageBlocks.put(
+                    JSONObject().put("type", "image").put(
+                        "source",
+                        JSONObject().put("type", "base64").put("data", image.data).put("media_type", image.mimeType),
+                    ).put("name", image.name),
+                )
+            }
+            val message = ComposerQueue.Message(edited.copy(images = edited.images + originalImages), prompt, imageBlocks)
+            val result = engine.forkBeforeMessage(original, messageId, engineOverrides()).await()
+            if (seq != openSessionSeq) return@launch
+            val forkId = result.getOrElse { failure ->
+                restoringSession = false
+                _state.update {
+                    it.copy(workingStatus = null, message = failure.cause?.message ?: failure.message, messageIsError = true)
+                }
+                return@launch
+            }
+            val page = withContext(Dispatchers.IO) { runCatching { SessionReader.openPage(forkId) }.getOrNull() }
+            if (seq != openSessionSeq) return@launch
+            restoringSession = false
+            clearAttachments()
+            composerQueue.clear()
+            _state.update {
+                it.copy(
+                    activeSessionId = forkId,
+                    composerText = "",
+                    composerTextEpoch = it.composerTextEpoch + 1,
+                    editingMessageId = null,
+                    slashQuery = null,
+                    slashMatches = emptyList(),
+                    transcript = page?.items.orEmpty(),
+                    transcriptHasOlder = page?.hasMore == true,
+                    transcriptOldestSeq = page?.oldestSeq ?: -1L,
+                    transcriptHasNewer = false,
+                    transcriptLoadingOlder = false,
+                    transcriptPrependRevision = 0,
+                    transcriptJumpRevision = 0,
+                    contextTokens = engine.estimateContextTokens(),
+                    tasks = page?.tasks.orEmpty(),
+                )
+            }
+            refreshSessions()
+            dispatchComposerMessage(message)
         }
-        startTurn(buildPromptWithTextAttachments(text))
     }
 
     /** 退出编辑态；已写进输入框的草稿保留。 */
@@ -2009,12 +2066,13 @@ class WorkspaceViewModel(
     }
 
     /** 把一条提示词交给真实引擎。 */
-    private fun startTurn(prompt: String, extraContent: JSONArray? = null) {        // 记下这一轮属于哪个会话。放在这里而不是各调用点：`startTurn` 是**唯一漏斗**
+    private fun startTurn(prompt: String, extraContent: JSONArray? = null, chatItemId: String = "") {
+        // 记下这一轮属于哪个会话。
         // （普通消息与 /init 都走它），只需维护一处；错误迟到时靠它判断该不该落地。
         turnSessionId = _state.value.activeSessionId
         // 这一轮的起点，用于在回合结束时算出耗时（见 onEngineTurnComplete）。
         turnStartedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
-        runCatching { engine.sendPrompt(prompt, extraContent, engineOverrides()) }.onFailure { error ->
+        runCatching { engine.sendPrompt(prompt, extraContent, engineOverrides(), chatItemId) }.onFailure { error ->
             finishTurnWithError(ToolText.friendlyError(error.message, error))
         }
     }

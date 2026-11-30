@@ -26,6 +26,7 @@ import com.termux.app.zhicode.model.ToolExecutionResult
 import com.zhizhu.zhicode.compose.model.PlanApproval
 import com.zhizhu.zhicode.compose.model.readChatImageBlocks
 import com.termux.app.zhicode.storage.ApiSettingsStore
+import com.termux.app.zhicode.storage.SessionStore
 import com.termux.app.zhicode.tasks.TaskStore
 import com.zhizhu.zhicode.pi.PiRpcBackend
 import com.zhizhu.zhicode.pi.PiSessionHistory
@@ -347,7 +348,7 @@ internal class ZhiEngineController(
     fun hasEngine(): Boolean = if (usePiBackend()) piBackend != null else engine != null
 
     /** 发送一轮请求。 */
-    fun sendPrompt(prompt: String, extraContent: JSONArray?, overrides: EngineOverrides) {
+    fun sendPrompt(prompt: String, extraContent: JSONArray?, overrides: EngineOverrides, chatItemId: String = "") {
         val genAtSubmit = ++generation
         engineOps.execute {
             if (generation != genAtSubmit) return@execute
@@ -355,7 +356,7 @@ internal class ZhiEngineController(
                 val config = configure(overrides, prepareForPrompt = true)
                 if (generation != genAtSubmit) return@execute
                 when {
-                    usePiBackend(config) -> pi().sendPrompt(prompt, extraContent, config)
+                    usePiBackend(config) -> pi().sendPrompt(prompt, extraContent, config, chatItemId)
                     extraContent == null || extraContent.length() == 0 -> engine().sendPrompt(prompt)
                     else -> engine().sendPrompt(prompt, extraContent)
                 }
@@ -451,6 +452,35 @@ internal class ZhiEngineController(
             saved.complete(Unit)
         }
         return saved
+    }
+
+    fun forkBeforeMessage(
+        sessionId: String,
+        chatItemId: String,
+        overrides: EngineOverrides,
+    ): Deferred<Result<String>> {
+        val fork = CompletableDeferred<Result<String>>()
+        val expected = generation
+        engineOps.execute {
+            fork.complete(runCatching {
+                check(generation == expected && sessionId() == sessionId && !isBusy()) { "原会话已切换" }
+                val config = configure(overrides, prepareForPrompt = true)
+                if (usePiBackend(config)) {
+                    pi().forkBeforeMessage(sessionId, chatItemId, config)
+                } else {
+                    val anchor = SessionStore.findForkAnchor(sessionId, chatItemId)
+                    val store = SessionStore.forkBefore(sessionId, anchor.sequence())
+                    try {
+                        engine().resumeConversation(store.sessionId)
+                        store.sessionId
+                    } catch (failure: Exception) {
+                        SessionStore.deleteSession(store.sessionId)
+                        throw failure
+                    }
+                }
+            })
+        }
+        return fork
     }
 
     fun resetConversation() {
