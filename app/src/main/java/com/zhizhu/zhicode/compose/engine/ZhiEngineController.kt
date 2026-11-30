@@ -396,7 +396,11 @@ internal class ZhiEngineController(
         }
     }
 
-    fun resumeConversation(sessionId: String, overrides: EngineOverrides): Deferred<Result<Unit>> {
+    fun resumeConversation(
+        sessionId: String,
+        overrides: EngineOverrides,
+        preparedHistory: PiSessionHistory? = null,
+    ): Deferred<Result<Unit>> {
         require(sessionId.isNotBlank()) { "会话标识为空" }
         piBackend?.cancelHostTools()
         generation++
@@ -426,7 +430,7 @@ internal class ZhiEngineController(
             }
             val result = runCatching {
                 val config = configure(overrides, prepareForPrompt = true)
-                if (usePiBackend(config)) pi().resumeConversation(sessionId, config)
+                if (usePiBackend(config)) pi().resumeConversation(sessionId, config, preparedHistory)
                 else engine().resumeConversation(sessionId)
             }.onFailure { error ->
                 onMainForGeneration(genAtSubmit) {
