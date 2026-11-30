@@ -113,7 +113,6 @@ interface EngineEvents {
     fun onEngineProjectDirectoryChanged(directory: String)
     fun onEngineInterruptedBySteering()
     fun onEngineResponseRetry()
-    fun onEngineQueuedPromptApplied()
     fun onEngineUsage(inputTokens: Long, outputTokens: Long)
     fun onEngineStatus(status: String)
     fun onEngineTurnComplete(stopReason: String)
@@ -248,9 +247,6 @@ internal class ZhiEngineController(
             this@ZhiEngineController.onResponseRetry()
         }
 
-        override fun onQueuedPromptApplied() {
-            this@ZhiEngineController.onQueuedPromptApplied()
-        }
 
         override fun onUsage(inputTokens: Long, outputTokens: Long) {
             this@ZhiEngineController.onUsage(inputTokens, outputTokens)
@@ -363,11 +359,6 @@ internal class ZhiEngineController(
         if (extraContent == null || extraContent.length() == 0) engine().sendPrompt(prompt)
         else engine().sendPrompt(prompt, extraContent)
     }
-
-    /** 排队一条预输入。返回 false 表示引擎当时并不忙（调用方应改走 [sendPrompt]）。 */
-    fun steer(prompt: String, messageId: String, extraContent: JSONArray? = null): Boolean =
-        if (usePiBackend()) piBackend?.steer(prompt, extraContent, messageId) ?: false
-        else engine?.steerPrompt(prompt, extraContent ?: JSONArray(), messageId) ?: false
 
     /** 停止当前回合。 */
     fun cancel() {
@@ -859,14 +850,6 @@ internal class ZhiEngineController(
             synchronized(deltaLock) { pendingText.setLength(0) }
             main.removeCallbacks(flushDelta)
             events.onEngineResponseRetry()
-        }
-    }
-
-    override fun onQueuedPromptApplied() {
-        val gen = generation
-        onMainForGeneration(gen) {
-            flushTextNow()
-            events.onEngineQueuedPromptApplied()
         }
     }
 
