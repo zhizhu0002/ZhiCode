@@ -220,6 +220,7 @@ internal object SessionReader {
                                     title = "你",
                                     body = text.toString(),
                                     images = images,
+                                    quietContext = origin == SessionStore.QUIET_MESSAGE_ORIGIN,
                                 ),
                             )
                         }

@@ -374,6 +374,23 @@ internal class ZhiEngineController(
         }
     }
 
+    fun recordQuietMessage(
+        prompt: String,
+        images: JSONArray,
+        overrides: EngineOverrides,
+        chatItemId: String,
+    ): Deferred<Result<String>> {
+        val saved = CompletableDeferred<Result<String>>()
+        engineOps.execute {
+            saved.complete(runCatching {
+                val config = configure(overrides, prepareForPrompt = true)
+                check(usePiBackend(config)) { "当前调试引擎无法保存会话上下文" }
+                pi().recordQuietMessage(prompt, images, config, chatItemId)
+            })
+        }
+        return saved
+    }
+
     /** 停止当前回合。 */
     fun cancel() {
         piBackend?.cancelHostTools()

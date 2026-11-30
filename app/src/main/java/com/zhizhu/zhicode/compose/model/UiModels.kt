@@ -66,6 +66,7 @@ data class ChatItem(
     val editedFiles: List<String> = emptyList(),
     /** 本轮从提问到完成的耗时（毫秒，< 0 表示未知）。 */
     val elapsedMs: Long = -1L,
+    val quietContext: Boolean = false,
 )
 
 data class SessionSummary(

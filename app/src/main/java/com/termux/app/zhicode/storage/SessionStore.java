@@ -123,6 +123,9 @@ public final class SessionStore {
      */
     private static final String INTERNAL_CONTINUE_MARKER = "<zhicode_internal_continue>";
 
+    public static final String QUIET_MESSAGE_ORIGIN = "quiet_context";
+    public static final String QUIET_CONTEXT_TURN = "quiet_context_delivered";
+
     /** 每个会话只保留最近几个快照。再多也不会有读路径用到，只是白占空间。 */
     private static final int MAX_RETAINED_SNAPSHOTS = 3;
 
@@ -495,6 +498,56 @@ public final class SessionStore {
                 turnId, origin, content, null);
         enqueue(row, isBlank(origin) || "human".equals(origin) ? firstHumanText(content) : "");
         return id;
+    }
+
+    public synchronized void appendQuietMessage(JSONArray content, String messageId) throws IOException {
+        if (!flush()) throw new IOException("会话保存失败");
+        enqueue(new PendingRow(true, RowType.MESSAGE, System.currentTimeMillis(), Role.USER, messageId,
+                "", QUIET_MESSAGE_ORIGIN, content, null), firstHumanText(content));
+        if (flush()) return;
+        pending.clear();
+        pendingBytes = 0L;
+        pendingSince = 0L;
+        pendingTouchesActivity = false;
+        pendingTitleCandidate = "";
+        throw new IOException("消息保存失败");
+    }
+
+    public synchronized List<JSONArray> loadQuietMessages() throws IOException {
+        if (!flush()) throw new IOException("会话保存失败");
+        String events = SessionDatabase.TABLE_EVENTS;
+        String blocks = SessionDatabase.TABLE_BLOCKS;
+        ArrayList<JSONArray> messages = new ArrayList<>();
+        long lastSequence = -1L;
+        JSONArray content = null;
+        try (Cursor cursor = SessionDatabase.get().db().rawQuery(
+                "SELECT b." + C_MESSAGE_SEQ + ", b." + C_DATA + ", b." + C_BLOB_REF
+                        + " FROM " + events + " e JOIN " + blocks + " b ON b." + C_SESSION_ID
+                        + " = e." + C_SESSION_ID + " AND b." + C_MESSAGE_SEQ + " = e." + C_SEQ
+                        + " WHERE e." + C_SESSION_ID + " = ? AND e." + C_ORIGIN + " = ? AND e." + C_SEQ
+                        + " > (SELECT COALESCE(MAX(" + C_SEQ + "), 0) FROM " + events
+                        + " WHERE " + C_SESSION_ID + " = ? AND " + C_TURN_ID + " = ?)"
+                        + " ORDER BY b." + C_MESSAGE_SEQ + ", b." + C_ORDINAL,
+                new String[]{sessionId, QUIET_MESSAGE_ORIGIN, sessionId, QUIET_CONTEXT_TURN})) {
+            while (cursor.moveToNext()) {
+                long sequence = cursor.getLong(0);
+                if (sequence != lastSequence) {
+                    content = new JSONArray();
+                    messages.add(content);
+                    lastSequence = sequence;
+                }
+                JSONObject block = decodeBlock(cursor.getBlob(1), cursor.getString(2));
+                if (block == null) throw new IOException("无法读取会话上下文");
+                content.put(block);
+            }
+        }
+        return messages;
+    }
+
+    public static String quietContextPrompt(List<String> context, String prompt) {
+        if (context.isEmpty()) return prompt;
+        return "<conversation_context>\n" + String.join("\n\n", context)
+                + "\n</conversation_context>\n\n" + prompt;
     }
 
     public synchronized void appendProfileBinding(SessionConfig config) {
@@ -1870,14 +1923,23 @@ public final class SessionStore {
 
     public static ForkAnchor findForkAnchor(String sessionId, String chatItemId) throws IOException {
         List<String> prompts = new ArrayList<>();
+        List<String> quiet = new ArrayList<>();
         long targetSeq = -1L;
         int promptIndex = -1;
         for (Row row : loadRows(sessionId, -1L, Long.MAX_VALUE, true, RowType.MESSAGE, false)) {
             JSONObject message = row.json;
             if (message == null || !Role.USER.equals(message.optString(Field.ROLE))) continue;
             String origin = message.optString(Field.ORIGIN);
-            if (!origin.isEmpty() && !"human".equals(origin)) continue;
             String prompt = firstHumanText(message.optJSONArray(Field.CONTENT));
+            if (QUIET_MESSAGE_ORIGIN.equals(origin)) {
+                quiet.add(prompt);
+                continue;
+            }
+            if (!origin.isEmpty() && !"human".equals(origin)) continue;
+            if (QUIET_CONTEXT_TURN.equals(message.optString(Field.TURN_ID))) {
+                prompt = quietContextPrompt(quiet, prompt);
+                quiet.clear();
+            }
             if (prompt.isEmpty()) continue;
             if (chatItemId.equals("session-u-" + row.seq) || chatItemId.equals(message.optString(Field.MESSAGE_ID))) {
                 targetSeq = row.seq;
