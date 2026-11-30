@@ -117,20 +117,11 @@ class ZhiDocumentsProvider : DocumentsProvider() {
     private fun openDescriptor(documentId: String, mode: String): ParcelFileDescriptor {
         val file = fileForId(documentId)
         if (!file.isFile) throw FileNotFoundException("不是文件：$documentId")
-        val requested = mode.ifEmpty { "r" }
-
-        // SAF 的 mode 是 POSIX 风格的小写串：r / w / rw，可选带 t（truncate）。
-        val writable = !requested.startsWith("r") || requested.startsWith("rw")
-        var flags = when {
-            requested.startsWith("rw") -> ParcelFileDescriptor.MODE_READ_WRITE
-            // MODE_CREATE：文件管理器"另存为"时会先给一个还不存在的名字。
-            requested.startsWith("w") ->
-                ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
-            requested.startsWith("r") -> ParcelFileDescriptor.MODE_READ_ONLY
-            else -> throw FileNotFoundException("不支持的模式：$mode")
+        val flags = try {
+            ParcelFileDescriptor.parseMode(mode.ifEmpty { "r" })
+        } catch (error: IllegalArgumentException) {
+            throw FileNotFoundException("不支持的模式：$mode").apply { initCause(error) }
         }
-        // "t" 只在可写时有意义；与只读组合是无效的，别传下去让内核猜。
-        if (writable && requested.contains('t')) flags = flags or ParcelFileDescriptor.MODE_TRUNCATE
         return ParcelFileDescriptor.open(file, flags)
     }
 
