@@ -12,6 +12,37 @@ import org.junit.Test
  */
 class ChatNavigationTest {
 
+    @Test
+    fun openingAnotherSessionClearsActionsAndAnOldMessageEdit() {
+        val oldSession = WorkspaceUiState(
+            composerText = "正在编辑旧消息",
+            composerTextEpoch = 5,
+            editingMessageId = "old",
+            pendingInputs = listOf(QueuedPrompt("queue", "旧的排队消息")),
+            permissionRequest = PermissionRequest("old", "工具", "", ""),
+            planApproval = PlanApproval("old", "计划", "", 1),
+            choicePicker = ChoicePickerState(title = "提问", intent = ChoiceIntent.QUESTION, options = emptyList()),
+        )
+
+        val next = oldSession.clearSessionInteractions()
+
+        assertNull(next.editingMessageId)
+        assertEquals("", next.composerText)
+        assertEquals(6, next.composerTextEpoch)
+        assertEquals(emptyList<QueuedPrompt>(), next.pendingInputs)
+        assertNull(next.permissionRequest)
+        assertNull(next.planApproval)
+        assertNull(next.choicePicker)
+    }
+
+    @Test
+    fun openingAnotherSessionKeepsAnOrdinaryDraft() {
+        val next = WorkspaceUiState(composerText = "草稿", composerTextEpoch = 3).clearSessionInteractions()
+
+        assertEquals("草稿", next.composerText)
+        assertEquals(3, next.composerTextEpoch)
+    }
+
     private fun user(id: String, body: String) = ChatNavigation.Entry(id, isUser = true, body = body)
     private fun assistant(id: String) = ChatNavigation.Entry(id, isUser = false, body = "回复 $id")
 

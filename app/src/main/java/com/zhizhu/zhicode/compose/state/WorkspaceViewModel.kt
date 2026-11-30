@@ -67,6 +67,7 @@ import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
 import com.zhizhu.zhicode.compose.model.ChatNavigation
+import com.zhizhu.zhicode.compose.model.clearSessionInteractions
 import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.ChoiceOption
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
@@ -5037,6 +5038,8 @@ class WorkspaceViewModel(
         openSessionSeq++
         restoringSession = false
         composerQueue.clear()
+        if (_state.value.editingMessageId != null) attachmentPayloads.clear()
+        pendingQuestions = null
         engine.resetConversation()
         discardStreamingAssistant()
         // 上一轮即使还在跑也已经不属于任何会话了，清掉归属标记避免误拦。
@@ -5052,7 +5055,7 @@ class WorkspaceViewModel(
         val defaultProfile = ApiConfigStore.activeProfile(getApplication())
         val defaultEffort = engineEffortToUi(readEngineSettings(ApiSettingsStore(getApplication()))?.effort)
         _state.update {
-            it.withActiveModel(defaultProfile, selectedEffort = defaultEffort).copy(
+            it.clearSessionInteractions().withActiveModel(defaultProfile, selectedEffort = defaultEffort).copy(
                 // 占位条目的 id 用空串而不是伪造 id：它不是真实文件，
                 // 若被当成路径去打开会失败，空串能让"打不开"这件事显式化。
                 activeSessionId = "",
@@ -5068,7 +5071,6 @@ class WorkspaceViewModel(
                 tasks = emptyList(),
                 contextTokens = 0,
                 composerBusy = false,
-                pendingInputs = emptyList(),
                 workingStatus = null,
                 tab = WorkspaceTab.CHAT,
                 sidebarOpen = false,
@@ -5094,6 +5096,8 @@ class WorkspaceViewModel(
         // transcript 里写（引擎的 cancel 会连带取消三个门控）。
         engine.cancel()
         composerQueue.clear()
+        if (_state.value.editingMessageId != null) attachmentPayloads.clear()
+        pendingQuestions = null
         discardStreamingAssistant()
         // 切走会话：上一轮的迟到事件一律不应再落到新会话里。
         currentGroupId = null
@@ -5113,12 +5117,11 @@ class WorkspaceViewModel(
         }
 
         _state.update {
-            it.copy(
+            it.clearSessionInteractions().copy(
                 sidebarOpen = false,
                 tab = WorkspaceTab.CHAT,
                 workingStatus = null,
                 transcriptLoading = true,
-                pendingInputs = emptyList(),
                 transcript = emptyList(),
                 contextTokens = 0,
                 transcriptHasOlder = false,
@@ -5126,8 +5129,6 @@ class WorkspaceViewModel(
                 transcriptLoadingOlder = false,
                 modelPicker = null,
                 modelThinkingPicker = null,
-                // 编辑目标属于上一条会话，切走就必须失效。
-                editingMessageId = null,
             )
         }
         coroutineScope {
