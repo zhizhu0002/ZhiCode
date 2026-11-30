@@ -37,7 +37,7 @@ public final class ContextCompactionTextTest {
                 .getResourceAsStream("compaction-prompt-baseline.txt")) {
             assertNotNull("缺少基线文件 compaction-prompt-baseline.txt", input);
             try (Scanner scanner = new Scanner(input, StandardCharsets.UTF_8)) {
-                return scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+                return scanner.useDelimiter("\\A").hasNext() ? scanner.next().replace("\r\n", "\n") : "";
             }
         }
     }
