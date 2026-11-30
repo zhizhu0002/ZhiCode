@@ -3,7 +3,6 @@ package com.termux.app.zhicode.storage;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileInputStream;
@@ -103,6 +102,8 @@ final class SessionArchive {
 
     /** 导入时单行长度上限。一行超过它说明文件不是我们导出的（或已损坏）。 */
     private static final int MAX_LINE_CHARS = 64 * 1024 * 1024;
+    private static final int MAX_HEADER_CHARS = 256 * 1024;
+    private static final long MAX_TOTAL_CHARS = 512L * 1024 * 1024;
 
     private SessionArchive() {}
 
@@ -128,8 +129,7 @@ final class SessionArchive {
                 new FileOutputStream(target), 64 * 1024);
              BufferedWriter writer = new BufferedWriter(
                      new OutputStreamWriter(gzip, StandardCharsets.UTF_8), 64 * 1024)) {
-            writer.write(headerLine(header).toString());
-            writer.newLine();
+            long totalChars = writeLine(writer, headerLine(header), MAX_HEADER_CHARS, 0);
 
             long after = -1L;
             while (true) {
@@ -138,8 +138,7 @@ final class SessionArchive {
                 for (int i = 0; i < chunk.length(); i++) {
                     JSONObject row = chunk.optJSONObject(i);
                     if (row == null) continue;
-                    writer.write(rowLine(row).toString());
-                    writer.newLine();
+                    totalChars = writeLine(writer, rowLine(row), MAX_LINE_CHARS, totalChars);
                     after = Math.max(after, row.optLong(KEY_SEQ, after));
                     rows++;
                 }
@@ -149,8 +148,7 @@ final class SessionArchive {
             for (int i = 0; i < snapshots.length(); i++) {
                 JSONObject snapshot = snapshots.optJSONObject(i);
                 if (snapshot == null) continue;
-                writer.write(snapshotLine(snapshot).toString());
-                writer.newLine();
+                totalChars = writeLine(writer, snapshotLine(snapshot), MAX_LINE_CHARS, totalChars);
             }
         } catch (Exception failed) {
             // 导出失败时不要留半个文件：下次导出的判断是"文件在不在"，
@@ -162,6 +160,18 @@ final class SessionArchive {
         ZhiMemory.log("exportArchive session=" + sessionId + " rows=" + rows
                 + " bytes=" + ZhiMemory.size(target.length() / 2));
         return target;
+    }
+
+    private static long writeLine(BufferedWriter writer, JSONObject value, int maxLineChars, long totalChars)
+            throws IOException {
+        String line = value.toString();
+        long nextTotal = totalChars + line.length() + 1L;
+        if (line.length() > maxLineChars || nextTotal > MAX_TOTAL_CHARS) {
+            throw new IOException("会话超过归档大小上限");
+        }
+        writer.write(line);
+        writer.write('\n');
+        return nextTotal;
     }
 
     private static JSONObject headerLine(JSONObject session) throws Exception {
@@ -243,10 +253,10 @@ final class SessionArchive {
         int importedMessages = 0;
 
         try (GZIPInputStream gzip = new GZIPInputStream(new FileInputStream(source), 64 * 1024);
-             BufferedReader reader = new BufferedReader(
-                     new InputStreamReader(gzip, StandardCharsets.UTF_8), 64 * 1024)) {
+             InputStreamReader input = new InputStreamReader(gzip, StandardCharsets.UTF_8)) {
+            ArchiveLineReader reader = new ArchiveLineReader(input, MAX_TOTAL_CHARS);
 
-            String first = reader.readLine();
+            String first = reader.readLine(MAX_HEADER_CHARS);
             if (first == null) throw new IOException("归档是空文件");
             JSONObject header = new JSONObject(first);
             if (!TYPE_HEADER.equals(header.optString(KEY_TYPE, ""))) {
@@ -262,9 +272,8 @@ final class SessionArchive {
             SessionStore store = SessionStore.forImport(sessionId, project);
 
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((line = reader.readLine(MAX_LINE_CHARS)) != null) {
                 if (line.isEmpty()) continue;
-                if (line.length() > MAX_LINE_CHARS) throw new IOException("归档里有一行过长，已拒绝");
                 JSONObject object = new JSONObject(line);
                 String type = object.optString(KEY_TYPE, "");
                 if (TYPE_ROW.equals(type)) {
