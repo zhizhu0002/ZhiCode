@@ -348,16 +348,23 @@ internal class ZhiEngineController(
 
     /** 发送一轮请求。 */
     fun sendPrompt(prompt: String, extraContent: JSONArray?, overrides: EngineOverrides) {
-        val config = configure(overrides, prepareForPrompt = true)
-        // 新回合开一代：让排队的旧取消（cancel() 的代际守卫）自行动失效，
-        // 否则"停止 → 立刻再发"时，排在后台队列里的那次取消会杀掉这条新回合。
-        generation++
-        if (usePiBackend(config)) {
-            pi().sendPrompt(prompt, extraContent, config)
-            return
+        val genAtSubmit = ++generation
+        engineOps.execute {
+            if (generation != genAtSubmit) return@execute
+            runCatching {
+                val config = configure(overrides, prepareForPrompt = true)
+                if (generation != genAtSubmit) return@execute
+                when {
+                    usePiBackend(config) -> pi().sendPrompt(prompt, extraContent, config)
+                    extraContent == null || extraContent.length() == 0 -> engine().sendPrompt(prompt)
+                    else -> engine().sendPrompt(prompt, extraContent)
+                }
+            }.onFailure { failure ->
+                onMainForGeneration(genAtSubmit) {
+                    events.onEngineError(failure.message ?: "发送失败", failure)
+                }
+            }
         }
-        if (extraContent == null || extraContent.length() == 0) engine().sendPrompt(prompt)
-        else engine().sendPrompt(prompt, extraContent)
     }
 
     /** 停止当前回合。 */
@@ -466,11 +473,7 @@ internal class ZhiEngineController(
             pendingToolProgress.clear()
             toolProgressFlushPosted = false
         }
-        // 与 cancel() 同样的代际守卫：排队的重置在执行时若已来了新回合，就让它过去
-        // （引擎自己的 resetConversation() 开头也会再 cancel 一次，语义不会丢）。
-        val genAtSubmit = generation
         engineOps.execute {
-            if (generation != genAtSubmit) return@execute
             runCatching { piBackend?.resetConversation() }
             runCatching { engine?.resetConversation() }
         }
