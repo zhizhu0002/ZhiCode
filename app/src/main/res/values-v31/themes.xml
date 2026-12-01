@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.ZhiCode" parent="Theme.ZhiCode.V27">
+        <item name="android:windowSplashScreenBackground">@color/launch_backdrop</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_transparent</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

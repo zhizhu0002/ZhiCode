@@ -3,6 +3,7 @@ package com.zhizhu.zhicode.pi
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.termux.app.zhicode.core.PermissionModePolicy
 import com.termux.app.zhicode.mcp.McpRuntime
 import com.termux.app.zhicode.model.PlanWorkflowState
@@ -13,6 +14,7 @@ import com.termux.app.zhicode.storage.SessionStore
 import com.zhizhu.zhicode.ContainerPaths
 import com.zhizhu.zhicode.ProotCommand
 import com.zhizhu.zhicode.bridge.AndroidHostBridge
+import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.ChatImage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -578,6 +580,21 @@ internal class PiRpcBackend(
         hostToolExecutor.shutdownNow()
     }
 
+    fun prewarm(config: SessionConfig) {
+        ioExecutor.submit {
+            if (shutdownFlag.get() || busyFlag.get()) return@submit
+            try {
+                ensureProcessStarted(
+                    recordInitialSessionFile = piSessionFile.isNotBlank(),
+                    config = config,
+                )
+            } catch (error: Exception) {
+                stopProcessQuietly()
+                throw error
+            }
+        }.get()
+    }
+
     // ------------------------------------------------------------------ 进程管理与协议解析
 
     private fun ensureProcessStarted(
@@ -616,6 +633,7 @@ internal class PiRpcBackend(
             ProotCommand.applyHostEnv(appContext, pb.environment())
 
             synchronized(stderrTail) { stderrTail.clear() }
+            if (BuildConfig.DEBUG) Log.d("ZhiRuntime", "Pi PRoot starting")
             val started = pb.start()
             process = started
             stdinStream = started.outputStream
@@ -630,11 +648,15 @@ internal class PiRpcBackend(
             startStdoutThread(started)
             startStderrThread(started)
 
-            val stateResp = sendCommandBlocking(JSONObject().put("type", "get_state"), STARTUP_TIMEOUT_MS)
-            if (!stateResp.optBoolean("success", false)) {
+            val stateResp = try {
+                sendCommandBlocking(JSONObject().put("type", "get_state"), STARTUP_TIMEOUT_MS).also {
+                    check(it.optBoolean("success", false)) { it.optString("error", "Pi 初始化失败") }
+                }
+            } catch (error: Exception) {
                 stopProcessQuietly()
-                throw IllegalStateException(stateResp.optString("error", "Pi 初始化失败"))
+                throw error
             }
+            if (BuildConfig.DEBUG) Log.d("ZhiRuntime", "Pi PRoot ready")
             val sessionFile = stateResp.optJSONObject("data")?.optString("sessionFile", "") ?: ""
             if (recordInitialSessionFile) {
                 val existing = resolveSessionHistoryForRestart()

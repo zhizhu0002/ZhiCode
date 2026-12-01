@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.ZhiCode.Base" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_backdrop</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/launch_light_bars</item>
+    </style>
+
+    <style name="Theme.ZhiCode" parent="Theme.ZhiCode.Base" />
+</resources>

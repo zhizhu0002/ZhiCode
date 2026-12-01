@@ -312,11 +312,16 @@ internal class ZhiEngineController(
     fun configure(overrides: EngineOverrides): SessionConfig =
         configure(overrides, prepareForPrompt = false)
 
+    private fun resolveConfig(store: ApiSettingsStore, base: SessionConfig, overrides: EngineOverrides): SessionConfig {
+        val config = overrides.modelProfileId?.let { store.resolveProfile(it, base) ?: base.copy() } ?: base
+        applyEngineOverrides(config, overrides)
+        return config
+    }
+
     private fun configure(overrides: EngineOverrides, prepareForPrompt: Boolean): SessionConfig {
         val store = apiStore ?: ApiSettingsStore(appContext).also { apiStore = it }
         val base = runCatching { store.load() }.getOrElse { SessionConfig() }
-        val config = overrides.modelProfileId?.let { store.resolveProfile(it, base) ?: base.copy() } ?: base
-        applyEngineOverrides(config, overrides)
+        val config = resolveConfig(store, base, overrides)
         val fingerprint = configurationFingerprint(config)
         val changed = fingerprint != lastConfiguredFingerprint
         sessionConfig = config
@@ -332,6 +337,21 @@ internal class ZhiEngineController(
             runCatching { store.saveGlobalSettings(base, false) }
         }
         return config
+    }
+
+    fun prewarm(overrides: EngineOverrides): Deferred<Result<Unit>> {
+        val expected = generation
+        val result = CompletableDeferred<Result<Unit>>()
+        engineOps.execute {
+            result.complete(runCatching {
+                if (!closed.get() && generation == expected && !isBusy()) {
+                    val store = ApiSettingsStore(appContext)
+                    val config = resolveConfig(store, store.load(), overrides)
+                    if (usePiBackend(config)) pi().prewarm(config)
+                }
+            })
+        }
+        return result
     }
 
     private fun configurationFingerprint(config: SessionConfig): String = listOf(

@@ -19,15 +19,18 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
 import com.zhizhu.zhicode.compose.editor.EditorActivity
 import com.zhizhu.zhicode.compose.theme.ZhiAppTheme
 import com.zhizhu.zhicode.compose.theme.ZhiColors
+import com.zhizhu.zhicode.compose.theme.findActivity
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
@@ -37,6 +40,7 @@ import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
+import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModelFactory
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
@@ -48,29 +52,50 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 
-/** 取（或创建）主 ViewModel。 */
-@Composable
-private fun rememberWorkspaceViewModel(): WorkspaceViewModel {
-    val application = LocalContext.current.applicationContext as Application
-    val factory = remember(application) { WorkspaceViewModelFactory(application) }
-    return viewModel(factory = factory)
-}
-
 /** 应用入口：主题 + 主界面。 */
 @Composable
-fun ZhiCodeApp(viewModel: WorkspaceViewModel = rememberWorkspaceViewModel()) {
-    // UI 收集与 Activity 生命周期绑定：后台时暂停快照消费，避免流式引擎仍在
-    // 组合树不可见时持续驱动整棵 UI。
-    val state by viewModel.state.collectAsStateWithLifecycle()
+fun ZhiCodeApp(provideViewModel: (() -> WorkspaceViewModel)? = null) {
+    val context = LocalContext.current
+    val initialDark = ZhiThemeMode.rememberCurrentDark(context)
+    var viewModel by remember { mutableStateOf<WorkspaceViewModel?>(null) }
+    var composeWorkspace by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        viewModel = provideViewModel?.invoke()
+            ?: (context.findActivity() as? ViewModelStoreOwner)?.let { owner ->
+                ViewModelProvider(
+                    owner,
+                    WorkspaceViewModelFactory(context.applicationContext as Application),
+                )[WorkspaceViewModel::class.java]
+            }
+        withFrameNanos { }
+        composeWorkspace = true
+    }
+
+    val vm = viewModel
+    val state = vm?.state?.collectAsStateWithLifecycle()?.value
+    val startup = vm?.startup?.collectAsStateWithLifecycle()?.value ?: StartupPhase.Loading
+    val phase = if (state?.oobeOpen == true && startup == StartupPhase.Loading) StartupPhase.Idle else startup
 
     // 深/浅只有一处判定（见 ZhiThemeMode 的推导）：应用设置 `ThemeMode` + 系统深浅。
-    val isDark = ZhiThemeMode.rememberCurrentDark(state.themeMode)
+    val isDark = if (state != null) ZhiThemeMode.rememberCurrentDark(state.themeMode) else initialDark
     // 主题栈只有一处（theme/ZhiAppTheme.kt）：编辑器那个独立 Activity 用的是同一个，
     // 所以"应用内切主题后两屏颜色不一致"这类问题不会再出现。
-    ZhiAppTheme(theme = state.themeSettings) {
-        /* MIUIX 的 `WindowNavigationEventBridge()` **不挂**。 */
-        // 这里**不再**挂常开的帧泵。
-        ZhiCodeScreen(state = state, viewModel = viewModel, isDark = isDark)
+    /* MIUIX 的 `WindowNavigationEventBridge()` **不挂**。 */
+    // 这里**不再**挂常开的帧泵。
+    StartupAnimation(
+        phase = phase,
+        dark = isDark,
+        backdrop = if (isDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+        onOobeFaded = { vm?.finishOobeFade() },
+        onOobeEntered = { vm?.enterAfterOobe() },
+        onFinished = { finished -> vm?.dismissStartupAnimation(finished) },
+    ) {
+        if (vm != null && state != null && (composeWorkspace || phase == StartupPhase.Idle)) {
+            ZhiAppTheme(theme = state.themeSettings) {
+                ZhiCodeScreen(state = state, viewModel = vm, isDark = isDark)
+            }
+        }
     }
 }
 

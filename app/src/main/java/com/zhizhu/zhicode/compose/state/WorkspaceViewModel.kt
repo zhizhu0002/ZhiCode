@@ -22,6 +22,7 @@ import com.zhizhu.zhicode.compose.data.ModelCatalogStore
 import com.zhizhu.zhicode.compose.data.OobeStore
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.data.SessionReader
 import com.zhizhu.zhicode.compose.data.ThemeStore
 import com.zhizhu.zhicode.compose.data.RoleCardStore
@@ -141,6 +142,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateReleaseInfo
 import com.zhizhu.zhicode.compose.model.WebSearchProvider
+import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.sandbox.SandboxDashboardActivity
 import com.termux.app.zhicode.core.FileOps
@@ -152,6 +154,7 @@ import com.termux.app.zhicode.storage.ZhiMemory
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -160,6 +163,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -286,13 +290,15 @@ class WorkspaceViewModel(
             composerBusy = false,
             workingStatus = null,
             sidebarOpen = false,
-            // 真实探测，不再是写死的 true
-            runtimeReady = installer.isInstalled(),
-            ubuntuMirrorId = installer.savedMirrorOrNull()?.id ?: "",
+            themeMode = ZhiThemeMode.stored(application),
+            runtimeReady = false,
+            ubuntuMirrorId = "",
         )
     )
 
     val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
+    private val _startup = MutableStateFlow(StartupPhase.Loading)
+    internal val startup = _startup.asStateFlow()
 
     /** 页面动作的在飞登记表（见 [ActionBusy]）。 */
     private val actions = ActionBusy()
@@ -347,9 +353,9 @@ class WorkspaceViewModel(
         super.onCleared()
     }
 
-    private fun autoInstallRuntimeIfStale() {
+    private fun autoInstallRuntimeIfStale(): Job {
         // IO 线程：读 marker、比对 sha256、写日志都是磁盘操作
-        viewModelScope.launch(Dispatchers.IO) {
+        return viewModelScope.launch(Dispatchers.IO) {
             if (!installer.isInstalled()) return@launch
             val installed = runCatching { installer.installedVersion() }.getOrNull()
             val bundled = runCatching { installer.bundledVersion() }.getOrNull() ?: "?"
@@ -416,56 +422,96 @@ class WorkspaceViewModel(
     /** 首次载入：列出磁盘上的真实会话，有历史就把最近一条打开。 */
     private fun initSessionState() {
         viewModelScope.launch(Dispatchers.IO) {
-            val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
-            val oobeNeeded = OobeStore.isRequired(getApplication()) || !installer.isInstalled()
-            if (oobeNeeded || recoveryError != null) {
-                val permissions = OobePermissions.inspect(getApplication())
-                _state.update {
-                    it.copy(
-                        oobeOpen = true,
-                        oobeStep = OobeStep.PERMISSIONS,
-                        oobePermissions = permissions,
-                        runtimeMessage = recoveryError?.message.orEmpty(),
-                    )
-                }
-            } else {
-                autoInstallRuntimeIfStale()
-            }
-            if (recoveryError != null) return@launch
-            restoreUiSettings()
-            restoreRuntimeChoices()
-            // 顶栏的模型名/密钥状态要反映**真实生效**的配置，
-            // 否则用户会看到一个跟实际请求无关的模型名。
-            syncActiveProfile()
-            syncRoleCardFromStore()
-            // 共享存储的授权状态要**实测**：文件面板切到「共享存储」时，
-            // 没授权只会看到"0 项"，而原因（没给「所有文件访问权限」）必须说出来。
-            refreshSharedStoragePermission()
-            /* `~/storage` 的六个链接**在每次启动的路径上**补一次。 */
-            if (runCatching { installer.isInstalled() }.getOrDefault(false)) {
-                installer.setupStorageLinks()
-            }
-            val workspaces = workspaceStore.loadWorkspaces(WorkspacePaths.defaultProject())
-            val orderBy = workspaceStore.loadOrderBy()
-            val sessions = SessionReader.listAll()
-            val latest = sessions.firstOrNull()
-            val targetProject = latest?.projectPath?.takeIf { it.isNotBlank() && File(it).isDirectory }
-                ?: workspaceStore.loadLastActivePath(WorkspacePaths.defaultProject())
-            _state.update {
-                it.copy(
-                    workspaces = workspaces,
-                    sidebarOrderBy = orderBy,
-                    sessions = sessions,
-                    projectPath = targetProject,
-                    projectName = WorkspacePaths.nameOf(targetProject),
-                    filePath = targetProject,
-                )
-            }
-            ensureWorkspace()
-            if (latest != null) {
-                openSession(latest)
+            finishRuntimeStartup(StartupPhase.Loading, StartupPhase.Ready, StartupPhase.Failed) {
+                initializeSessionState()
             }
         }
+    }
+
+    private suspend fun initializeSessionState() {
+        val installed = installer.isInstalled()
+        val mirrorId = installer.savedMirrorOrNull()?.id ?: ""
+        _state.update { it.copy(runtimeReady = installed, ubuntuMirrorId = mirrorId) }
+        val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
+        val oobeNeeded = OobeStore.isRequired(getApplication()) || !installed
+        val showOobe = oobeNeeded || recoveryError != null
+        val runtimeUpdate = if (showOobe) {
+            val permissions = OobePermissions.inspect(getApplication())
+            _state.update {
+                it.copy(
+                    oobeOpen = true,
+                    oobeStep = OobeStep.PERMISSIONS,
+                    oobePermissions = permissions,
+                    runtimeMessage = recoveryError?.message.orEmpty(),
+                )
+            }
+            _startup.compareAndSet(StartupPhase.Loading, StartupPhase.Idle)
+            null
+        } else autoInstallRuntimeIfStale()
+        if (recoveryError != null) return
+        restoreUiSettings()
+        restoreRuntimeChoices()
+        // 顶栏的模型名/密钥状态要反映**真实生效**的配置，
+        // 否则用户会看到一个跟实际请求无关的模型名。
+        syncActiveProfile()
+        syncRoleCardFromStore()
+        // 共享存储的授权状态要**实测**：文件面板切到「共享存储」时，
+        // 没授权只会看到"0 项"，而原因（没给「所有文件访问权限」）必须说出来。
+        refreshSharedStoragePermission()
+        /* `~/storage` 的六个链接**在每次启动的路径上**补一次。 */
+        if (runCatching { installer.isInstalled() }.getOrDefault(false)) {
+            installer.setupStorageLinks()
+        }
+        val workspaces = workspaceStore.loadWorkspaces(WorkspacePaths.defaultProject())
+        val orderBy = workspaceStore.loadOrderBy()
+        val sessions = SessionReader.listAll()
+        val latest = sessions.firstOrNull()
+        val targetProject = latest?.projectPath?.takeIf { it.isNotBlank() && File(it).isDirectory }
+            ?: workspaceStore.loadLastActivePath(WorkspacePaths.defaultProject())
+        _state.update {
+            it.copy(
+                workspaces = workspaces,
+                sidebarOrderBy = orderBy,
+                sessions = sessions,
+                projectPath = targetProject,
+                projectName = WorkspacePaths.nameOf(targetProject),
+                filePath = targetProject,
+            )
+        }
+        ensureWorkspace()
+        runtimeUpdate?.join()
+        if (latest != null) {
+            withContext(Dispatchers.Main.immediate) { restoreSession(latest) }
+        }
+        if (!showOobe) prewarmRuntime()
+    }
+
+    private suspend fun prewarmRuntime() {
+        val snapshot = state.first { !it.runtimeInstalling && !it.restoringSession }
+        check(installer.isUpToDate()) { "运行环境未就绪" }
+        engine.prewarm(engineOverrides(snapshot)).await().getOrThrow()
+    }
+
+    private suspend fun finishRuntimeStartup(
+        loading: StartupPhase,
+        ready: StartupPhase,
+        failed: StartupPhase,
+        prepare: suspend () -> Unit,
+    ) {
+        val next = try {
+            prepare()
+            ready
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            appendRuntimeLog("启动运行环境失败：${error.cause?.message ?: error.message}")
+            failed
+        }
+        _startup.compareAndSet(loading, next)
+    }
+
+    internal fun dismissStartupAnimation(phase: StartupPhase) {
+        _startup.compareAndSet(phase, StartupPhase.Idle)
     }
 
     private suspend fun restoreUiSettings() = withContext(Dispatchers.IO) {
@@ -2115,8 +2161,7 @@ class WorkspaceViewModel(
     }
 
     /** 把当前界面状态翻译成引擎覆盖项。 */
-    private fun engineOverrides(): EngineOverrides {
-        val s = _state.value
+    private fun engineOverrides(s: WorkspaceUiState = _state.value): EngineOverrides {
         // 搜索后端：**有生效的服务就用它**，否则回落到免费后端（auto）。
         val activeService = runCatching { SearchServiceStore.active(getApplication()) }.getOrNull()
         val serviceKey = activeService?.let {
@@ -5905,15 +5950,28 @@ class WorkspaceViewModel(
     }
 
     fun completeOobe() {
-        OobeStore.markCompleted(getApplication())
-        _state.update { it.copy(oobeOpen = false) }
+        if (!_state.value.oobeOpen) return
+        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+    }
+
+    internal fun finishOobeFade() {
+        if (!_startup.compareAndSet(StartupPhase.OobeFade, StartupPhase.OobeLoading)) return
+        _state.update { it.copy(oobeOpen = false, apiConfig = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            if (runCatching { installer.isInstalled() }.getOrDefault(false)) {
-                installer.setupStorageLinks()
+            finishRuntimeStartup(StartupPhase.OobeLoading, StartupPhase.OobeReady, StartupPhase.OobeFailed) {
+                if (installer.isInstalled()) installer.setupStorageLinks()
+                ensureWorkspace()
+                syncActiveProfile()
+                prewarmRuntime()
             }
-            ensureWorkspace()
-            syncActiveProfile()
         }
+    }
+
+    internal fun enterAfterOobe() {
+        val phase = _startup.value
+        if (phase != StartupPhase.OobeReady && phase != StartupPhase.OobeFailed) return
+        OobeStore.markCompleted(getApplication())
+        _startup.value = if (phase == StartupPhase.OobeReady) StartupPhase.OobeReveal else StartupPhase.Idle
     }
 
     fun openEnvironment() {
