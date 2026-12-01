@@ -77,6 +77,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceGroup
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.theme.ZhiColors
+import com.zhizhu.zhicode.compose.theme.ZhiSpacing
 import com.zhizhu.zhicode.compose.ui.SidebarState
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
@@ -807,7 +808,7 @@ private fun SidebarRow(
                 tint = foreground,
                 modifier = Modifier.size(SidebarRowIconSize),
             )
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Text(
             text = label,
@@ -914,8 +915,8 @@ private fun SessionActionMenu(
     }
 }
 private val SidebarInset = 12.dp
-private val SidebarRowInsideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)
-private val SidebarRowMinHeight = M3eDimens.RowSingle
+private val SidebarRowInsideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+private val SidebarRowMinHeight = ZhiSpacing.minTouchTarget
 private val SessionRowMinHeight = M3eDimens.RowSingle
 private val SidebarRowIconSize = 20.dp
 private val SidebarRowCorner = 12.dp
