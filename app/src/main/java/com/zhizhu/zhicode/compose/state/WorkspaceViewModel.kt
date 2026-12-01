@@ -1594,6 +1594,7 @@ class WorkspaceViewModel(
             it.copy(
                 aboutOpen = false,
                 licensesOpen = false,
+                developersOpen = false,
                 privacyOpen = false,
                 updatePageOpen = false,
             )
@@ -1847,6 +1848,10 @@ class WorkspaceViewModel(
     fun closeLicenses() {
         _state.update { it.copy(licensesOpen = false) }
     }
+
+    fun openDevelopers() = _state.update { it.copy(developersOpen = true) }
+
+    fun closeDevelopers() = _state.update { it.copy(developersOpen = false) }
 
     fun openPrivacy() {
         _state.update { it.copy(privacyOpen = true) }

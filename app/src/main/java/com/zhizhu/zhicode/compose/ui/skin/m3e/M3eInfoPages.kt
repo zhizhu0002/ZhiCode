@@ -70,6 +70,8 @@ import com.zhizhu.zhicode.compose.model.THIRD_PARTY_LICENSES
 import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateUiState
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.DeveloperAvatar
+import com.zhizhu.zhicode.compose.ui.projectDevelopers
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.pages.updateNotesMarkdown
 import com.zhizhu.zhicode.compose.ui.rememberActionBusy
@@ -81,6 +83,7 @@ import kotlinx.coroutines.withContext
 fun M3eAboutPage(
     update: UpdateUiState,
     onBack: () -> Unit,
+    onOpenDevelopers: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -189,8 +192,7 @@ fun M3eAboutPage(
                         count = 4,
                         title = "开发者",
                         valueText = "zhizhu0002 · xc3",
-                        showChevron = false,
-                        onClick = { openUri(PROJECT_URL) },
+                        onClick = onOpenDevelopers,
                     )
                     M3eNavigationRow(
                         index = 1,
@@ -216,6 +218,52 @@ fun M3eAboutPage(
                         icon = ZhiIcons.lock,
                         onClick = onOpenPrivacy,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun M3eDevelopersPage(onBack: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val scheme = MaterialTheme.colorScheme
+    M3eSubPageScaffold(title = "开发者", onBack = onBack) { padding, _ ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp,
+            ),
+        ) {
+            item {
+                M3eSegmentedColumn {
+                    projectDevelopers.forEachIndexed { index, developer ->
+                        M3eSegmentedItem(
+                            index = index,
+                            count = projectDevelopers.size,
+                            onClick = { runCatching { uriHandler.openUri(developer.profileUrl) } },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                DeveloperAvatar(developer)
+                                Column(Modifier.weight(1f)) {
+                                    Text(developer.name, style = MaterialTheme.typography.bodyLarge)
+                                    if (developer.login != developer.name) {
+                                        Text(
+                                            "@${developer.login}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = scheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Icon(ZhiIcons.arrowRight, contentDescription = null)
+                            }
+                        }
+                    }
                 }
             }
         }

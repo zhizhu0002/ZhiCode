@@ -261,6 +261,7 @@ private fun ZhiCodeScreen(
                 live.updatePageOpen -> viewModel.closeUpdate()
                 live.privacyOpen -> viewModel.closePrivacy()
                 live.licensesOpen -> viewModel.closeLicenses()
+                live.developersOpen -> viewModel.closeDevelopers()
                 live.aboutOpen -> viewModel.closeAbout()
                 live.promptsOpen -> viewModel.closePrompts()
                 live.apiConfig != null -> viewModel.closeApiConfig()
@@ -339,6 +340,9 @@ private fun ZhiCodeScreen(
         entry<AppKey.Licenses>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.Licenses(viewModel = viewModel)
         }
+        entry<AppKey.Developers>(swipeDismiss = swipeBack) {
+            LocalZhiPageSet.current.Developers(viewModel = viewModel)
+        }
         entry<AppKey.Privacy>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.Privacy(viewModel = viewModel)
         }
@@ -392,6 +396,7 @@ internal fun buildAppBackStack(
     }
     if (state.aboutOpen) {
         add(AppKey.About)
+        if (state.developersOpen) add(AppKey.Developers)
         if (state.licensesOpen) add(AppKey.Licenses)
         if (state.privacyOpen) add(AppKey.Privacy)
         if (state.updatePageOpen) add(AppKey.Update)
@@ -433,6 +438,7 @@ internal sealed interface AppKey : NavKey {
     /** 关于页与第三方许可页。 */
     data object About : AppKey
     data object Licenses : AppKey
+    data object Developers : AppKey
 
     /** 隐私政策。与 [Licenses] 平级：都从关于页进，压在关于之上。 */
     data object Privacy : AppKey
