@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** M3E 弹窗外壳：标题 + 可选说明 + 滚动内容区 + 底部按钮。 */
@@ -34,6 +35,7 @@ internal fun M3eDialogShell(
     prompt: String? = null,
     titleAction: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    bodyMaxHeight: Dp = 440.dp,
     body: (@Composable (() -> Unit))? = null,
 ) {
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
@@ -67,7 +69,7 @@ internal fun M3eDialogShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 16.dp)
-                            .heightIn(max = 440.dp)
+                            .heightIn(max = bodyMaxHeight)
                             .verticalScroll(rememberScrollState()),
                     ) { body() }
                 }

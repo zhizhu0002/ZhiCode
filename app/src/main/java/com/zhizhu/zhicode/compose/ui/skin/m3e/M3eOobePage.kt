@@ -387,7 +387,8 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
         M3eDialogShell(
             title = "选择下载源",
             onDismissRequest = { mirrorDialogOpen = false },
-            prompt = "请选择安装 Ubuntu 24.04 运行环境的镜像源，点击后将立即开始下载安装：",
+            prompt = "选择后开始安装 Ubuntu 24.04。",
+            bodyMaxHeight = 200.dp,
             actions = {
                 TextButton(onClick = { mirrorDialogOpen = false }) { Text("取消") }
             },
@@ -399,8 +400,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                         count = UbuntuMirrorSource.entries.size,
                         title = mirror.displayName,
                         summary = mirror.summary,
-                        valueText = if (mirror == selected) "当前" else null,
-                        icon = ZhiIcons.cloud,
+                        icon = if (mirror == selected) ZhiIcons.check else ZhiIcons.cloud,
                         onClick = {
                             mirrorDialogOpen = false
                             viewModel.installRuntimeFromMirror(mirror.id)

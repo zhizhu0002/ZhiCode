@@ -756,9 +756,10 @@ private fun OobeRuntimeMirrorDialog(
         DialogShell(
             title = "选择下载源",
             groupBody = true,
+            bodyMaxHeight = 200.dp,
             prompt = {
                 Text(
-                    text = "请选择安装 Ubuntu 24.04 运行环境的镜像源，点击后将立即开始下载安装。",
+                    text = "选择后开始安装 Ubuntu 24.04。",
                     color = scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                 )

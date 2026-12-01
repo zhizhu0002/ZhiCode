@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Button
@@ -66,6 +68,7 @@ internal fun DialogShell(
     groupBody: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
     fillBody: Boolean = false,
+    bodyMaxHeight: Dp = Dp.Infinity,
     /** 底部按钮区。 */
     actions: @Composable RowScope.() -> Unit,
     body: @Composable () -> Unit,
@@ -105,6 +108,7 @@ internal fun DialogShell(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = bodyMaxHeight)
                     .verticalScroll(rememberScrollState()),
             ) {
                 body()
