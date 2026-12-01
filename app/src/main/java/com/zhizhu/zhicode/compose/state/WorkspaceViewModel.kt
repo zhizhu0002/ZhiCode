@@ -5885,6 +5885,10 @@ class WorkspaceViewModel(
             }
             OobeStep.RUNTIME -> {
                 if (!_state.value.runtimeReady || _state.value.runtimeInstalling) return
+                _state.update { it.copy(oobeStep = OobeStep.APPEARANCE) }
+            }
+            OobeStep.APPEARANCE -> {
+                persistThemeSettings()
                 _state.update { it.copy(oobeStep = OobeStep.MODEL) }
                 viewModelScope.launch(Dispatchers.IO) { syncActiveProfile() }
             }
@@ -5900,7 +5904,15 @@ class WorkspaceViewModel(
                 refreshOobePermissions()
                 _state.update { it.copy(oobeStep = OobeStep.PERMISSIONS) }
             }
-            OobeStep.MODEL -> _state.update { it.copy(oobeStep = OobeStep.RUNTIME) }
+            OobeStep.APPEARANCE -> _state.update { it.copy(oobeStep = OobeStep.RUNTIME) }
+            OobeStep.MODEL -> _state.update { it.copy(oobeStep = OobeStep.APPEARANCE) }
+        }
+    }
+
+    fun updateOobeTheme(transform: (com.zhizhu.zhicode.compose.data.ThemeSettings) ->
+        com.zhizhu.zhicode.compose.data.ThemeSettings) {
+        if (_state.value.oobeStep == OobeStep.APPEARANCE) {
+            updateThemeSettings(transform)
         }
     }
 

@@ -18,7 +18,8 @@ import java.io.File
 enum class OobeStep(val index: Int, val title: String) {
     PERMISSIONS(0, "系统权限"),
     RUNTIME(1, "运行环境"),
-    MODEL(2, "模型配置"),
+    APPEARANCE(2, "界面风格"),
+    MODEL(3, "模型配置"),
 }
 
 /** 当前设备权限与可选增强能力快照。 */

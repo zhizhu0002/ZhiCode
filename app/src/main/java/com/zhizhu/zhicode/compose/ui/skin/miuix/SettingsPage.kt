@@ -176,7 +176,7 @@ private fun AboutEntryPage(onNavigate: (String) -> Unit) {
     com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace.countRecompose("AboutEntryPage")
     SettingsIconEntry(
         title = "初始引导",
-        summary = "权限授权、运行环境与模型配置向导",
+        summary = "权限、运行环境、界面与模型",
         icon = ZhiIcons.runtime,
         plate = SettingsPlateColors.blue,
         onClick = { onNavigate("oobe") },

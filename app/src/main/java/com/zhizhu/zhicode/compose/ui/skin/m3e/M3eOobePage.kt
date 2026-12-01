@@ -20,12 +20,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -173,7 +175,8 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             Text(if (perms.allRequiredGranted) "权限已就绪" else "请授予基础权限", modifier = Modifier.weight(1f).padding(top = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Button(onClick = viewModel::advanceOobeStep, enabled = perms.allRequiredGranted) { Text("下一步") }
                         }
-                        OobeStep.RUNTIME -> {
+                        OobeStep.RUNTIME, OobeStep.APPEARANCE -> {
+                            val installing = activeStep == OobeStep.RUNTIME && state.runtimeInstalling
                             // M3E 连接式按钮组：首尾形状按位置配对，相邻角收窄
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -181,13 +184,13 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             ) {
                                 OutlinedButton(
                                     onClick = viewModel::goBackOobeStep,
-                                    enabled = !state.runtimeInstalling,
+                                    enabled = !installing,
                                     modifier = Modifier.weight(1f),
                                     shape = ButtonGroupDefaults.connectedLeadingButtonShape,
                                 ) { Text("上一步") }
                                 Button(
                                     onClick = viewModel::advanceOobeStep,
-                                    enabled = state.runtimeReady && !state.runtimeInstalling,
+                                    enabled = activeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing),
                                     modifier = Modifier.weight(1f),
                                     shape = ButtonGroupDefaults.connectedTrailingButtonShape,
                                 ) { Text("下一步") }
@@ -225,6 +228,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                         onClick = { viewModel.selectPreviousOobeStep(item) },
                         enabled = item.index <= step.index && !state.runtimeInstalling,
                         shape = SegmentedButtonDefaults.itemShape(index, OobeStep.entries.size),
+                        icon = {},
                         label = { Text(item.title, maxLines = 1) },
                     )
                 }
@@ -240,8 +244,13 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                 },
                 label = "m3eOobeStep",
             ) { activeStep ->
+                val stepModifier = Modifier.fillMaxSize()
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    if (activeStep == OobeStep.APPEARANCE) {
+                        stepModifier
+                    } else {
+                        stepModifier.verticalScroll(rememberScrollState())
+                    },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (activeStep) {
@@ -362,6 +371,14 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                                 onClick = viewModel::repairRuntime,
                             )
                         }
+                    }
+                }
+                OobeStep.APPEARANCE -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        m3eThemeSettingsItems(state.themeSettings, viewModel::updateOobeTheme, forOobe = true)
                     }
                 }
                 OobeStep.MODEL -> {

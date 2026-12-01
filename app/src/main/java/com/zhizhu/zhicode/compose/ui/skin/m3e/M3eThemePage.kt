@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -76,8 +77,6 @@ fun M3eThemePage(
     onDismiss: () -> Unit,
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-
     M3eSubPageScaffold(
         title = "主题设置",
         subtitle = ZhiPageSets.byId(theme.pageSetId).name,
@@ -90,232 +89,252 @@ fun M3eThemePage(
                 bottom = innerPadding.calculateBottomPadding() + 24.dp,
             ),
         ) {
-            item(key = "preview") {
-                Spacer(Modifier.height(16.dp))
-                ThemePreviewPhone(
-                    theme = theme,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+            m3eThemeSettingsItems(theme, onChange)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun LazyListScope.m3eThemeSettingsItems(
+    theme: ThemeSettings,
+    onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
+    forOobe: Boolean = false,
+) {
+    if (forOobe) pageSetItem(theme, onChange, showHeading = false)
+    item(key = "preview") {
+        Spacer(Modifier.height(16.dp))
+        ThemePreviewPhone(
+            theme = theme,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+    }
+
+    if (!forOobe) pageSetItem(theme, onChange, showHeading = true)
+
+    item(key = "mode") {
+        M3eSectionHeader("明暗外观")
+        val modes = listOf("跟随系统" to ThemeMode.SYSTEM, "浅色" to ThemeMode.LIGHT, "深色" to ThemeMode.DARK)
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            modes.forEachIndexed { index, (label, mode) ->
+                SegmentedButton(
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    selected = theme.mode == mode,
+                    onClick = { onChange { it.copy(mode = mode) } },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
-                Spacer(Modifier.height(20.dp))
             }
+        }
+    }
 
-            item(key = "pageSet") {
-                M3eSectionHeader("界面风格（UI 体系）")
-                val sets = ZhiPageSets.all
-                M3eSegmentedColumn {
-                    sets.forEachIndexed { idx, pageSet ->
-                        val selected = pageSet.id == theme.pageSetId
-                        val desc = when (pageSet.id) {
-                            "miuix" -> "HyperOS / 小米风格 Miuix 组件与模糊效果"
-                            "m3_expressive" -> "Google Material 3 Expressive 弹性动效、胶囊浮栏与分段圆角卡片"
-                            else -> ""
+    item(key = "color") {
+        M3eSectionHeader("颜色")
+        M3eSegmentedColumn {
+            val count = if (theme.dynamicColor) 4 else 2
+            M3eSwitchRow(
+                index = 0,
+                count = count,
+                title = "Monet 动态取色",
+                summary = "根据强调色生成整套动态色板",
+                checked = theme.dynamicColor,
+                onCheckedChange = { on -> onChange { it.copy(dynamicColor = on) } },
+                icon = ZhiIcons.layers,
+            )
+            M3ePresetPaletteCard(
+                index = 1,
+                count = count,
+                selectedId = theme.presetId,
+                onSelect = { preset ->
+                    onChange { it.copy(presetId = preset.id, customSeedArgb = null) }
+                },
+            )
+            if (theme.dynamicColor) {
+                val paletteStyles = ThemePaletteStyle.entries
+                M3eChoiceRow(
+                    index = 2,
+                    count = count,
+                    title = "调色板风格",
+                    options = paletteStyles.map { it.name },
+                    selectedIndex = paletteStyles.indexOfFirst { it.name == theme.paletteStyle }.coerceAtLeast(0),
+                    onSelect = { index ->
+                        paletteStyles.getOrNull(index)?.let { style ->
+                            onChange { it.copy(paletteStyle = style.name) }
                         }
-                        M3eSegmentedItem(
-                            index = idx,
-                            count = sets.size,
-                            containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
-                            onClick = { onChange { it.copy(pageSetId = pageSet.id) } },
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = selected, onClick = null)
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = pageSet.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
-                                    )
-                                    if (desc.isNotEmpty()) {
-                                        Text(
-                                            text = desc,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 2.dp),
-                                        )
-                                    }
-                                }
-                            }
+                    },
+                    icon = ZhiIcons.tune,
+                )
+                val specs = ThemeColorSpec.entries
+                M3eChoiceRow(
+                    index = 3,
+                    count = count,
+                    title = "颜色规范",
+                    options = specs.map { it.name },
+                    selectedIndex = specs.indexOfFirst { it.name == theme.colorSpec }.coerceAtLeast(0),
+                    onSelect = { index ->
+                        specs.getOrNull(index)?.let { spec ->
+                            onChange { it.copy(colorSpec = spec.name) }
                         }
-                    }
-                }
+                    },
+                    icon = ZhiIcons.theme,
+                )
             }
+        }
+    }
 
-            item(key = "mode") {
-                M3eSectionHeader("明暗外观")
-                val modes = listOf("跟随系统" to ThemeMode.SYSTEM, "浅色" to ThemeMode.LIGHT, "深色" to ThemeMode.DARK)
-                SingleChoiceSegmentedButtonRow(
+    item(key = "navigation") {
+        val scheme = MaterialTheme.colorScheme
+        M3eSectionHeader("导航栏")
+        val bottomMode = theme.tabBarPositionValue == TabBarPosition.BOTTOM
+        val navCount = when {
+            !bottomMode -> 1
+            theme.tabBarFloating -> 3
+            else -> 2
+        }
+        M3eSegmentedColumn {
+            M3eSegmentedItem(index = 0, count = navCount) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
                 ) {
-                    modes.forEachIndexed { index, (label, mode) ->
-                        SegmentedButton(
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                            selected = theme.mode == mode,
-                            onClick = { onChange { it.copy(mode = mode) } },
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
-            }
-
-            item(key = "color") {
-                M3eSectionHeader("颜色")
-                M3eSegmentedColumn {
-                    val count = if (theme.dynamicColor) 4 else 2
-                    M3eSwitchRow(
-                        index = 0,
-                        count = count,
-                        title = "Monet 动态取色",
-                        summary = "根据强调色生成整套动态色板",
-                        checked = theme.dynamicColor,
-                        onCheckedChange = { on -> onChange { it.copy(dynamicColor = on) } },
-                        icon = ZhiIcons.layers,
+                    Text(
+                        text = "导航栏位置",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                        modifier = Modifier.padding(bottom = 10.dp),
                     )
-                    M3ePresetPaletteCard(
-                        index = 1,
-                        count = count,
-                        selectedId = theme.presetId,
-                        onSelect = { preset ->
-                            onChange { it.copy(presetId = preset.id, customSeedArgb = null) }
-                        },
-                    )
-                    if (theme.dynamicColor) {
-                        val paletteStyles = ThemePaletteStyle.entries
-                        M3eChoiceRow(
-                            index = 2,
-                            count = count,
-                            title = "调色板风格",
-                            options = paletteStyles.map { it.name },
-                            selectedIndex = paletteStyles.indexOfFirst { it.name == theme.paletteStyle }.coerceAtLeast(0),
-                            onSelect = { index ->
-                                paletteStyles.getOrNull(index)?.let { style ->
-                                    onChange { it.copy(paletteStyle = style.name) }
-                                }
-                            },
-                            icon = ZhiIcons.tune,
-                        )
-                        val specs = ThemeColorSpec.entries
-                        M3eChoiceRow(
-                            index = 3,
-                            count = count,
-                            title = "颜色规范",
-                            options = specs.map { it.name },
-                            selectedIndex = specs.indexOfFirst { it.name == theme.colorSpec }.coerceAtLeast(0),
-                            onSelect = { index ->
-                                specs.getOrNull(index)?.let { spec ->
-                                    onChange { it.copy(colorSpec = spec.name) }
-                                }
-                            },
-                            icon = ZhiIcons.theme,
-                        )
-                    }
-                }
-            }
-
-            item(key = "navigation") {
-                M3eSectionHeader("导航栏")
-                val bottomMode = theme.tabBarPositionValue == TabBarPosition.BOTTOM
-                val navCount = when {
-                    !bottomMode -> 1
-                    theme.tabBarFloating -> 3
-                    else -> 2
-                }
-                M3eSegmentedColumn {
-                    M3eSegmentedItem(index = 0, count = navCount) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
-                        ) {
-                            Text(
-                                text = "导航栏位置",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = scheme.onSurface,
-                                modifier = Modifier.padding(bottom = 10.dp),
+                    val positions = TabBarPosition.entries
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        positions.forEachIndexed { idx, pos ->
+                            SegmentedButton(
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = positions.size),
+                                selected = theme.tabBarPositionValue == pos,
+                                onClick = { onChange { it.copy(tabBarPosition = pos.name) } },
+                                label = { Text(pos.label) },
                             )
-                            val positions = TabBarPosition.entries
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                positions.forEachIndexed { idx, pos ->
-                                    SegmentedButton(
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = positions.size),
-                                        selected = theme.tabBarPositionValue == pos,
-                                        onClick = { onChange { it.copy(tabBarPosition = pos.name) } },
-                                        label = { Text(pos.label) },
-                                    )
-                                }
-                            }
                         }
                     }
-                    AnimatedVisibility(
-                        visible = bottomMode,
-                        enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+                }
+            }
+            AnimatedVisibility(
+                visible = bottomMode,
+                enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                    expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    M3eSwitchRow(
+                        index = 1,
+                        count = navCount,
+                        title = "悬浮导航栏",
+                        summary = "开：MD3 Expressive 悬浮工具胶囊；关：底部导航栏",
+                        checked = theme.tabBarFloating,
+                        onCheckedChange = { on -> onChange { it.copy(tabBarFloating = on) } },
+                        icon = ZhiIcons.chat,
+                    )
+                    if (theme.tabBarFloating) {
+                        M3eSwitchRow(
+                            index = 2,
+                            count = navCount,
+                            title = "悬浮栏背景模糊",
+                            summary = "关闭后保留胶囊形态，改用 tonal 纯色底",
+                            checked = theme.floatingNavBlur,
+                            onCheckedChange = { on -> onChange { it.copy(floatingNavBlur = on) } },
+                            enabled = isRuntimeShaderSupported(),
+                            icon = ZhiIcons.layers,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    item(key = "effects") {
+        M3eSectionHeader("效果与缩放")
+        val shaderSupported = isRuntimeShaderSupported()
+        M3eSegmentedColumn {
+            M3eSwitchRow(
+                index = 0,
+                count = 2,
+                title = "顶部与底部模糊",
+                summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
+                checked = theme.blurEnabled,
+                onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
+                enabled = shaderSupported,
+                icon = ZhiIcons.layers,
+            )
+            M3eSliderRow(
+                index = 1,
+                count = 2,
+                title = "页面缩放",
+                summary = "调整全局界面密度，不影响系统字体设置",
+                value = theme.uiScale,
+                valueText = formatUiScale(theme.uiScale),
+                valueTextFor = { (it * 100f).roundToInt().toString() },
+                unit = "%",
+                dialogScale = 100f,
+                valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
+                commitValue = { scale -> onChange { it.copy(uiScale = clampUiScale(scale)) } },
+                icon = ZhiIcons.tune,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+private fun LazyListScope.pageSetItem(
+    theme: ThemeSettings,
+    onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
+    showHeading: Boolean,
+) {
+    item(key = "pageSet") {
+        val scheme = MaterialTheme.colorScheme
+        if (showHeading) M3eSectionHeader("界面风格（UI 体系）")
+        val sets = ZhiPageSets.all
+        M3eSegmentedColumn {
+            sets.forEachIndexed { idx, pageSet ->
+                val selected = pageSet.id == theme.pageSetId
+                val desc = when (pageSet.id) {
+                    "miuix" -> "HyperOS / 小米风格 Miuix 组件与模糊效果"
+                    "m3_expressive" -> "Google Material 3 Expressive 弹性动效、胶囊浮栏与分段圆角卡片"
+                    else -> ""
+                }
+                M3eSegmentedItem(
+                    index = idx,
+                    count = sets.size,
+                    containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+                    onClick = { onChange { it.copy(pageSetId = pageSet.id) } },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            M3eSwitchRow(
-                                index = 1,
-                                count = navCount,
-                                title = "悬浮导航栏",
-                                summary = "开：MD3 Expressive 悬浮工具胶囊；关：底部导航栏",
-                                checked = theme.tabBarFloating,
-                                onCheckedChange = { on -> onChange { it.copy(tabBarFloating = on) } },
-                                icon = ZhiIcons.chat,
+                        RadioButton(selected = selected, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = pageSet.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
                             )
-                            if (theme.tabBarFloating) {
-                                M3eSwitchRow(
-                                    index = 2,
-                                    count = navCount,
-                                    title = "悬浮栏背景模糊",
-                                    summary = "关闭后保留胶囊形态，改用 tonal 纯色底",
-                                    checked = theme.floatingNavBlur,
-                                    onCheckedChange = { on -> onChange { it.copy(floatingNavBlur = on) } },
-                                    enabled = isRuntimeShaderSupported(),
-                                    icon = ZhiIcons.layers,
+                            if (desc.isNotEmpty()) {
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
                         }
                     }
                 }
-            }
-
-            item(key = "effects") {
-                M3eSectionHeader("效果与缩放")
-                val shaderSupported = isRuntimeShaderSupported()
-                M3eSegmentedColumn {
-                    M3eSwitchRow(
-                        index = 0,
-                        count = 2,
-                        title = "顶部与底部模糊",
-                        summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
-                        checked = theme.blurEnabled,
-                        onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
-                        enabled = shaderSupported,
-                        icon = ZhiIcons.layers,
-                    )
-                    M3eSliderRow(
-                        index = 1,
-                        count = 2,
-                        title = "页面缩放",
-                        summary = "调整全局界面密度，不影响系统字体设置",
-                        value = theme.uiScale,
-                        valueText = formatUiScale(theme.uiScale),
-                        valueTextFor = { (it * 100f).roundToInt().toString() },
-                        unit = "%",
-                        dialogScale = 100f,
-                        valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
-                        commitValue = { scale -> onChange { it.copy(uiScale = clampUiScale(scale)) } },
-                        icon = ZhiIcons.tune,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
             }
         }
     }
