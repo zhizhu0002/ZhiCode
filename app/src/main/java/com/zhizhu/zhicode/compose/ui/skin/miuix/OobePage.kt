@@ -779,12 +779,6 @@ private fun OobeRuntimeMirrorDialog(
                     summaryColor = BasicComponentDefaults.summaryColor(
                         color = scheme.onSurfaceVariantSummary,
                     ),
-                    startAction = {
-                        SettingsIconPlate(
-                            icon = ZhiIcons.cloud,
-                            color = if (picked) SettingsPlateColors.blue else SettingsPlateColors.gray,
-                        )
-                    },
                     endActions = {
                         Icon(
                             painter = if (picked) ZhiIcons.done else ZhiIcons.arrowRight,

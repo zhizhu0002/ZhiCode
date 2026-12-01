@@ -8,12 +8,12 @@ enum class UbuntuMirrorSource(
 ) {
     TUNA(
         id = "tuna",
-        displayName = "清华大学 TUNA 镜像站",
+        displayName = "清华大学 TUNA",
         summary = "mirrors.tuna.tsinghua.edu.cn",
     ),
     USTC(
         id = "ustc",
-        displayName = "中科大 USTC 镜像站",
+        displayName = "中科大 USTC",
         summary = "mirrors.ustc.edu.cn",
     ),
     GITHUB(
