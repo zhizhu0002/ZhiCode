@@ -55,6 +55,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,6 +68,7 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -105,6 +107,8 @@ import com.zhizhu.zhicode.compose.ui.iconForTab
 import com.zhizhu.zhicode.compose.ui.core.navBarHideOnVerticalDrag
 import com.zhizhu.zhicode.compose.ui.debug.ZhiDebugHud
 
+internal val LocalM3eFixedBarInset = compositionLocalOf { 0.dp }
+
 /** M3E 主工作区，四种导航形态见实现。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -124,6 +128,8 @@ internal fun M3eWorkspacePage(
     LaunchedEffect(state.tab) { highlightedTab = state.tab }
 
     val showBottomNavigation = !wide && themeSettings.tabBarPositionValue == TabBarPosition.BOTTOM
+    val blurFixedBar = showBottomNavigation && !themeSettings.tabBarFloating && glassMain.supported
+    val floatingGlass = if (themeSettings.floatingNavBlur) glassMain else NoGlass
     val fileSelectionActive = !wide && (state.fileSelectionMode || state.fileSelection.isNotEmpty())
     val imeOpen = LocalImeMotion.current.imeVisible
     // 输入法弹出时导航栏淡出，透明度走 effects 轴
@@ -210,7 +216,11 @@ internal fun M3eWorkspacePage(
                 contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
                 topBar = {
                     if (!wide) {
-                        Surface(color = scheme.surfaceContainerLow, tonalElevation = 2.dp) {
+                        Surface(
+                            modifier = glassMain.blur(Modifier.fillMaxWidth(), RectangleShape),
+                            color = glassMain.surfaceColor(scheme.surfaceContainerLow),
+                            tonalElevation = 2.dp,
+                        ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 CenterAlignedTopAppBar(
                                     title = {
@@ -278,7 +288,8 @@ internal fun M3eWorkspacePage(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(scheme.surfaceContainer)
+                                    .then(glassMain.blur(Modifier, RectangleShape))
+                                    .background(glassMain.surfaceColor(scheme.surfaceContainer))
                                     .padding(bottom = navBarBottomInsetDp),
                             ) {
                                 M3eFileSelectionToolbar(
@@ -299,7 +310,10 @@ internal fun M3eWorkspacePage(
                                 )
                             }
                         } else {
-                            NavigationBar(containerColor = scheme.surfaceContainer) {
+                            NavigationBar(
+                                modifier = glassMain.blur(Modifier, RectangleShape),
+                                containerColor = glassMain.surfaceColor(scheme.surfaceContainer),
+                            ) {
                                 compactTabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = state.tab == tab,
@@ -322,11 +336,12 @@ internal fun M3eWorkspacePage(
                 val travelPx = with(LocalDensity.current) {
                     (FloatingNavBarHeight + FloatingNavBarGap + navBarBottomInsetDp + 16.dp).toPx()
                 }
+                val fixedBarInset = if (blurFixedBar) padding.calculateBottomPadding() else 0.dp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            bottom = if (showBottomNavigation && themeSettings.tabBarFloating) {
+                            bottom = if (blurFixedBar || (showBottomNavigation && themeSettings.tabBarFloating)) {
                                 0.dp
                             } else {
                                 padding.calculateBottomPadding()
@@ -335,7 +350,7 @@ internal fun M3eWorkspacePage(
                 ) {
                     CompositionLocalProvider(
                         LocalCompactTopInsetOverride provides padding.calculateTopPadding(),
-                        LocalFloatingNavInset provides floatingNavInset,
+                        LocalFloatingNavInset provides (floatingNavInset + fixedBarInset),
                         LocalBottomBarInset provides if (showBottomNavigation && themeSettings.tabBarFloating) {
                             0.dp
                         } else {
@@ -345,11 +360,12 @@ internal fun M3eWorkspacePage(
                         LocalNavBarTarget provides navBarHideTarget,
                         LocalNavBarScrollTick provides navBarScrollTick,
                         LocalNavBarTravelPx provides travelPx,
-                        LocalFloatingNavInsetShown provides floatingNavInsetShown,
+                        LocalFloatingNavInsetShown provides (floatingNavInsetShown + fixedBarInset),
+                        LocalM3eFixedBarInset provides fixedBarInset,
                     ) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
+                            modifier = glassMain.capture(Modifier.fillMaxSize())
+                                .background(scheme.surface)
                                 .navBarHideOnVerticalDrag(
                                     progress = navBarHideTarget,
                                     scrollTick = navBarScrollTick,
@@ -387,7 +403,7 @@ internal fun M3eWorkspacePage(
                             onDismiss = viewModel::clearMessage,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp)
+                                .padding(bottom = 8.dp + fixedBarInset)
                                 .offset {
                                     val visibleAvoidance = floatingNavInset.toPx() *
                                         (1f - navBarHideProgressState.value)
@@ -425,9 +441,13 @@ internal fun M3eWorkspacePage(
                                     onDismiss = viewModel::clearFileSelection,
                                 )
                             } else {
+                                val colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
                                 HorizontalFloatingToolbar(
                                     expanded = true,
-                                    colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                                    modifier = floatingGlass.blur(Modifier, FloatingToolbarDefaults.ContainerShape),
+                                    colors = colors.copy(
+                                        toolbarContainerColor = floatingGlass.surfaceColor(colors.toolbarContainerColor),
+                                    ),
                                 ) {
                                     compactTabs.forEach { tab ->
                                         ToggleButton(

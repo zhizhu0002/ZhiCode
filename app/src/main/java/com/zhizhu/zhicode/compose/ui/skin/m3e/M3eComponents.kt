@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import com.zhizhu.zhicode.compose.ui.rememberGlass
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
@@ -151,6 +153,7 @@ internal fun M3eSubPageScaffold(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val scheme = MaterialTheme.colorScheme
+    val glass = rememberGlass()
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -159,6 +162,7 @@ internal fun M3eSubPageScaffold(
         contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         topBar = {
             LargeFlexibleTopAppBar(
+                modifier = glass.blur(Modifier, RectangleShape),
                 title = {
                     Text(
                         text = title,
@@ -188,8 +192,8 @@ internal fun M3eSubPageScaffold(
                 },
                 actions = { actions() },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = scheme.surface,
-                    scrolledContainerColor = scheme.surfaceContainer,
+                    containerColor = glass.surfaceColor(scheme.surface),
+                    scrolledContainerColor = glass.surfaceColor(scheme.surfaceContainer),
                 ),
                 scrollBehavior = scrollBehavior,
             )
@@ -197,7 +201,9 @@ internal fun M3eSubPageScaffold(
         bottomBar = bottomBar,
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            content(innerPadding, scrollBehavior)
+            Box(modifier = glass.capture(Modifier.fillMaxSize()).background(scheme.surface)) {
+                content(innerPadding, scrollBehavior)
+            }
             PageFeedbackSlot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

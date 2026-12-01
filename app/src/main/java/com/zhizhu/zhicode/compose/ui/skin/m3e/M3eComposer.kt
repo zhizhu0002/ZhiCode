@@ -597,12 +597,11 @@ private fun M3eComposerShell(
     val scheme = MaterialTheme.colorScheme
     val floating = com.zhizhu.zhicode.compose.theme.LocalThemeSettings.current.floatingBar
     val inset = if (floating) M3eFloatingHorizontalInset(wide) else 0.dp
+    val shape = if (floating) MaterialTheme.shapes.extraLargeIncreased else RectangleShape
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = inset),
-        shape = if (floating) MaterialTheme.shapes.extraLargeIncreased else RectangleShape,
-        color = if (floating) scheme.surfaceContainer else scheme.surfaceContainerLow,
+        modifier = glass.blur(Modifier.fillMaxWidth().padding(horizontal = inset), shape),
+        shape = shape,
+        color = glass.surfaceColor(if (floating) scheme.surfaceContainer else scheme.surfaceContainerLow),
         contentColor = scheme.onSurface,
         // 玻璃开启时由 Glass 接管模糊；关闭时靠 tonal elevation 表达层级。
         tonalElevation = if (floating) 3.dp else 0.dp,
@@ -610,10 +609,6 @@ private fun M3eComposerShell(
     ) {
         content()
     }
-    // glass 参数在这里只用于「是否需要玻璃」的判定，实际模糊由外层工作区统一做；
-    // 这里保留参数是为了与 Miuix 版签名一致（调用方不用分叉）。
-    @Suppress("UNUSED_EXPRESSION")
-    glass
 }
 
 /** 悬浮层横向内缩，与 `floatingHorizontalInset` 同值。 */
