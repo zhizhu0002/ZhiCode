@@ -429,10 +429,10 @@ class WorkspaceViewModel(
     }
 
     private suspend fun initializeSessionState() {
+        val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
         val installed = installer.isInstalled()
         val mirrorId = installer.savedMirrorOrNull()?.id ?: ""
         _state.update { it.copy(runtimeReady = installed, ubuntuMirrorId = mirrorId) }
-        val recoveryError = runCatching { installer.recoverInterruptedInstall() }.exceptionOrNull()
         val oobeNeeded = OobeStore.isRequired(getApplication()) || !installed
         val showOobe = oobeNeeded || recoveryError != null
         val runtimeUpdate = if (showOobe) {

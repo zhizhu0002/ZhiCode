@@ -896,7 +896,7 @@ private fun initialSamples(): List<DebugItem> = listOf(
                     elapsedMs = 1_450,
                     kind = ToolKind.OTHER,
                     output = "rootfs: /data/user/0/com.zhizhu.code/files/debian\n" +
-                        "arch: aarch64\ndebian 12 + node22 + pi 1.6.1",
+                        "arch: aarch64\nUbuntu 24.04 + node22 + pi ${com.zhizhu.zhicode.RuntimeInstaller.PI_VERSION}",
                 ),
             ),
         ),

@@ -1,5 +1,7 @@
 package com.zhizhu.zhicode.compose.model
 
+import com.zhizhu.zhicode.RuntimeInstaller
+
 data class LicenseEntry(
     val name: String,
     val license: String,
@@ -82,12 +84,12 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
     LicenseEntry(
         name = "Ubuntu 24.04 容器镜像与内置 Node.js / Pi 运行时",
         license = "各组件各自的许可",
-        version = "Ubuntu 24.04 · Node 22 · Pi 1.6.1",
+        version = "Ubuntu 24.04 · Node 22 · Pi ${RuntimeInstaller.PI_VERSION}",
         group = "运行环境",
         author = "Canonical / Termux / OpenJS / Earendil Works",
         homepage = "https://github.com/earendil-works/pi",
         detail = "OOBE 引导从清华大学 TUNA、中科大 USTC 或 GitHub (termux/proot-distro) 按需云端下载 Ubuntu 24.04 LTS arm64 根文件系统，" +
-            "并叠加 APK 内置 Node.js v22.23.5（MIT）与 @earendil-works/pi-coding-agent 1.6.1（MIT），以独立子进程运行。",
+            "并叠加 APK 内置 Node.js v22.23.5（MIT）与 @earendil-works/pi-coding-agent ${RuntimeInstaller.PI_VERSION}（MIT），以独立子进程运行。",
     ),
     LicenseEntry(
         name = "XZ for Java (org.tukaani:xz)",

@@ -211,7 +211,7 @@ done
   - Ubuntu Base 24.04 (noble arm64) 清华 TUNA 镜像: https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/noble/release/
   - Ubuntu Base 24.04 (noble arm64) 中科大 USTC 镜像: https://mirrors.ustc.edu.cn/ubuntu-cdimage/ubuntu-base/releases/noble/release/
   - Termux proot-distro Ubuntu 24.04 GitHub Release: https://github.com/termux/proot-distro/releases/tag/v4.17.3
-  - Node.js v22.23.5 + @earendil-works/pi-coding-agent 1.6.1
+  - Node.js v22.23.5 + @earendil-works/pi-coding-agent 1.7.0: https://github.com/earendil-works/pi/releases/tag/v1.7.0
 
 许可 : 容器系统包及归档内各组件适用其原始许可（GPL / MIT / BSD / Apache-2.0 等），以独立子进程运行。
 
