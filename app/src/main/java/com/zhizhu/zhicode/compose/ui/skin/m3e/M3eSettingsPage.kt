@@ -305,7 +305,7 @@ fun M3eSettingsPage(
                         index = 0,
                         count = 2,
                         title = "初始引导",
-                        summary = "权限授权、运行环境与模型配置向导",
+                        summary = "权限、运行环境、界面与模型",
                         icon = ZhiIcons.runtime,
                         onClick = { onNavigate("oobe") },
                     )

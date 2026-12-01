@@ -20,12 +20,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -66,7 +68,6 @@ import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
-import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
 import rikka.shizuku.Shizuku
 
@@ -243,8 +244,13 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                 },
                 label = "m3eOobeStep",
             ) { activeStep ->
+                val stepModifier = Modifier.fillMaxSize()
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    if (activeStep == OobeStep.APPEARANCE) {
+                        stepModifier
+                    } else {
+                        stepModifier.verticalScroll(rememberScrollState())
+                    },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (activeStep) {
@@ -368,19 +374,11 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                     }
                 }
                 OobeStep.APPEARANCE -> {
-                    M3eSegmentedColumn {
-                        ZhiPageSets.all.forEachIndexed { index, set ->
-                            val selected = set.id == state.themeSettings.pageSetId
-                            M3eNavigationRow(
-                                index = index,
-                                count = ZhiPageSets.all.size,
-                                title = set.name,
-                                valueText = if (selected) "已选中" else null,
-                                icon = if (selected) ZhiIcons.check else ZhiIcons.theme,
-                                showChevron = false,
-                                onClick = { viewModel.selectOobePageSet(set.id) },
-                            )
-                        }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                    ) {
+                        m3eThemeSettingsItems(state.themeSettings, viewModel::updateOobeTheme, forOobe = true)
                     }
                 }
                 OobeStep.MODEL -> {

@@ -64,7 +64,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobePermissionsSnapshot
 import com.zhizhu.zhicode.compose.runtime.OobeStep
-import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
+import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
@@ -107,7 +107,7 @@ fun OobePage(
     onInstallRuntime: () -> Unit,
     onRepairRuntime: () -> Unit,
     onToggleRoot: (Boolean) -> Unit,
-    onSelectPageSet: (String) -> Unit,
+    onChangeTheme: ((ThemeSettings) -> ThemeSettings) -> Unit,
     onOpenApiConfig: () -> Unit,
     onSkipOrFinish: () -> Unit,
     onInstallMirror: (String) -> Unit = { mirrorId ->
@@ -523,26 +523,7 @@ fun OobePage(
                         }
                     }
                     OobeStep.APPEARANCE -> {
-                        item(key = "appearance") {
-                            SettingsGroup("界面风格") {
-                                ZhiPageSets.all.forEach { set ->
-                                    BasicComponent(
-                                        title = set.name,
-                                        endActions = {
-                                            if (set.id == state.themeSettings.pageSetId) {
-                                                Icon(
-                                                    painter = ZhiIcons.check,
-                                                    contentDescription = "已选中",
-                                                    tint = scheme.primary,
-                                                )
-                                            }
-                                        },
-                                        onClick = { onSelectPageSet(set.id) },
-                                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                    )
-                                }
-                            }
-                        }
+                        miuixThemeSettingsItems(state.themeSettings, onChangeTheme, forOobe = true)
                     }
                     OobeStep.MODEL -> {
                         item(key = "modelConfig") {

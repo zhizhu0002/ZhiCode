@@ -5909,9 +5909,10 @@ class WorkspaceViewModel(
         }
     }
 
-    fun selectOobePageSet(id: String) {
+    fun updateOobeTheme(transform: (com.zhizhu.zhicode.compose.data.ThemeSettings) ->
+        com.zhizhu.zhicode.compose.data.ThemeSettings) {
         if (_state.value.oobeStep == OobeStep.APPEARANCE) {
-            updateThemeSettings { it.copy(pageSetId = id) }
+            updateThemeSettings(transform)
         }
     }
 

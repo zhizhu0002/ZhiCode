@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -131,145 +132,162 @@ fun ThemePage(
                     modifier = Modifier.fillMaxHeight().overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding() + 16.dp),
                 ) {
-                    item(key = "preview") {
-                        Spacer(Modifier.height(32.dp))
-                        ThemePreviewPhone(theme = theme, modifier = Modifier.padding(horizontal = 12.dp))
-                        Spacer(Modifier.height(36.dp))
-                    }
-                    item(key = "mode") {
-                        TabRow(
-                            tabs = listOf("跟随系统", "浅色", "深色"),
-                            selectedTabIndex = ThemeMode.entries.indexOf(theme.mode).coerceIn(0, 2),
-                            onTabSelected = { index -> onChange { it.copy(mode = ThemeMode.entries[index]) } },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                            height = 48.dp,
-                        )
-                    }
-                    item(key = "monet") {
-                        SettingsGroup("颜色") {
-                            SettingsToggle(
-                                title = "Monet 动态取色",
-                                checked = theme.dynamicColor,
-                                onCheckedChange = { on -> onChange { it.copy(dynamicColor = on) } },
-                                summary = "根据强调色生成整套动态色板",
-                                icon = ZhiIcons.layers,
-                                plate = SettingsPlateColors.purple,
-                            )
-                            PresetRow(
-                                selectedId = theme.presetId,
-                                onSelect = { preset -> onChange { it.copy(presetId = preset.id, customSeedArgb = null) } },
-                            )
-                            ColoredCascade(visible = theme.dynamicColor) {
-                                Column {
-                                    val paletteStyles = ThemePaletteStyle.entries
-                                    OverlayDropdownPreference(
-                                        title = "调色板风格", items = paletteStyles.map { it.name },
-                                        selectedIndex = paletteStyles.indexOfFirst { it.name == theme.paletteStyle }.coerceAtLeast(0),
-                                        renderInRootScaffold = false, onSelectedIndexChange = { index -> paletteStyles.getOrNull(index)?.let { style -> onChange { it.copy(paletteStyle = style.name) } } },
-                                    )
-                                    val specs = ThemeColorSpec.entries
-                                    OverlayDropdownPreference(
-                                        title = "颜色规范", items = specs.map { it.name },
-                                        selectedIndex = specs.indexOfFirst { it.name == theme.colorSpec }.coerceAtLeast(0),
-                                        renderInRootScaffold = false, onSelectedIndexChange = { index -> specs.getOrNull(index)?.let { spec -> onChange { it.copy(colorSpec = spec.name) } } },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item(key = "navigation") {
-                        SettingsGroup("NavigationBar") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "NavigationBar 位置",
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                ZhiSegmentedTabs(
-                                    tabs = TabBarPosition.entries.map { it.label },
-                                    selectedIndex = TabBarPosition.entries.indexOf(theme.tabBarPositionValue),
-                                    onSelect = { index -> TabBarPosition.entries.getOrNull(index)?.let { pos -> onChange { it.copy(tabBarPosition = pos.name) } } },
-                                    modifier = Modifier.width(160.dp), matchWidth = true,
-                                )
-                            }
-                            ColoredCascade(visible = theme.tabBarPositionValue == TabBarPosition.BOTTOM) {
-                                SettingsToggle(
-                                    title = "悬浮 NavigationBar", checked = theme.tabBarFloating,
-                                    onCheckedChange = { on -> onChange { it.copy(tabBarFloating = on) } },
-                                    summary = "开：液态玻璃悬浮胶囊；关：Miuix 固定 NavigationBar",
-                                    icon = ZhiIcons.chat, plate = SettingsPlateColors.blue,
-                                )
-                                ColoredCascade(visible = theme.tabBarFloating) {
-                                    SettingsToggle(
-                                        title = "悬浮栏背景模糊", checked = theme.floatingNavBlur,
-                                        onCheckedChange = { on -> onChange { it.copy(floatingNavBlur = on) } },
-                                        summary = "关闭后保留胶囊形态，改用纯色底",
-                                        enabled = isRuntimeShaderSupported(), icon = ZhiIcons.layers, plate = SettingsPlateColors.purple,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item(key = "effects") {
-                        SettingsGroup("效果") {
-                            val shaderSupported = isRuntimeShaderSupported()
-                            SettingsToggle(
-                                title = "顶部与底部模糊", checked = theme.blurEnabled,
-                                onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
-                                summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
-                                enabled = shaderSupported, icon = ZhiIcons.layers, plate = SettingsPlateColors.blue,
-                            )
-                            /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
-                        }
-                    }
-                    item(key = "pageSet") {
-                        SettingsGroup("界面风格（UI 体系）") {
-                            val sets = ZhiPageSets.all
-                            sets.forEach { set ->
-                                val selected = set.id == theme.pageSetId
-                                top.yukonga.miuix.kmp.basic.BasicComponent(
-                                    title = set.name,
-                                    summary = when (set.id) {
-                                        "miuix" -> "小米风格 Miuix（当前工程默认）"
-                                        "m3_expressive" -> "Material 3 Expressive（弹性动效与分段圆角卡片）"
-                                        else -> null
-                                    },
-                                    endActions = {
-                                        if (selected) {
-                                            Icon(
-                                                painter = ZhiIcons.check,
-                                                contentDescription = "已选中",
-                                                tint = MiuixTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    },
-                                    onClick = { onChange { it.copy(pageSetId = set.id) } },
-                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                )
-                            }
-                        }
-                    }
-                    item(key = "scale") {
-                        SettingsGroup("界面缩放") {
-                            SettingsSliderRow(
-                                title = "页面缩放", summary = "调整全局界面密度，不影响系统字体设置",
-                                value = theme.uiScale, valueText = formatUiScale(theme.uiScale),
-                                valueTextFor = { "${Math.round(it * 100f)}" }, unit = "%",
-                                dialogScale = 100f,
-                                onValueChange = { }, commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
-                                valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
-                                showKeyPoints = true, keyPoints = listOf(UI_SCALE_MIN, 1f, UI_SCALE_MAX), magnetThreshold = 0.01f,
-                            )
-                        }
-                    }
+                    miuixThemeSettingsItems(theme, onChange)
                     item(key = "bottomSpace") { Spacer(Modifier.height(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)) }
                 }
             }
             PageFeedbackSlot(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+internal fun LazyListScope.miuixThemeSettingsItems(
+    theme: ThemeSettings,
+    onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
+    forOobe: Boolean = false,
+) {
+    if (forOobe) pageSetItem(theme, onChange, showHeading = false)
+    item(key = "preview") {
+        Spacer(Modifier.height(32.dp))
+        ThemePreviewPhone(theme = theme, modifier = Modifier.padding(horizontal = 12.dp))
+        Spacer(Modifier.height(36.dp))
+    }
+    item(key = "mode") {
+        TabRow(
+            tabs = listOf("跟随系统", "浅色", "深色"),
+            selectedTabIndex = ThemeMode.entries.indexOf(theme.mode).coerceIn(0, 2),
+            onTabSelected = { index -> onChange { it.copy(mode = ThemeMode.entries[index]) } },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            height = 48.dp,
+        )
+    }
+    item(key = "monet") {
+        SettingsGroup("颜色") {
+            SettingsToggle(
+                title = "Monet 动态取色",
+                checked = theme.dynamicColor,
+                onCheckedChange = { on -> onChange { it.copy(dynamicColor = on) } },
+                summary = "根据强调色生成整套动态色板",
+                icon = ZhiIcons.layers,
+                plate = SettingsPlateColors.purple,
+            )
+            PresetRow(
+                selectedId = theme.presetId,
+                onSelect = { preset -> onChange { it.copy(presetId = preset.id, customSeedArgb = null) } },
+            )
+            ColoredCascade(visible = theme.dynamicColor) {
+                Column {
+                    val paletteStyles = ThemePaletteStyle.entries
+                    OverlayDropdownPreference(
+                        title = "调色板风格", items = paletteStyles.map { it.name },
+                        selectedIndex = paletteStyles.indexOfFirst { it.name == theme.paletteStyle }.coerceAtLeast(0),
+                        renderInRootScaffold = false, onSelectedIndexChange = { index -> paletteStyles.getOrNull(index)?.let { style -> onChange { it.copy(paletteStyle = style.name) } } },
+                    )
+                    val specs = ThemeColorSpec.entries
+                    OverlayDropdownPreference(
+                        title = "颜色规范", items = specs.map { it.name },
+                        selectedIndex = specs.indexOfFirst { it.name == theme.colorSpec }.coerceAtLeast(0),
+                        renderInRootScaffold = false, onSelectedIndexChange = { index -> specs.getOrNull(index)?.let { spec -> onChange { it.copy(colorSpec = spec.name) } } },
+                    )
+                }
+            }
+        }
+    }
+    item(key = "navigation") {
+        SettingsGroup("NavigationBar") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "NavigationBar 位置",
+                    color = MiuixTheme.colorScheme.onSurface,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ZhiSegmentedTabs(
+                    tabs = TabBarPosition.entries.map { it.label },
+                    selectedIndex = TabBarPosition.entries.indexOf(theme.tabBarPositionValue),
+                    onSelect = { index -> TabBarPosition.entries.getOrNull(index)?.let { pos -> onChange { it.copy(tabBarPosition = pos.name) } } },
+                    modifier = Modifier.width(160.dp), matchWidth = true,
+                )
+            }
+            ColoredCascade(visible = theme.tabBarPositionValue == TabBarPosition.BOTTOM) {
+                SettingsToggle(
+                    title = "悬浮 NavigationBar", checked = theme.tabBarFloating,
+                    onCheckedChange = { on -> onChange { it.copy(tabBarFloating = on) } },
+                    summary = "开：液态玻璃悬浮胶囊；关：Miuix 固定 NavigationBar",
+                    icon = ZhiIcons.chat, plate = SettingsPlateColors.blue,
+                )
+                ColoredCascade(visible = theme.tabBarFloating) {
+                    SettingsToggle(
+                        title = "悬浮栏背景模糊", checked = theme.floatingNavBlur,
+                        onCheckedChange = { on -> onChange { it.copy(floatingNavBlur = on) } },
+                        summary = "关闭后保留胶囊形态，改用纯色底",
+                        enabled = isRuntimeShaderSupported(), icon = ZhiIcons.layers, plate = SettingsPlateColors.purple,
+                    )
+                }
+            }
+        }
+    }
+    item(key = "effects") {
+        SettingsGroup("效果") {
+            val shaderSupported = isRuntimeShaderSupported()
+            SettingsToggle(
+                title = "顶部与底部模糊", checked = theme.blurEnabled,
+                onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
+                summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
+                enabled = shaderSupported, icon = ZhiIcons.layers, plate = SettingsPlateColors.blue,
+            )
+            /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
+        }
+    }
+    if (!forOobe) pageSetItem(theme, onChange, showHeading = true)
+    item(key = "scale") {
+        SettingsGroup("界面缩放") {
+            SettingsSliderRow(
+                title = "页面缩放", summary = "调整全局界面密度，不影响系统字体设置",
+                value = theme.uiScale, valueText = formatUiScale(theme.uiScale),
+                valueTextFor = { "${Math.round(it * 100f)}" }, unit = "%",
+                dialogScale = 100f,
+                onValueChange = { }, commitValue = { scale -> onChange { it.copy(uiScale = scale) } },
+                valueRange = UI_SCALE_MIN..UI_SCALE_MAX,
+                showKeyPoints = true, keyPoints = listOf(UI_SCALE_MIN, 1f, UI_SCALE_MAX), magnetThreshold = 0.01f,
+            )
+        }
+    }
+}
+
+private fun LazyListScope.pageSetItem(
+    theme: ThemeSettings,
+    onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
+    showHeading: Boolean,
+) {
+    item(key = "pageSet") {
+        SettingsGroup(if (showHeading) "界面风格（UI 体系）" else null) {
+            val sets = ZhiPageSets.all
+            sets.forEach { set ->
+                val selected = set.id == theme.pageSetId
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = set.name,
+                    summary = when (set.id) {
+                        "miuix" -> "小米风格 Miuix（当前工程默认）"
+                        "m3_expressive" -> "Material 3 Expressive（弹性动效与分段圆角卡片）"
+                        else -> null
+                    },
+                    endActions = {
+                        if (selected) {
+                            Icon(
+                                painter = ZhiIcons.check,
+                                contentDescription = "已选中",
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = { onChange { it.copy(pageSetId = set.id) } },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
         }
     }
 }
