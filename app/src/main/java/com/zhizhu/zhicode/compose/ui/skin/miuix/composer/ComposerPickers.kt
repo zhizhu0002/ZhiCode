@@ -73,6 +73,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiTextDropdownChip
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.pi.PiModelConfig
+import com.zhizhu.zhicode.pi.PiThinkingLevel
 import com.zhizhu.zhicode.pi.clampThinkingLevel
 import com.zhizhu.zhicode.pi.resolveMenuThinkingLevels
 import kotlin.math.roundToInt
@@ -374,20 +375,7 @@ internal fun ModelThinkingPopupMenu(
                 val levels = resolveMenuThinkingLevels(model)
                 val multiTier = levels.size > 1
                 val current = model.id == shown.currentModelId
-                val summary = buildString {
-                    append("${model.contextWindow / 1000}K")
-                    if (model.supportsImage) append(" · 视觉")
-                    if (multiTier) {
-                        val active = if (current) {
-                            clampThinkingLevel(levels, shown.currentEffort.toPiLevel()).id
-                        } else {
-                            levels.joinToString("/") { it.id }
-                        }
-                        append(" · ").append(active)
-                    } else {
-                        append(" · 非推理")
-                    }
-                }
+                val summary = modelPickerSummary(model, current, shown.currentEffort, levels)
                 ZhiMenuItem(
                     text = model.name.ifBlank { model.id },
                     summary = summary,
@@ -407,6 +395,29 @@ internal fun ModelThinkingPopupMenu(
         }
     }
     ComposerPickerMenu(groups, picker != null, maxMenuHeight, onDismiss, collapseOnSelection = false, submenuId = subModel?.id)
+}
+
+internal fun modelPickerSummary(
+    model: PiModelConfig,
+    current: Boolean,
+    currentEffort: EffortLevel,
+    levels: List<PiThinkingLevel> = resolveMenuThinkingLevels(model),
+): String {
+    val nonReasoning = !model.reasoning || (levels.size == 1 && levels.first() == PiThinkingLevel.OFF)
+    return buildString {
+        append("${model.contextWindow / 1000}K")
+        if (model.supportsImage) append(" · 视觉")
+        if (nonReasoning) {
+            append(" · 非推理")
+        } else {
+            val active = if (current) {
+                clampThinkingLevel(levels, currentEffort.toPiLevel()).id
+            } else {
+                levels.joinToString("/") { it.id }
+            }
+            append(" · ").append(active)
+        }
+    }
 }
 
 @Composable
