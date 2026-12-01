@@ -372,23 +372,19 @@ internal fun buildAppBackStack(
         return@buildList
     }
     add(AppKey.Workspace)
-    if (state.uiDebugOpen) {
-        add(AppKey.UiDebug)
-    } else {
-        if (state.settingsOpen) add(SettingsKey.Hub)
-        if (!state.oobeOpen) {
-            when {
-                state.apiConfig != null -> add(SettingsKey.Api)
-                state.mcpConfig != null -> add(SettingsKey.Mcp)
-                state.searchServices != null -> add(SettingsKey.Search)
-                state.skills != null -> add(SettingsKey.Skills)
-                state.roleCards != null -> add(SettingsKey.RoleCards)
-                state.memory != null -> add(SettingsKey.Memory)
-                state.themePageOpen -> add(SettingsKey.Theme)
-                state.chatDisplayOpen -> add(SettingsKey.ChatDisplay)
-            }
-            if (state.promptsOpen) add(SettingsKey.Prompts)
+    if (state.settingsOpen) add(SettingsKey.Hub)
+    if (!state.oobeOpen) {
+        when {
+            state.apiConfig != null -> add(SettingsKey.Api)
+            state.mcpConfig != null -> add(SettingsKey.Mcp)
+            state.searchServices != null -> add(SettingsKey.Search)
+            state.skills != null -> add(SettingsKey.Skills)
+            state.roleCards != null -> add(SettingsKey.RoleCards)
+            state.memory != null -> add(SettingsKey.Memory)
+            state.themePageOpen -> add(SettingsKey.Theme)
+            state.chatDisplayOpen -> add(SettingsKey.ChatDisplay)
         }
+        if (state.promptsOpen) add(SettingsKey.Prompts)
     }
     if (state.aboutOpen) {
         add(AppKey.About)
@@ -396,6 +392,7 @@ internal fun buildAppBackStack(
         if (state.privacyOpen) add(AppKey.Privacy)
         if (state.updatePageOpen) add(AppKey.Update)
     }
+    if (state.uiDebugOpen) add(AppKey.UiDebug)
     if (state.oobeOpen) {
         add(AppKey.Oobe)
         if (state.apiConfig != null) add(SettingsKey.Api)
