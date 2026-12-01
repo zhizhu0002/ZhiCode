@@ -9,14 +9,19 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,8 +68,12 @@ import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
+import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
@@ -80,6 +89,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -98,6 +108,10 @@ fun OobePage(
     onToggleRoot: (Boolean) -> Unit,
     onOpenApiConfig: () -> Unit,
     onSkipOrFinish: () -> Unit,
+    onInstallMirror: (String) -> Unit = { mirrorId ->
+        onSelectRuntimeMirror(mirrorId)
+        onInstallRuntime()
+    },
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
@@ -116,6 +130,7 @@ fun OobePage(
     var shizukuHint by remember { mutableStateOf<String?>(null) }
     var storagePromptTried by remember { mutableStateOf(false) }
     var notifPromptTried by remember { mutableStateOf(false) }
+    var mirrorDialogOpen by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val onPerm = Shizuku.OnRequestPermissionResultListener { _, _ -> onRefreshPermissions() }
@@ -170,8 +185,12 @@ fun OobePage(
     val step = state.oobeStep
     val perms = state.oobePermissions
     val hasActiveApi = state.profileName != "未配置" && state.modelLabel != "未设置"
+    val selectedRuntimeMirror = UbuntuMirrorSource.findById(state.ubuntuMirrorId)
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(step) { keyboardController?.hide() }
+    LaunchedEffect(state.runtimeInstalling) {
+        if (state.runtimeInstalling) mirrorDialogOpen = false
+    }
 
     Scaffold(
         topBar = {
@@ -403,156 +422,100 @@ fun OobePage(
                         }
                     }
                     OobeStep.RUNTIME -> {
-                        val selectedMirror = UbuntuMirrorSource.findById(state.ubuntuMirrorId)
+                        val selectedMirror = selectedRuntimeMirror
                         item(key = "runtimeInstall") {
-                            var showReinstallOptions by remember(state.runtimeReady, state.runtimeInstalling) {
-                                mutableStateOf(false)
-                            }
                             SettingsGroup("Ubuntu 24.04 运行环境") {
+                                val animatedProgress by animateFloatAsState(
+                                    targetValue = (state.runtimeProgress.coerceIn(0, 100)) / 100f,
+                                    animationSpec = ZhiMotion.progressSpec,
+                                    label = "oobeRuntimeProgress",
+                                )
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clickable(enabled = !state.runtimeInstalling) {
+                                            mirrorDialogOpen = true
+                                        }
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         SettingsIconPlate(
-                                            icon = if (state.runtimeReady) ZhiIcons.done else ZhiIcons.runtime,
-                                            color = if (state.runtimeReady) SettingsPlateColors.green else SettingsPlateColors.blue,
+                                            icon = if (state.runtimeReady && !state.runtimeInstalling) ZhiIcons.done else ZhiIcons.runtime,
+                                            color = if (state.runtimeReady && !state.runtimeInstalling) SettingsPlateColors.green else SettingsPlateColors.blue,
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = if (state.runtimeReady && !state.runtimeInstalling) {
-                                                    "Ubuntu 24.04 运行环境安装完成"
-                                                } else if (state.runtimeInstalling) {
-                                                    "正在从 ${selectedMirror?.displayName ?: "云端"} 下载安装"
-                                                } else {
-                                                    "请选择 Ubuntu 24.04 下载源"
+                                                text = when {
+                                                    state.runtimeInstalling -> "正在从 ${selectedMirror?.displayName ?: "云端"} 下载安装"
+                                                    state.runtimeReady -> "Ubuntu 24.04 运行环境已就绪"
+                                                    else -> "Ubuntu 24.04 运行环境"
                                                 },
                                                 color = if (state.runtimeReady && !state.runtimeInstalling) scheme.primary else scheme.onBackground,
                                                 fontSize = MiuixTheme.textStyles.headline2.fontSize,
                                                 fontWeight = FontWeight.Medium,
                                             )
                                             Text(
-                                                text = if (state.runtimeReady && !state.runtimeInstalling) {
-                                                    selectedMirror?.let { "下载源：${it.displayName} · 内置 Node.js + Pi 已就绪，请点击「下一步」" }
-                                                        ?: "Ubuntu 24.04 + 内置 Node.js + Pi 已就绪，请点击「下一步」"
-                                                } else {
-                                                    RuntimeInstaller.BOOTSTRAP_SOURCE
+                                                text = when {
+                                                    state.runtimeInstalling -> "${state.runtimeProgress}% · ${state.runtimeMessage.ifBlank { RuntimeInstaller.BOOTSTRAP_SOURCE }}"
+                                                    state.runtimeReady -> selectedMirror?.let { "下载源：${it.displayName} · 内置 Node.js + Pi 已就绪" }
+                                                        ?: "Ubuntu 24.04 + 内置 Node.js + Pi 已就绪"
+                                                    state.runtimeMessage.isNotBlank() -> state.runtimeMessage
+                                                    else -> RuntimeInstaller.BOOTSTRAP_SOURCE
                                                 },
                                                 color = scheme.onSurfaceVariantSummary,
                                                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                                             )
                                         }
-                                        Icon(
-                                            painter = if (state.runtimeReady && !state.runtimeInstalling) ZhiIcons.done else ZhiIcons.pending,
-                                            contentDescription = null,
-                                            tint = if (state.runtimeReady && !state.runtimeInstalling) scheme.primary else scheme.onSurfaceVariantSummary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        if (state.runtimeReady && !state.runtimeInstalling) {
+                                            SecondaryButton(
+                                                text = "重装",
+                                                onClick = { mirrorDialogOpen = true },
+                                            )
+                                        } else {
+                                            PrimaryButton(
+                                                text = if (state.runtimeInstalling) "${state.runtimeProgress}%" else "安装",
+                                                onClick = { mirrorDialogOpen = true },
+                                                enabled = !state.runtimeInstalling,
+                                            )
+                                        }
                                     }
-
-                                    if (state.runtimeInstalling) {
-                                        Spacer(Modifier.height(14.dp))
-                                        LinearProgressIndicator(
-                                            progress = (state.runtimeProgress.coerceIn(0, 100)) / 100f,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp),
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = "${state.runtimeProgress}% · ${state.runtimeMessage}",
-                                            color = scheme.onSurfaceVariantSummary,
-                                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                        )
-                                    } else if (!state.runtimeReady && state.runtimeMessage.isNotBlank()) {
-                                        Spacer(Modifier.height(10.dp))
-                                        Text(
-                                            text = state.runtimeMessage,
-                                            color = scheme.onSurfaceVariantSummary,
-                                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                        )
+                                    AnimatedVisibility(
+                                        visible = state.runtimeInstalling,
+                                        enter = expandVertically(animationSpec = ZhiMotion.sizeSpec) + fadeIn(animationSpec = ZhiMotion.fadeInSpec),
+                                        exit = shrinkVertically(animationSpec = ZhiMotion.sizeSpec) + fadeOut(animationSpec = ZhiMotion.fadeOutSpec),
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Spacer(Modifier.height(14.dp))
+                                            LinearProgressIndicator(
+                                                progress = animatedProgress,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp),
+                                            )
+                                        }
                                     }
                                 }
-
-                                if (!state.runtimeInstalling) {
-                                    if (!state.runtimeReady || showReinstallOptions) {
-                                        UbuntuMirrorSource.entries.forEach { mirror ->
-                                            val picked = mirror == selectedMirror
-                                            BasicComponent(
-                                                title = mirror.displayName,
-                                                titleColor = BasicComponentDefaults.titleColor(
-                                                    color = if (picked) scheme.primary else scheme.onBackground,
-                                                ),
-                                                summary = mirror.summary,
-                                                summaryColor = BasicComponentDefaults.summaryColor(
-                                                    color = scheme.onSurfaceVariantSummary,
-                                                ),
-                                                startAction = {
-                                                    SettingsIconPlate(
-                                                        icon = ZhiIcons.cloud,
-                                                        color = if (picked) SettingsPlateColors.blue else SettingsPlateColors.gray,
-                                                    )
-                                                },
-                                                endActions = {
-                                                    if (picked) {
-                                                        Icon(
-                                                            painter = ZhiIcons.done,
-                                                            contentDescription = null,
-                                                            tint = scheme.primary,
-                                                            modifier = Modifier.size(18.dp),
-                                                        )
-                                                    }
-                                                },
-                                                onClick = { onSelectRuntimeMirror(mirror.id) },
-                                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                AnimatedVisibility(
+                                    visible = state.runtimeReady && !state.runtimeInstalling,
+                                    enter = expandVertically(animationSpec = ZhiMotion.sizeSpec) + fadeIn(animationSpec = ZhiMotion.fadeInSpec),
+                                    exit = shrinkVertically(animationSpec = ZhiMotion.sizeSpec) + fadeOut(animationSpec = ZhiMotion.fadeOutSpec),
+                                ) {
+                                    BasicComponent(
+                                        title = "校准挂载链接与配置",
+                                        summary = "校验容器路径并修复共享存储链接",
+                                        onClick = onRepairRuntime,
+                                        endActions = {
+                                            Icon(
+                                                painter = ZhiIcons.arrowRight,
+                                                contentDescription = null,
+                                                tint = scheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.size(18.dp),
                                             )
-                                        }
-                                    }
-
-                                    if (!state.runtimeReady) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        ) {
-                                            PrimaryButton(
-                                                text = selectedMirror?.let { "从 ${it.displayName} 下载并安装" }
-                                                    ?: "请先在上方选择下载源",
-                                                onClick = onInstallRuntime,
-                                                enabled = selectedMirror != null,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-                                    } else {
-                                        if (showReinstallOptions) {
-                                            BasicComponent(
-                                                title = "校准挂载链接与配置",
-                                                summary = "校验容器路径并修复共享存储链接",
-                                                onClick = onRepairRuntime,
-                                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                            )
-                                            BasicComponent(
-                                                title = selectedMirror?.let { "使用 ${it.displayName} 重新下载安装" }
-                                                    ?: "选择上方下载源后重新下载安装",
-                                                summary = "保留 /root 工作区，重新拉取 Ubuntu 24.04 系统层",
-                                                enabled = selectedMirror != null,
-                                                onClick = onInstallRuntime,
-                                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                            )
-                                        }
-                                        BasicComponent(
-                                            title = if (showReinstallOptions) "收起维护与重装选项" else "维护 / 切换镜像重新安装",
-                                            summary = if (showReinstallOptions) {
-                                                "折叠下载源与校准入口"
-                                            } else {
-                                                "仅在环境异常或需更换镜像源时使用"
-                                            },
-                                            onClick = { showReinstallOptions = !showReinstallOptions },
-                                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                        )
-                                    }
+                                        },
+                                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    )
                                 }
                             }
                         }
@@ -593,6 +556,15 @@ fun OobePage(
                 }
             }
             PageFeedbackSlot(modifier = Modifier.align(Alignment.BottomCenter))
+            OobeRuntimeMirrorDialog(
+                visible = mirrorDialogOpen,
+                selectedMirror = selectedRuntimeMirror,
+                onDismiss = { mirrorDialogOpen = false },
+                onPickMirror = { mirror ->
+                    mirrorDialogOpen = false
+                    onInstallMirror(mirror.id)
+                },
+            )
         }
     }
 }
@@ -757,6 +729,72 @@ private fun OobeBottomBar(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OobeRuntimeMirrorDialog(
+    visible: Boolean,
+    selectedMirror: UbuntuMirrorSource?,
+    onDismiss: () -> Unit,
+    onPickMirror: (UbuntuMirrorSource) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    var shown by remember { mutableStateOf(visible) }
+    if (visible) shown = true
+    OverlayDialog(
+        show = visible,
+        onDismissRequest = onDismiss,
+        largeScreen = true,
+        maxWidth = ZhiDialogWidth.Regular,
+        outsideMargin = DialogWideOutsideMargin,
+        insideMargin = DialogWideInsideMargin,
+    ) {
+        if (!shown) return@OverlayDialog
+        DialogShell(
+            title = "选择下载源",
+            groupBody = true,
+            prompt = {
+                Text(
+                    text = "请选择安装 Ubuntu 24.04 运行环境的镜像源，点击后将立即开始下载安装。",
+                    color = scheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                )
+            },
+            actions = {
+                SecondaryButton(text = "取消", onClick = onDismiss)
+            },
+        ) {
+            UbuntuMirrorSource.entries.forEach { mirror ->
+                val picked = mirror == selectedMirror
+                BasicComponent(
+                    title = mirror.displayName,
+                    titleColor = BasicComponentDefaults.titleColor(
+                        color = if (picked) scheme.primary else scheme.onBackground,
+                    ),
+                    summary = mirror.summary,
+                    summaryColor = BasicComponentDefaults.summaryColor(
+                        color = scheme.onSurfaceVariantSummary,
+                    ),
+                    startAction = {
+                        SettingsIconPlate(
+                            icon = ZhiIcons.cloud,
+                            color = if (picked) SettingsPlateColors.blue else SettingsPlateColors.gray,
+                        )
+                    },
+                    endActions = {
+                        Icon(
+                            painter = if (picked) ZhiIcons.done else ZhiIcons.arrowRight,
+                            contentDescription = null,
+                            tint = if (picked) scheme.primary else scheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    onClick = { onPickMirror(mirror) },
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                )
             }
         }
     }

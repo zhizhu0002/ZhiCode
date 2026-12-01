@@ -325,6 +325,7 @@ interface ZhiPageSet {
             onDismissReopened = viewModel::dismissReopenedOobe,
             onSelectRuntimeMirror = viewModel::selectUbuntuMirror,
             onInstallRuntime = viewModel::installRuntime,
+            onInstallMirror = viewModel::installRuntimeFromMirror,
             onRepairRuntime = viewModel::repairRuntime,
             onToggleRoot = viewModel::toggleRootFromOobe,
             onOpenApiConfig = viewModel::openApiConfigFromOobe,
