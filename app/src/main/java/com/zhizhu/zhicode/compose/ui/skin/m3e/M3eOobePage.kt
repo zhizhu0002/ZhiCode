@@ -7,18 +7,25 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -38,10 +45,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -68,10 +77,13 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
     var shizukuHint by remember { mutableStateOf<String?>(null) }
     var storagePromptTried by remember { mutableStateOf(false) }
     var notificationPromptTried by remember { mutableStateOf(false) }
-    var showMaintenance by remember(state.runtimeReady, state.runtimeInstalling) { mutableStateOf(false) }
+    var mirrorDialogOpen by remember { mutableStateOf(false) }
     val perms = state.oobePermissions
     val step = state.oobeStep
     val hasApi = state.profileName != "未配置" && state.modelLabel != "未设置"
+    LaunchedEffect(state.runtimeInstalling) {
+        if (state.runtimeInstalling) mirrorDialogOpen = false
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshOobePermissions() }
@@ -279,38 +291,76 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                 }
                 OobeStep.RUNTIME -> {
                     val selected = UbuntuMirrorSource.findById(state.ubuntuMirrorId)
-                    M3eSectionHeader("Ubuntu 24.04")
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = (state.runtimeProgress.coerceIn(0, 100)) / 100f,
+                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                        label = "m3eRuntimeProgress",
+                    )
+                    val itemCount = if (state.runtimeReady && !state.runtimeInstalling) 2 else 1
+                    M3eSectionHeader("Ubuntu 24.04 运行环境")
                     M3eSegmentedColumn {
-                        M3eSegmentedItem(0, 1) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(when {
-                                    state.runtimeInstalling -> "正在安装 ${selected?.displayName.orEmpty()}"
-                                    state.runtimeReady -> "运行环境已就绪"
-                                    else -> "选择下载源"
-                                }, style = MaterialTheme.typography.titleMedium)
-                                if (state.runtimeInstalling) {
-                                    LinearWavyProgressIndicator(progress = { state.runtimeProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
-                                    Text("${state.runtimeProgress}% · ${state.runtimeMessage}")
-                                } else if (state.runtimeMessage.isNotBlank()) Text(state.runtimeMessage)
-                                if (!state.runtimeReady) Text(RuntimeInstaller.BOOTSTRAP_SOURCE, style = MaterialTheme.typography.bodySmall)
+                        M3eSegmentedItem(0, itemCount) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !state.runtimeInstalling) { mirrorDialogOpen = true }
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = when {
+                                                state.runtimeInstalling -> "正在从 ${selected?.displayName ?: "云端"} 下载安装"
+                                                state.runtimeReady -> "Ubuntu 24.04 运行环境已就绪"
+                                                else -> "Ubuntu 24.04 运行环境"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                        Text(
+                                            text = when {
+                                                state.runtimeInstalling -> "${state.runtimeProgress}% · ${state.runtimeMessage.ifBlank { RuntimeInstaller.BOOTSTRAP_SOURCE }}"
+                                                state.runtimeReady -> selected?.let { "下载源：${it.displayName} · 内置 Node.js + Pi 已就绪" }
+                                                    ?: "Ubuntu 24.04 + 内置 Node.js + Pi 已就绪"
+                                                state.runtimeMessage.isNotBlank() -> state.runtimeMessage
+                                                else -> RuntimeInstaller.BOOTSTRAP_SOURCE
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    if (state.runtimeReady && !state.runtimeInstalling) {
+                                        OutlinedButton(onClick = { mirrorDialogOpen = true }) { Text("重装") }
+                                    } else {
+                                        Button(
+                                            onClick = { mirrorDialogOpen = true },
+                                            enabled = !state.runtimeInstalling,
+                                        ) {
+                                            Text(if (state.runtimeInstalling) "${state.runtimeProgress}%" else "安装")
+                                        }
+                                    }
+                                }
+                                AnimatedVisibility(
+                                    visible = state.runtimeInstalling,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
+                                ) {
+                                    LinearWavyProgressIndicator(
+                                        progress = { animatedProgress },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
-                    }
-                    if (!state.runtimeReady || showMaintenance) {
-                        M3eSectionHeader("下载源")
-                        M3eSegmentedColumn {
-                            UbuntuMirrorSource.entries.forEachIndexed { index, mirror ->
-                                M3eNavigationRow(index, UbuntuMirrorSource.entries.size, mirror.displayName, summary = mirror.summary, valueText = if (mirror == selected) "已选择" else null, onClick = { viewModel.selectUbuntuMirror(mirror.id) })
-                            }
-                        }
-                    }
-                    M3eSegmentedColumn {
-                        if (!state.runtimeReady) {
-                            Button(onClick = viewModel::installRuntime, enabled = selected != null && !state.runtimeInstalling, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("下载并安装") }
-                        } else {
-                            TextButton(onClick = viewModel::repairRuntime, modifier = Modifier.fillMaxWidth()) { Text("校准挂载链接与配置") }
-                            TextButton(onClick = { showMaintenance = !showMaintenance }, modifier = Modifier.fillMaxWidth()) { Text(if (showMaintenance) "收起下载源" else "切换镜像并重新安装") }
-                            if (showMaintenance) Button(onClick = viewModel::installRuntime, enabled = selected != null && !state.runtimeInstalling, modifier = Modifier.fillMaxWidth()) { Text("重新安装") }
+                        if (state.runtimeReady && !state.runtimeInstalling) {
+                            M3eNavigationRow(
+                                index = 1,
+                                count = 2,
+                                title = "校准挂载链接与配置",
+                                summary = "校验容器路径并修复共享存储链接",
+                                onClick = viewModel::repairRuntime,
+                            )
                         }
                     }
                 }
@@ -328,6 +378,34 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                     }
                 }
             }
+                }
+            }
+        }
+    }
+    if (mirrorDialogOpen) {
+        val selected = UbuntuMirrorSource.findById(state.ubuntuMirrorId)
+        M3eDialogShell(
+            title = "选择下载源",
+            onDismissRequest = { mirrorDialogOpen = false },
+            prompt = "请选择安装 Ubuntu 24.04 运行环境的镜像源，点击后将立即开始下载安装：",
+            actions = {
+                TextButton(onClick = { mirrorDialogOpen = false }) { Text("取消") }
+            },
+        ) {
+            M3eSegmentedColumn {
+                UbuntuMirrorSource.entries.forEachIndexed { index, mirror ->
+                    M3eNavigationRow(
+                        index = index,
+                        count = UbuntuMirrorSource.entries.size,
+                        title = mirror.displayName,
+                        summary = mirror.summary,
+                        valueText = if (mirror == selected) "当前" else null,
+                        icon = ZhiIcons.cloud,
+                        onClick = {
+                            mirrorDialogOpen = false
+                            viewModel.installRuntimeFromMirror(mirror.id)
+                        },
+                    )
                 }
             }
         }

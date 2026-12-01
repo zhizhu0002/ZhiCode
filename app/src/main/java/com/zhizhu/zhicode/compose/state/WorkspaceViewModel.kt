@@ -6011,6 +6011,12 @@ class WorkspaceViewModel(
         }
     }
 
+    fun installRuntimeFromMirror(mirrorId: String) {
+        if (_state.value.runtimeInstalling) return
+        selectUbuntuMirror(mirrorId)
+        installRuntime()
+    }
+
     /** 安装（或重新初始化）Ubuntu 24.04 + 内置 Node.js + Pi 环境。 */
     fun installRuntime() {
         if (_state.value.runtimeInstalling) return
