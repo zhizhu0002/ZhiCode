@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.pages
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -87,6 +88,31 @@ internal fun ApiConfigPage(
     val form = config.form
     val shownForm = rememberLastNonNull(form)
     val standalone = config.standalone
+    val isFormDirty = form != null && !form.pickingPreset && form.dirty
+    var discardDialogOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isFormDirty) {
+        if (!isFormDirty) discardDialogOpen = false
+    }
+
+    val performLeaveForm: () -> Unit = {
+        val current = form ?: shownForm
+        if (current != null && !current.isEditing) {
+            onDraftChange { it.copy(pickingPreset = true) }
+        } else if (standalone) {
+            onDismiss()
+        } else {
+            onCancelForm()
+        }
+    }
+    val requestLeaveForm: () -> Unit = {
+        if (isFormDirty) {
+            discardDialogOpen = true
+        } else {
+            performLeaveForm()
+        }
+    }
+
     val path = buildList {
         if (!standalone) add(SettingsPageKey("api.list", 0))
         if (form != null) {
@@ -106,15 +132,14 @@ internal fun ApiConfigPage(
     }
     val handleBack: () -> Unit = when {
         form == null -> onDismiss
-        !form.isEditing && !form.pickingPreset -> {
-            { onDraftChange { it.copy(pickingPreset = true) } }
-        }
+        !form.pickingPreset -> requestLeaveForm
         standalone -> onDismiss
         else -> onCancelForm
     }
     SettingsPageStack(
         path = path,
         onBack = handleBack,
+        canSwipeBack = !isFormDirty,
     ) { key ->
         when (key.id) {
             "api.list" -> ProviderSubPage(
@@ -145,17 +170,12 @@ internal fun ApiConfigPage(
             }
             else -> {
                 val draft = shownForm ?: return@SettingsPageStack
+                BackHandler(enabled = isFormDirty && !discardDialogOpen) {
+                    discardDialogOpen = true
+                }
                 ProviderSubPage(
                     title = if (draft.isEditing) "编辑供应商" else "新增供应商",
-                    onBack = {
-                        if (!draft.isEditing) {
-                            onDraftChange { it.copy(pickingPreset = true) }
-                        } else if (standalone) {
-                            onDismiss()
-                        } else {
-                            onCancelForm()
-                        }
-                    },
+                    onBack = requestLeaveForm,
                     action = "保存" to (if (draft.saveable) onSave else null),
                 ) {
                     ApiProfileForm(
@@ -168,6 +188,19 @@ internal fun ApiConfigPage(
             }
         }
     }
+    ProviderUnsavedChangesDialog(
+        visible = discardDialogOpen && isFormDirty,
+        canSave = (form ?: shownForm)?.saveable == true,
+        onContinueEditing = { discardDialogOpen = false },
+        onDiscard = {
+            discardDialogOpen = false
+            performLeaveForm()
+        },
+        onSaveAndLeave = {
+            discardDialogOpen = false
+            onSave()
+        },
+    )
 }
 
 @Composable

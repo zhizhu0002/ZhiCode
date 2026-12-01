@@ -302,7 +302,8 @@ private fun ZhiCodeScreen(
                 extensions = state.extensions,
             )
         }
-        entry<SettingsKey.Api>(swipeDismiss = swipeBack) {
+        val apiSwipeDismiss = if (apiUi?.form?.let { !it.pickingPreset && it.dirty } == true) null else swipeBack
+        entry<SettingsKey.Api>(swipeDismiss = apiSwipeDismiss) {
             LocalZhiPageSet.current.ApiConfig(config = apiUi, viewModel = viewModel)
         }
         entry<SettingsKey.Search>(swipeDismiss = swipeBack) {

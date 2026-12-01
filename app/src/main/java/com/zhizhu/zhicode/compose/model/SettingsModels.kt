@@ -308,6 +308,30 @@ data class ApiProfile(
 }
 
 /** 新增 / 编辑供应商表单的草稿。 */
+private fun apiProfileDraftFingerprint(
+    presetId: String,
+    providerKey: String,
+    name: String,
+    protocol: ApiProtocol,
+    baseUrl: String,
+    apiKey: String,
+    model: String,
+    extraHeaders: String,
+    compatJson: String,
+    models: List<PiModelConfig>,
+): String = listOf(
+    presetId,
+    providerKey,
+    name,
+    protocol.name,
+    baseUrl,
+    apiKey,
+    model,
+    extraHeaders,
+    compatJson,
+    models.joinToString(",") { it.toString() },
+).joinToString("\u001f") { "${it.length}:$it" }
+
 data class ApiProfileDraft(
     val id: String?,
     val presetId: String = "custom",
@@ -323,7 +347,33 @@ data class ApiProfileDraft(
     val models: List<PiModelConfig> = emptyList(),
     /** 编辑已有记录时为真：密钥框留空表示"沿用原密钥"。 */
     val isEditing: Boolean = false,
+    val savedFingerprint: String = apiProfileDraftFingerprint(
+        presetId = presetId,
+        providerKey = providerKey,
+        name = name,
+        protocol = protocol,
+        baseUrl = baseUrl,
+        apiKey = apiKey,
+        model = model,
+        extraHeaders = extraHeaders,
+        compatJson = compatJson,
+        models = models,
+    ),
 ) {
+    val dirty: Boolean
+        get() = apiProfileDraftFingerprint(
+            presetId = presetId,
+            providerKey = providerKey,
+            name = name,
+            protocol = protocol,
+            baseUrl = baseUrl,
+            apiKey = apiKey,
+            model = model,
+            extraHeaders = extraHeaders,
+            compatJson = compatJson,
+            models = models,
+        ) != savedFingerprint
+
     val nameError: String? get() = if (name.isBlank()) "请填写名称" else null
     val baseUrlError: String? get() = if (baseUrl.isBlank() && protocol != ApiProtocol.BEDROCK_CONVERSE_STREAM && protocol != ApiProtocol.DEBUG_SCRIPTED) "请填写 API Base URL" else null
     val saveable: Boolean get() = !pickingPreset && nameError == null && baseUrlError == null
