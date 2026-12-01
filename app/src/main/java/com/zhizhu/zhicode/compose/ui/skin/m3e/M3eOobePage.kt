@@ -66,6 +66,7 @@ import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
 import rikka.shizuku.Shizuku
 
@@ -173,7 +174,8 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             Text(if (perms.allRequiredGranted) "权限已就绪" else "请授予基础权限", modifier = Modifier.weight(1f).padding(top = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Button(onClick = viewModel::advanceOobeStep, enabled = perms.allRequiredGranted) { Text("下一步") }
                         }
-                        OobeStep.RUNTIME -> {
+                        OobeStep.RUNTIME, OobeStep.APPEARANCE -> {
+                            val installing = activeStep == OobeStep.RUNTIME && state.runtimeInstalling
                             // M3E 连接式按钮组：首尾形状按位置配对，相邻角收窄
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -181,13 +183,13 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             ) {
                                 OutlinedButton(
                                     onClick = viewModel::goBackOobeStep,
-                                    enabled = !state.runtimeInstalling,
+                                    enabled = !installing,
                                     modifier = Modifier.weight(1f),
                                     shape = ButtonGroupDefaults.connectedLeadingButtonShape,
                                 ) { Text("上一步") }
                                 Button(
                                     onClick = viewModel::advanceOobeStep,
-                                    enabled = state.runtimeReady && !state.runtimeInstalling,
+                                    enabled = activeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing),
                                     modifier = Modifier.weight(1f),
                                     shape = ButtonGroupDefaults.connectedTrailingButtonShape,
                                 ) { Text("下一步") }
@@ -225,6 +227,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                         onClick = { viewModel.selectPreviousOobeStep(item) },
                         enabled = item.index <= step.index && !state.runtimeInstalling,
                         shape = SegmentedButtonDefaults.itemShape(index, OobeStep.entries.size),
+                        icon = {},
                         label = { Text(item.title, maxLines = 1) },
                     )
                 }
@@ -360,6 +363,22 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                                 title = "校准挂载链接与配置",
                                 summary = "校验容器路径并修复共享存储链接",
                                 onClick = viewModel::repairRuntime,
+                            )
+                        }
+                    }
+                }
+                OobeStep.APPEARANCE -> {
+                    M3eSegmentedColumn {
+                        ZhiPageSets.all.forEachIndexed { index, set ->
+                            val selected = set.id == state.themeSettings.pageSetId
+                            M3eNavigationRow(
+                                index = index,
+                                count = ZhiPageSets.all.size,
+                                title = set.name,
+                                valueText = if (selected) "已选中" else null,
+                                icon = if (selected) ZhiIcons.check else ZhiIcons.theme,
+                                showChevron = false,
+                                onClick = { viewModel.selectOobePageSet(set.id) },
                             )
                         }
                     }

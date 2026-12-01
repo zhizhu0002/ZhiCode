@@ -56,11 +56,11 @@ class OobePermissionsTest {
     }
 
     @Test
-    fun oobeSteps_keepThreeStepWizardOrder() {
+    fun oobeSteps_placeAppearanceBetweenRuntimeAndModel() {
         assertEquals(
-            listOf(OobeStep.PERMISSIONS, OobeStep.RUNTIME, OobeStep.MODEL),
+            listOf(OobeStep.PERMISSIONS, OobeStep.RUNTIME, OobeStep.APPEARANCE, OobeStep.MODEL),
             OobeStep.entries,
         )
-        assertEquals(listOf(0, 1, 2), OobeStep.entries.map { it.index })
+        assertEquals(listOf(0, 1, 2, 3), OobeStep.entries.map { it.index })
     }
 }

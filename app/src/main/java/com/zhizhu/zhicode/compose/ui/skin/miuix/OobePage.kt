@@ -64,6 +64,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobePermissionsSnapshot
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
@@ -93,7 +94,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/** 三步初始引导页：系统权限 -> Ubuntu 24.04 运行环境 -> 模型供应商配置（可跳过）。 */
+/** 初始引导页。 */
 @Composable
 fun OobePage(
     state: WorkspaceUiState,
@@ -106,6 +107,7 @@ fun OobePage(
     onInstallRuntime: () -> Unit,
     onRepairRuntime: () -> Unit,
     onToggleRoot: (Boolean) -> Unit,
+    onSelectPageSet: (String) -> Unit,
     onOpenApiConfig: () -> Unit,
     onSkipOrFinish: () -> Unit,
     onInstallMirror: (String) -> Unit = { mirrorId ->
@@ -520,6 +522,28 @@ fun OobePage(
                             }
                         }
                     }
+                    OobeStep.APPEARANCE -> {
+                        item(key = "appearance") {
+                            SettingsGroup("界面风格") {
+                                ZhiPageSets.all.forEach { set ->
+                                    BasicComponent(
+                                        title = set.name,
+                                        endActions = {
+                                            if (set.id == state.themeSettings.pageSetId) {
+                                                Icon(
+                                                    painter = ZhiIcons.check,
+                                                    contentDescription = "已选中",
+                                                    tint = scheme.primary,
+                                                )
+                                            }
+                                        },
+                                        onClick = { onSelectPageSet(set.id) },
+                                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     OobeStep.MODEL -> {
                         item(key = "modelConfig") {
                             SettingsGroup("模型供应商（可跳过）") {
@@ -602,12 +626,12 @@ private fun OobeStepStrip(current: OobeStep, modifier: Modifier = Modifier) {
                     .weight(1f)
                     .clip(RoundedCornerShape(ZhiRadius.button))
                     .background(bg)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = "${step.index + 1}. ${step.title}",
+                    text = step.title,
                     color = fg,
                     fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
@@ -681,12 +705,13 @@ private fun OobeBottomBar(
                 )
             }
         }
-        OobeStep.RUNTIME -> {
+        OobeStep.RUNTIME, OobeStep.APPEARANCE -> {
+            val installing = state.oobeStep == OobeStep.RUNTIME && state.runtimeInstalling
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (!state.runtimeInstalling) {
+                if (!installing) {
                     SecondaryButton(
                         text = "上一步",
                         onClick = onBackStep,
@@ -694,9 +719,9 @@ private fun OobeBottomBar(
                     )
                 }
                 PrimaryButton(
-                    text = if (state.runtimeInstalling) "安装中…" else "下一步",
+                    text = if (installing) "安装中…" else "下一步",
                     onClick = onNextStep,
-                    enabled = state.runtimeReady && !state.runtimeInstalling,
+                    enabled = state.oobeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing),
                     modifier = Modifier.weight(1f),
                 )
             }
