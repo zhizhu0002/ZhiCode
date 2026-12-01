@@ -57,6 +57,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -488,6 +489,7 @@ internal fun M3eComposer(
                     ComposerPickerAnchor(modifier = Modifier.weight(1f)) { maxMenuHeight ->
                         M3ePickerChip(
                             label = modelChipLabel,
+                            frosted = glass.supported,
                             onClick = {
                                 keyboard?.hide()
                                 onModelThinkingChip()
@@ -507,6 +509,7 @@ internal fun M3eComposer(
                     ComposerPickerAnchor(modifier = Modifier.weight(1f)) { maxMenuHeight ->
                         M3ePickerChip(
                             label = state.profileName.ifBlank { "未配置" },
+                            frosted = glass.supported,
                             onClick = {
                                 keyboard?.hide()
                                 onModelChip()
@@ -598,16 +601,22 @@ private fun M3eComposerShell(
     val floating = com.zhizhu.zhicode.compose.theme.LocalThemeSettings.current.floatingBar
     val inset = if (floating) M3eFloatingHorizontalInset(wide) else 0.dp
     val shape = if (floating) MaterialTheme.shapes.extraLargeIncreased else RectangleShape
-    Surface(
-        modifier = glass.blur(Modifier.fillMaxWidth().padding(horizontal = inset), shape),
-        shape = shape,
-        color = glass.surfaceColor(if (floating) scheme.surfaceContainer else scheme.surfaceContainerLow),
-        contentColor = scheme.onSurface,
-        // 玻璃开启时由 Glass 接管模糊；关闭时靠 tonal elevation 表达层级。
-        tonalElevation = if (floating) 3.dp else 0.dp,
-        shadowElevation = if (floating) 2.dp else 0.dp,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = inset)
+            .shadow(if (floating) 2.dp else 0.dp, shape, clip = false),
     ) {
-        content()
+        if (glass.supported) {
+            Box(modifier = glass.blur(Modifier.matchParentSize(), shape))
+        }
+        Surface(
+            shape = shape,
+            color = glass.surfaceColor(if (floating) scheme.surfaceContainer else scheme.surfaceContainerLow),
+            contentColor = scheme.onSurface,
+            tonalElevation = if (floating) 3.dp else 0.dp,
+            content = content,
+        )
     }
 }
 
@@ -709,6 +718,7 @@ private fun M3eEditingBanner(onCancel: () -> Unit) {
 @Composable
 private fun M3ePickerChip(
     label: String,
+    frosted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -717,7 +727,8 @@ private fun M3ePickerChip(
         onClick = onClick,
         modifier = modifier.height(32.dp),
         shape = MaterialTheme.shapes.small,
-        color = scheme.surfaceContainerHigh,
+        color = if (frosted) scheme.onSurface.copy(alpha = 0.07f) else scheme.surfaceContainerHigh,
+        border = if (frosted) BorderStroke(1.dp, scheme.outline.copy(alpha = 0.55f)) else null,
         contentColor = scheme.onSurfaceVariant,
     ) {
         Row(
