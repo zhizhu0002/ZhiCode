@@ -2590,6 +2590,7 @@ private fun OverlayEntrySection(state: WorkspaceUiState, viewModel: WorkspaceVie
     val entries = listOf<Pair<String, () -> Unit>>(
         "API 配置记录" to viewModel::openApiConfig,
         "MCP 服务器" to viewModel::openMcpConfig,
+        "Pi 插件" to viewModel::openPiPlugins,
         "Skill 管理器" to viewModel::openSkills,
         "自定义角色卡" to viewModel::openRoleCards,
         "记忆文件" to viewModel::openMemory,
@@ -2602,6 +2603,7 @@ private fun OverlayEntrySection(state: WorkspaceUiState, viewModel: WorkspaceVie
     val openNow = buildList {
         if (state.apiConfig != null) add("API 配置")
         if (state.mcpConfig != null) add("MCP")
+        if (state.piPlugins != null) add("Pi 插件")
         if (state.skills != null) add("技能")
         if (state.roleCards != null) add("角色卡")
         if (state.memory != null) add("记忆文件")

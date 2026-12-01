@@ -14,6 +14,7 @@ import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.McpConfigState
+import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.UpdateUiState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
@@ -170,6 +171,33 @@ object Material3ExpressivePageSet : ZhiPageSet {
             onImportCancel = viewModel::cancelMcpImport,
             onTestAll = viewModel::testAllMcpServers,
             onQueryChange = viewModel::setMcpQuery,
+        )
+    }
+
+    @Composable
+    override fun PiPlugins(state: PiPluginsState?, viewModel: WorkspaceViewModel) {
+        M3ePiPluginsPage(
+            state = state,
+            onDismiss = viewModel::closePiPlugins,
+            onQueryChange = viewModel::setPiPluginsQuery,
+            onOpenDetail = viewModel::openPiPluginDetail,
+            onCloseDetail = viewModel::closePiPluginDetail,
+            onOpenInstall = viewModel::openPiPluginInstall,
+            onInstallDraftChange = viewModel::updatePiPluginInstallDraft,
+            onConfirmInstall = viewModel::confirmPiPluginInstall,
+            onCancelInstall = viewModel::cancelPiPluginInstall,
+            onImportDocument = viewModel::importPiPluginDocument,
+            onImportTree = viewModel::importPiPluginTree,
+            onToggleEnabled = viewModel::togglePiPluginEnabled,
+            onToggleResourceType = viewModel::togglePiPluginResourceType,
+            onToggleStandalone = viewModel::togglePiStandaloneExtension,
+            onDeleteStandalone = viewModel::deletePiStandaloneExtension,
+            onUpdate = viewModel::updatePiPlugin,
+            onUpdateAll = viewModel::updateAllPiPlugins,
+            onRemove = viewModel::removePiPlugin,
+            onInstallGit = viewModel::installGitForPiPlugins,
+            onDismissGitPrompt = viewModel::dismissPiGitPrompt,
+            onSetProjectTrusted = viewModel::setPiProjectTrusted,
         )
     }
 

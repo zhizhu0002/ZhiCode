@@ -456,6 +456,7 @@ data class WorkspaceUiState(
     /** 非空即「搜索服务」整页打开（RikkaHub 形态：多服务列表 + 当前生效项）。 */
     val searchServices: com.zhizhu.zhicode.compose.model.SearchServicesState? = null,
     val skills: com.zhizhu.zhicode.compose.model.SkillsState? = null,
+    val piPlugins: com.zhizhu.zhicode.compose.model.PiPluginsState? = null,
     val roleCards: com.zhizhu.zhicode.compose.model.RoleCardsState? = null,
     val memory: com.zhizhu.zhicode.compose.model.MemoryState? = null,
     /** 提示词设置页是否打开。 */
@@ -545,6 +546,7 @@ val SLASH_COMMANDS: List<SlashCommand> = listOf(
     SlashCommand("/doctor", "检查 Ubuntu 24.04 / PRoot 运行环境"),
     SlashCommand("/repair", "修复 Ubuntu 容器配置与挂载链接"),
     SlashCommand("/skills", "为下一条任务附加本地 Skill；带名称直接附加，例如 /skills pdf"),
+    SlashCommand("/plugins", "安装、启停、更新或导入 Pi 插件包"),
     SlashCommand("/status", "查看模型、项目、上下文、运行时和会话状态"),
     SlashCommand("/stats", "查看当前会话与运行状态"),
     SlashCommand("/usage", "查看当前上下文使用情况"),

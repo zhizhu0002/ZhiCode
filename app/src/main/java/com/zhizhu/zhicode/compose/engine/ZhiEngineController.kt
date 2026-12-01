@@ -9,6 +9,7 @@ import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.McpServerStatus
 import com.zhizhu.zhicode.compose.model.McpToolInfo
 import com.zhizhu.zhicode.compose.model.PermissionMode
+import com.zhizhu.zhicode.compose.model.SlashCommand
 import com.zhizhu.zhicode.compose.model.TaskState
 import com.termux.app.zhicode.core.ZhiCodeEngine
 import org.json.JSONArray
@@ -30,6 +31,7 @@ import com.termux.app.zhicode.storage.SessionStore
 import com.termux.app.zhicode.tasks.TaskStore
 import com.zhizhu.zhicode.pi.PiRpcBackend
 import com.zhizhu.zhicode.pi.PiSessionHistory
+import com.zhizhu.zhicode.pi.PiSlashCommandMeta
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import org.json.JSONObject
@@ -119,6 +121,7 @@ interface EngineEvents {
     fun onEngineStatus(status: String)
     fun onEngineTurnComplete(stopReason: String)
     fun onEngineError(message: String, error: Throwable?)
+    fun onEnginePiCommandsChanged(commands: List<SlashCommand>) {}
 }
 
 /** 真实 ZhiCode 引擎的接线层。 */
@@ -265,6 +268,17 @@ internal class ZhiEngineController(
 
         override fun onError(message: String, error: Throwable?) {
             this@ZhiEngineController.onError(message, error)
+        }
+
+        override fun onCommandsChanged(commands: List<PiSlashCommandMeta>) {
+            val mapped = commands.map {
+                val hint = it.description.ifBlank {
+                    if (it.source == "prompt") "Pi 插件模板命令" else "Pi 扩展命令"
+                }
+                SlashCommand("/${it.name}", hint)
+            }
+            val gen = generation
+            onMainForGeneration(gen) { events.onEnginePiCommandsChanged(mapped) }
         }
     }
 

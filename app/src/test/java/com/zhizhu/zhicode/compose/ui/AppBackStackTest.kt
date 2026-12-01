@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui
 
+import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -33,5 +34,18 @@ class AppBackStackTest {
 
         reconcileBackStack(nav, baseStack)
         assertEquals(baseStack, nav)
+    }
+
+    @Test
+    fun piPluginsOpensUnderSettingsHub() {
+        val withPlugins = WorkspaceUiState(
+            settingsOpen = true,
+            oobeOpen = false,
+            piPlugins = PiPluginsState(),
+        )
+        assertEquals(
+            listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.PiPlugins),
+            buildAppBackStack(withPlugins, oobeRequired = false),
+        )
     }
 }

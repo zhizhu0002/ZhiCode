@@ -11,6 +11,7 @@ import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.MemoryState
+import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
@@ -30,6 +31,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.ChatPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.FilesPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.TerminalPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.McpConfigPage
+import com.zhizhu.zhicode.compose.ui.skin.miuix.PiPluginsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.MemoryPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.PrivacyPolicyPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.DevelopersPage
@@ -212,6 +214,33 @@ interface ZhiPageSet {
             onImportCancel = viewModel::cancelMcpImport,
             onTestAll = viewModel::testAllMcpServers,
             onQueryChange = viewModel::setMcpQuery,
+        )
+    }
+
+    @Composable
+    fun PiPlugins(state: PiPluginsState?, viewModel: WorkspaceViewModel) {
+        PiPluginsPage(
+            state = state,
+            onDismiss = viewModel::closePiPlugins,
+            onQueryChange = viewModel::setPiPluginsQuery,
+            onOpenDetail = viewModel::openPiPluginDetail,
+            onCloseDetail = viewModel::closePiPluginDetail,
+            onOpenInstall = viewModel::openPiPluginInstall,
+            onInstallDraftChange = viewModel::updatePiPluginInstallDraft,
+            onConfirmInstall = viewModel::confirmPiPluginInstall,
+            onCancelInstall = viewModel::cancelPiPluginInstall,
+            onImportDocument = viewModel::importPiPluginDocument,
+            onImportTree = viewModel::importPiPluginTree,
+            onToggleEnabled = viewModel::togglePiPluginEnabled,
+            onToggleResourceType = viewModel::togglePiPluginResourceType,
+            onToggleStandalone = viewModel::togglePiStandaloneExtension,
+            onDeleteStandalone = viewModel::deletePiStandaloneExtension,
+            onUpdate = viewModel::updatePiPlugin,
+            onUpdateAll = viewModel::updateAllPiPlugins,
+            onRemove = viewModel::removePiPlugin,
+            onInstallGit = viewModel::installGitForPiPlugins,
+            onDismissGitPrompt = viewModel::dismissPiGitPrompt,
+            onSetProjectTrusted = viewModel::setPiProjectTrusted,
         )
     }
 

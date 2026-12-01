@@ -79,6 +79,8 @@ import com.zhizhu.zhicode.compose.model.FileDeletePrompt
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiConfigSync
 import com.zhizhu.zhicode.pi.PiModelConfig
+import com.zhizhu.zhicode.pi.PiPluginRuntime
+import com.zhizhu.zhicode.pi.PiPluginStore
 import com.zhizhu.zhicode.pi.PiProviderPreset
 import com.zhizhu.zhicode.pi.PiThinkingLevel
 import com.zhizhu.zhicode.pi.clampThinkingLevel
@@ -105,6 +107,15 @@ import com.zhizhu.zhicode.compose.model.ModelProfileTab
 import com.zhizhu.zhicode.compose.model.ModelPickerState
 import com.zhizhu.zhicode.compose.model.PermissionMode
 import com.zhizhu.zhicode.compose.model.PermissionRequest
+import com.zhizhu.zhicode.compose.model.PiGitInstallPrompt
+import com.zhizhu.zhicode.compose.model.PiGitPendingAction
+import com.zhizhu.zhicode.compose.model.PiPluginEntry
+import com.zhizhu.zhicode.compose.model.PiPluginInstallDraft
+import com.zhizhu.zhicode.compose.model.PiPluginResourceType
+import com.zhizhu.zhicode.compose.model.PiPluginScope
+import com.zhizhu.zhicode.compose.model.PiPluginsState
+import com.zhizhu.zhicode.compose.model.PiStandaloneExtension
+import com.zhizhu.zhicode.compose.model.key
 import com.zhizhu.zhicode.compose.model.PromptSlot
 import com.zhizhu.zhicode.compose.model.PlanApproval
 import com.zhizhu.zhicode.compose.model.RiskLevel
@@ -185,6 +196,9 @@ class WorkspaceViewModel(
 
     /** 真实 ZhiCode 引擎。懒创建，第一次发消息时才初始化。 */
     private val engine = ZhiEngineController(application, this)
+
+    private val piPluginRuntime by lazy { PiPluginRuntime(application) }
+    private var piExtensionCommands: List<SlashCommand> = emptyList()
 
     /** 上次自动维护的墙上时间（毫秒）；只在打开侧栏时检查，避免把维护挂到热路径。 */
     private var lastStorageMaintenanceAt = 0L
@@ -668,7 +682,9 @@ class WorkspaceViewModel(
 
     private fun slashMatchesFor(query: String): List<SlashCommand> {
         val normalized = query.lowercase(Locale.US)
-        return SLASH_COMMANDS.filter { it.name.startsWith(normalized) }
+        val builtInNames = SLASH_COMMANDS.map { it.name.lowercase(Locale.US) }.toHashSet()
+        val combined = SLASH_COMMANDS + piExtensionCommands.filter { it.name.lowercase(Locale.US) !in builtInNames }
+        return combined.filter { it.name.startsWith(normalized) }
     }
 
     fun pickSlashCommand(command: SlashCommand) {
@@ -1954,6 +1970,10 @@ class WorkspaceViewModel(
             runSlashCommand(text)
             return
         }
+        enqueueOrDispatchText(text, waitForReply)
+    }
+
+    private fun enqueueOrDispatchText(text: String, waitForReply: Boolean) {
         // 编辑态：改写原消息并从这里重新生成，而不是在末尾追加。
         val editingId = _state.value.editingMessageId
         if (editingId != null) {
@@ -2790,6 +2810,14 @@ class WorkspaceViewModel(
         }
     }
 
+    override fun onEnginePiCommandsChanged(commands: List<SlashCommand>) {
+        piExtensionCommands = commands
+        val q = _state.value.slashQuery
+        if (q != null) {
+            _state.update { it.copy(slashMatches = slashMatchesFor(q)) }
+        }
+    }
+
     override fun onEngineStatus(status: String) {
         val text = ToolText.displayStatus(status, "thinking", true)
         _state.update { it.copy(workingStatus = text) }
@@ -3038,6 +3066,7 @@ class WorkspaceViewModel(
             "/tasks" -> openTaskList()
             // 带参数 = 直接附加那个技能（见 handleSkillsSlash）。
             "/skills" -> handleSkillsSlash(arg)
+            "/plugins" -> openPiPlugins()
             "/agents" -> openRoleCards()
             "/memory" -> openMemory()
             "/init" -> runInitPrompt()
@@ -3076,22 +3105,29 @@ class WorkspaceViewModel(
                 SLASH_COMMANDS.joinToString("\n") { "` ${it.name} ` — ${it.hint}" },
             )
 
-            else -> appendInfo(
-                "指令尚未移植",
-                buildString {
-                    append("`").append(command).append("` 在当前 Compose 版本里还没有对应实现，")
-                    append("本机也没有执行任何操作。\n\n")
-                    append("可用的相关指令：\n")
-                    append("` /doctor ` `/runtime` `/repair` — 内置 Debian 容器环境\n")
-                    append("` /compact ` — 真正调用模型压缩上下文\n")
-                    append("` /context ` — 查看或设置上下文窗口\n")
-                    append("` /copy ` — 复制最近一条回复\n")
-                    append("` /tasks ` — 查看 Agent 任务列表\n")
-                    append("` /resume ` — 从侧栏恢复历史会话\n")
-                    append("` /mcp ` — MCP 服务器配置\n")
-                    append("` /model ` — 切换模型")
-                },
-            )
+            else -> {
+                if (piExtensionCommands.any { it.name.equals(command, ignoreCase = true) }) {
+                    enqueueOrDispatchText(raw.trim(), waitForReply = true)
+                    return
+                }
+                appendInfo(
+                    "指令尚未移植",
+                    buildString {
+                        append("`").append(command).append("` 在当前 Compose 版本里还没有对应实现，")
+                        append("本机也没有执行任何操作。\n\n")
+                        append("可用的相关指令：\n")
+                        append("` /doctor ` `/runtime` `/repair` — 内置 Debian 容器环境\n")
+                        append("` /compact ` — 真正调用模型压缩上下文\n")
+                        append("` /context ` — 查看或设置上下文窗口\n")
+                        append("` /copy ` — 复制最近一条回复\n")
+                        append("` /tasks ` — 查看 Agent 任务列表\n")
+                        append("` /resume ` — 从侧栏恢复历史会话\n")
+                        append("` /mcp ` — MCP 服务器配置\n")
+                        append("` /plugins ` — 管理 Pi 插件包\n")
+                        append("` /model ` — 切换模型")
+                    },
+                )
+            }
         }
     }
 
@@ -3936,6 +3972,413 @@ class WorkspaceViewModel(
     fun closeMcpConfig() {
         _state.update { it.copy(mcpConfig = null) }
         refreshExtensions()
+    }
+
+    // ------------------------------------------------------------------ Pi 插件管理
+
+    fun openPiPlugins() {
+        hideSidebarForNavigation()
+        ZhiFrameTrace.begin("page:piPlugins")
+        val projectPath = _state.value.projectPath
+        _state.update {
+            it.copy(
+                piPlugins = PiPluginsState(projectPath = projectPath, loading = true),
+                settingsOpen = true,
+                settingsDraft = it.settingsDraft ?: SettingsDraft.from(it),
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+            _state.update { s ->
+                val current = s.piPlugins ?: return@update s
+                s.copy(piPlugins = loaded ?: current.copy(loading = false))
+            }
+        }
+    }
+
+    fun closePiPlugins() {
+        _state.update { it.copy(piPlugins = null) }
+        refreshExtensions()
+    }
+
+    fun refreshPiPlugins() {
+        val current = _state.value.piPlugins ?: return
+        val projectPath = _state.value.projectPath
+        viewModelScope.launch(Dispatchers.IO) {
+            val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull() ?: return@launch
+            _state.update { s ->
+                val active = s.piPlugins ?: return@update s
+                s.copy(
+                    piPlugins = fresh.copy(
+                        query = active.query,
+                        detailKey = active.detailKey,
+                        installDraft = active.installDraft,
+                        gitPrompt = active.gitPrompt,
+                        busyAction = active.busyAction,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun setPiPluginsQuery(query: String) = _state.update {
+        it.copy(piPlugins = it.piPlugins?.copy(query = query))
+    }
+
+    fun openPiPluginDetail(entry: PiPluginEntry) = _state.update {
+        it.copy(piPlugins = it.piPlugins?.copy(detailKey = entry.key))
+    }
+
+    fun closePiPluginDetail() = _state.update {
+        it.copy(piPlugins = it.piPlugins?.copy(detailKey = null))
+    }
+
+    fun openPiPluginInstall(scope: PiPluginScope = PiPluginScope.USER) = _state.update {
+        it.copy(piPlugins = it.piPlugins?.copy(installDraft = PiPluginInstallDraft(scope = scope)))
+    }
+
+    fun updatePiPluginInstallDraft(transform: (PiPluginInstallDraft) -> PiPluginInstallDraft) = _state.update {
+        val state = it.piPlugins ?: return@update it
+        val draft = state.installDraft ?: return@update it
+        it.copy(piPlugins = state.copy(installDraft = transform(draft)))
+    }
+
+    fun cancelPiPluginInstall() = _state.update {
+        it.copy(piPlugins = it.piPlugins?.copy(installDraft = null))
+    }
+
+    fun dismissPiGitPrompt() = _state.update {
+        it.copy(piPlugins = it.piPlugins?.copy(gitPrompt = null))
+    }
+
+    fun confirmPiPluginInstall() {
+        val draft = _state.value.piPlugins?.installDraft ?: return
+        if (!draft.ready) return
+        val source = draft.trimmedSource
+        val scope = draft.scope
+        runBusy("piPlugins.op") { runPiPluginInstall(source, scope) }
+    }
+
+    private fun runPiPluginInstall(source: String, scope: PiPluginScope) {
+        val projectPath = _state.value.projectPath
+        _state.update {
+            it.copy(piPlugins = it.piPlugins?.copy(busyAction = "正在安装 $source…", gitPrompt = null))
+        }
+        val res = piPluginRuntime.install(source, scope, projectPath) { line ->
+            _state.update { s -> s.copy(piPlugins = s.piPlugins?.copy(busyAction = "正在安装：$line")) }
+        }
+        applyPiRuntimeResult(
+            result = res,
+            pendingIfGitMissing = PiGitPendingAction.Install(source, scope),
+            onSuccess = {
+                _state.update { s -> s.copy(piPlugins = s.piPlugins?.copy(installDraft = null)) }
+                notifyPiPluginsChanged()
+            },
+            onFailure = { msg ->
+                _state.update { s ->
+                    val p = s.piPlugins ?: return@update s
+                    s.copy(piPlugins = p.copy(installDraft = p.installDraft?.copy(error = msg)))
+                }
+            },
+        )
+    }
+
+    fun importPiPluginDocument(uri: Uri, scope: PiPluginScope) {
+        runBusy("piPlugins.op") {
+            val projectPath = _state.value.projectPath
+            _state.update { it.copy(piPlugins = it.piPlugins?.copy(busyAction = "正在导入本地插件…")) }
+            val outcome = runCatching {
+                val imported = PiPluginStore.importFromDocumentUri(getApplication(), uri, scope, projectPath)
+                installImportedPackageDepsIfNeeded(imported)
+            }
+            finishPiPluginImport(outcome)
+        }
+    }
+
+    fun importPiPluginTree(treeUri: Uri, scope: PiPluginScope) {
+        runBusy("piPlugins.op") {
+            val projectPath = _state.value.projectPath
+            _state.update { it.copy(piPlugins = it.piPlugins?.copy(busyAction = "正在导入本地插件目录…")) }
+            val outcome = runCatching {
+                val imported = PiPluginStore.importFromTreeUri(getApplication(), treeUri, scope, projectPath)
+                installImportedPackageDepsIfNeeded(imported)
+            }
+            finishPiPluginImport(outcome)
+        }
+    }
+
+    private fun installImportedPackageDepsIfNeeded(imported: PiPluginStore.ImportedPackage): String {
+        if (!imported.needsNpmInstall) return "已导入插件：${imported.displayName}"
+        _state.update { it.copy(piPlugins = it.piPlugins?.copy(busyAction = "正在安装插件依赖…")) }
+        return when (val depRes = piPluginRuntime.installImportedDeps(imported.hostDir) { line ->
+            _state.update { s -> s.copy(piPlugins = s.piPlugins?.copy(busyAction = "安装依赖：$line")) }
+        }) {
+            is PiPluginRuntime.OpResult.Success -> "已导入插件并完成依赖安装：${imported.displayName}"
+            is PiPluginRuntime.OpResult.Failure -> "已导入 ${imported.displayName}（依赖安装未完成：${depRes.message}）"
+            is PiPluginRuntime.OpResult.GitMissing -> "已导入 ${imported.displayName}"
+        }
+    }
+
+    private fun finishPiPluginImport(outcome: Result<String>) {
+        val projectPath = _state.value.projectPath
+        val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+        _state.update { s ->
+            val cur = s.piPlugins
+            s.copy(
+                piPlugins = fresh?.copy(query = cur?.query.orEmpty(), installDraft = null)
+                    ?: cur?.copy(busyAction = null),
+                message = outcome.fold(onSuccess = { it }, onFailure = { "导入失败：${it.message ?: "未知原因"}" }),
+                messageIsError = outcome.isFailure,
+            )
+        }
+        if (outcome.isSuccess) notifyPiPluginsChanged()
+    }
+
+    fun togglePiPluginEnabled(entry: PiPluginEntry) {
+        val projectPath = _state.value.projectPath
+        val nextEnabled = !entry.enabled
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val projDir = projectPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+            val ok = PiPluginStore.setPackageEnabled(rootfs, projDir, entry.source, entry.scope, nextEnabled)
+            val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+            _state.update { s ->
+                val cur = s.piPlugins
+                s.copy(
+                    piPlugins = fresh?.copy(
+                        query = cur?.query.orEmpty(),
+                        detailKey = cur?.detailKey,
+                    ) ?: cur,
+                    message = if (ok) {
+                        if (nextEnabled) "已启用插件：${entry.displayName}" else "已停用插件：${entry.displayName}"
+                    } else {
+                        "未找到对应插件配置"
+                    },
+                    messageIsError = !ok,
+                )
+            }
+            if (ok) notifyPiPluginsChanged()
+        }
+    }
+
+    fun togglePiPluginResourceType(entry: PiPluginEntry, type: PiPluginResourceType) {
+        val projectPath = _state.value.projectPath
+        val nextEnabled = type in entry.disabledTypes
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val projDir = projectPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+            val ok = PiPluginStore.setPackageResourceTypeEnabled(rootfs, projDir, entry.source, entry.scope, type, nextEnabled)
+            val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+            _state.update { s ->
+                val cur = s.piPlugins
+                s.copy(
+                    piPlugins = fresh?.copy(
+                        query = cur?.query.orEmpty(),
+                        detailKey = cur?.detailKey,
+                    ) ?: cur,
+                )
+            }
+            if (ok) notifyPiPluginsChanged()
+        }
+    }
+
+    fun togglePiStandaloneExtension(ext: PiStandaloneExtension) {
+        val projectPath = _state.value.projectPath
+        val nextEnabled = !ext.enabled
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val projDir = projectPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+            PiPluginStore.setStandaloneExtensionEnabled(rootfs, projDir, ext.relativePath, ext.scope, nextEnabled)
+            val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+            _state.update { s ->
+                val cur = s.piPlugins
+                s.copy(
+                    piPlugins = fresh?.copy(query = cur?.query.orEmpty(), detailKey = cur?.detailKey) ?: cur,
+                    message = if (nextEnabled) "已启用扩展：${ext.displayName}" else "已停用扩展：${ext.displayName}",
+                    messageIsError = false,
+                )
+            }
+            notifyPiPluginsChanged()
+        }
+    }
+
+    fun deletePiStandaloneExtension(ext: PiStandaloneExtension) {
+        val projectPath = _state.value.projectPath
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val projDir = projectPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+            val deleted = PiPluginStore.deleteStandaloneExtension(rootfs, projDir, ext.relativePath, ext.scope)
+            val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+            _state.update { s ->
+                val cur = s.piPlugins
+                s.copy(
+                    piPlugins = fresh?.copy(query = cur?.query.orEmpty(), detailKey = cur?.detailKey) ?: cur,
+                    message = if (deleted) "已删除扩展：${ext.displayName}" else "删除失败",
+                    messageIsError = !deleted,
+                )
+            }
+            if (deleted) notifyPiPluginsChanged()
+        }
+    }
+
+    fun updatePiPlugin(entry: PiPluginEntry) = runBusy("piPlugins.op") {
+        runPiPluginUpdate(entry.source, entry.displayName)
+    }
+
+    fun updateAllPiPlugins() = runBusy("piPlugins.op") {
+        runPiPluginUpdate(null, null)
+    }
+
+    private fun runPiPluginUpdate(source: String?, displayName: String?) {
+        val curState = _state.value.piPlugins
+        val projectPath = _state.value.projectPath
+        val hasGitPlugin = curState?.plugins?.any {
+            it.sourceKind == com.zhizhu.zhicode.compose.model.PiPluginSourceKind.GIT
+        } == true
+        val trusted = curState?.projectTrusted == true
+        val label = displayName?.let { "正在更新 $it…" } ?: "正在检查插件更新…"
+        _state.update { it.copy(piPlugins = it.piPlugins?.copy(busyAction = label, gitPrompt = null)) }
+        val res = piPluginRuntime.update(source, hasGitPlugin, projectPath, trusted) { line ->
+            _state.update { s -> s.copy(piPlugins = s.piPlugins?.copy(busyAction = "更新：$line")) }
+        }
+        applyPiRuntimeResult(
+            result = res,
+            pendingIfGitMissing = PiGitPendingAction.Update(source),
+            onSuccess = { notifyPiPluginsChanged() },
+        )
+    }
+
+    fun removePiPlugin(entry: PiPluginEntry) {
+        runBusy("piPlugins.op") {
+            val projectPath = _state.value.projectPath
+            _state.update { it.copy(piPlugins = it.piPlugins?.copy(busyAction = "正在移除 ${entry.displayName}…")) }
+            val res = piPluginRuntime.remove(entry, projectPath) { line ->
+                _state.update { s -> s.copy(piPlugins = s.piPlugins?.copy(busyAction = "移除：$line")) }
+            }
+            applyPiRuntimeResult(
+                result = res,
+                pendingIfGitMissing = null,
+                onSuccess = {
+                    _state.update { s ->
+                        val p = s.piPlugins ?: return@update s
+                        s.copy(piPlugins = if (p.detailKey == entry.key) p.copy(detailKey = null) else p)
+                    }
+                    notifyPiPluginsChanged()
+                },
+            )
+        }
+    }
+
+    fun installGitForPiPlugins() {
+        val pending = _state.value.piPlugins?.gitPrompt?.pendingAction
+        runBusy("piPlugins.op") {
+            _state.update { it.copy(piPlugins = it.piPlugins?.copy(busyAction = "正在安装 git 环境…", gitPrompt = null)) }
+            val res = piPluginRuntime.installGit { line ->
+                _state.update { s -> s.copy(piPlugins = s.piPlugins?.copy(busyAction = "git：$line")) }
+            }
+            applyPiRuntimeResult(
+                result = res,
+                pendingIfGitMissing = null,
+                onSuccess = {
+                    when (pending) {
+                        is PiGitPendingAction.Install -> runPiPluginInstall(pending.source, pending.scope)
+                        is PiGitPendingAction.Update -> runPiPluginUpdate(pending.source, pending.source)
+                        null -> Unit
+                    }
+                },
+            )
+        }
+    }
+
+    fun setPiProjectTrusted(trusted: Boolean) {
+        val projectPath = _state.value.projectPath
+        if (projectPath.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val guest = com.zhizhu.zhicode.ContainerPaths.hostToGuest(projectPath)
+            PiPluginStore.setProjectTrusted(rootfs, guest, trusted)
+            val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+            _state.update { s ->
+                val cur = s.piPlugins
+                s.copy(
+                    piPlugins = fresh?.copy(query = cur?.query.orEmpty(), detailKey = cur?.detailKey) ?: cur,
+                    message = if (trusted) "已信任当前项目的 Pi 配置" else "已取消信任当前项目的 Pi 配置",
+                    messageIsError = false,
+                )
+            }
+            notifyPiPluginsChanged()
+        }
+    }
+
+    private fun applyPiRuntimeResult(
+        result: PiPluginRuntime.OpResult,
+        pendingIfGitMissing: PiGitPendingAction?,
+        onSuccess: () -> Unit = {},
+        onFailure: (String) -> Unit = {},
+    ) {
+        val projectPath = _state.value.projectPath
+        val fresh = runCatching { PiPluginStore.readState(projectPath) }.getOrNull()
+        when (result) {
+            is PiPluginRuntime.OpResult.Success -> {
+                _state.update { s ->
+                    val cur = s.piPlugins
+                    s.copy(
+                        piPlugins = fresh?.copy(
+                            query = cur?.query.orEmpty(),
+                            detailKey = cur?.detailKey,
+                            installDraft = cur?.installDraft,
+                        ) ?: cur?.copy(busyAction = null),
+                        message = result.message,
+                        messageIsError = false,
+                    )
+                }
+                onSuccess()
+            }
+            is PiPluginRuntime.OpResult.GitMissing -> {
+                _state.update { s ->
+                    val cur = s.piPlugins
+                    val prompt = pendingIfGitMissing?.let { PiGitInstallPrompt(result.message, it) }
+                    s.copy(
+                        piPlugins = (fresh ?: cur)?.copy(
+                            busyAction = null,
+                            query = cur?.query.orEmpty(),
+                            detailKey = cur?.detailKey,
+                            installDraft = cur?.installDraft,
+                            gitPrompt = prompt,
+                        ),
+                        message = result.message,
+                        messageIsError = true,
+                    )
+                }
+            }
+            is PiPluginRuntime.OpResult.Failure -> {
+                _state.update { s ->
+                    val cur = s.piPlugins
+                    s.copy(
+                        piPlugins = (fresh ?: cur)?.copy(
+                            busyAction = null,
+                            query = cur?.query.orEmpty(),
+                            detailKey = cur?.detailKey,
+                            installDraft = cur?.installDraft,
+                        ),
+                        message = result.message,
+                        messageIsError = true,
+                    )
+                }
+                onFailure(result.message)
+            }
+        }
+    }
+
+    private fun notifyPiPluginsChanged() {
+        refreshExtensions()
+        runCatching {
+            val overrides = engineOverrides()
+            engine.configure(overrides)
+            if (engine.hasEngine() && !engine.isBusy()) {
+                engine.prewarm(overrides)
+            }
+        }
     }
 
     /** `/skills` 的子命令（对齐 IQ Code 0.30.4 的 `/skills` */
@@ -6149,6 +6592,9 @@ class WorkspaceViewModel(
     fun refreshExtensions() {
         viewModelScope.launch(Dispatchers.IO) {
             val projectPath = _state.value.projectPath
+            val (piTotal, piEnabled) = runCatching {
+                PiPluginStore.countsSummary(projectPath)
+            }.getOrDefault(0 to 0)
             val summary = ExtensionSummary(
                 mcpTotal = runCatching { McpStore.read().servers.size }.getOrDefault(0),
                 mcpEnabled = runCatching { McpStore.read().servers.count { it.enabled } }.getOrDefault(0),
@@ -6162,6 +6608,8 @@ class WorkspaceViewModel(
                 roleCardTotal = runCatching {
                     RoleCardStore.list(getApplication()).size
                 }.getOrDefault(0),
+                piPluginTotal = piTotal,
+                piPluginEnabled = piEnabled,
                 loaded = true,
             )
             _state.update { state ->
@@ -6428,6 +6876,7 @@ class WorkspaceViewModel(
         when (target) {
             "apiProfiles" -> openApiConfig()
             "mcp" -> openMcpConfig()
+            "piPlugins" -> openPiPlugins()
             "skills" -> openSkills()
             "searchServices" -> openSearchServices()
             "roleCards" -> openRoleCards()
