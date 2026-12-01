@@ -494,13 +494,15 @@ fun Composer(
                         onConfigureModels = onConfigureModels,
                     )
                 }
-                ComposerPickerAnchor { maxMenuHeight ->
+                ComposerPickerAnchor(modifier = Modifier.weight(1f)) { maxMenuHeight ->
                     ZhiSmallPill(
-                        label = shorten(state.profileName.ifBlank { "未配置" }, if (wide) 18 else 10),
+                        label = state.profileName.ifBlank { "未配置" },
+                        marquee = true,
                         onClick = {
                             keyboard?.hide()
                             onModelChip()
                         },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     ProviderPopupMenu(
                         picker = state.modelPicker,
@@ -601,9 +603,6 @@ private fun AttachmentChip(attachment: Attachment, onRemove: () -> Unit) {
 
 /** 待发文件卡片的固定宽度。 */
 private val AttachmentChipWidth = 160.dp
-
-private fun shorten(value: String, max: Int): String =
-    if (value.length <= max) value else value.substring(0, max - 1) + "…"
 
 /** 底排「发送 / 停止」两个动作键的边长。 */
 private val ComposerActionSize = 30.dp
