@@ -49,6 +49,7 @@ internal fun M3eTerminalContent(
     viewModel: WorkspaceViewModel,
     modifier: Modifier,
 ) {
+    val terminalModifier = modifier.padding(bottom = LocalM3eFixedBarInset.current)
     if (state.runtimeReady) {
         TerminalPage(
             lines = state.terminalLines,
@@ -56,7 +57,7 @@ internal fun M3eTerminalContent(
             runtimeReady = true,
             workingDirectory = state.projectPath,
             terminalHolder = { ctx -> viewModel.terminalPane(ctx) },
-            modifier = modifier,
+            modifier = terminalModifier,
             installing = state.runtimeInstalling,
             progress = state.runtimeProgress,
             message = state.runtimeMessage,
@@ -71,7 +72,7 @@ internal fun M3eTerminalContent(
         progress = state.runtimeProgress,
         message = state.runtimeMessage,
         onInstall = viewModel::installRuntime,
-        modifier = modifier,
+        modifier = terminalModifier,
     )
 }
 
