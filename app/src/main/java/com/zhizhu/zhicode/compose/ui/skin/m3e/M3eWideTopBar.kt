@@ -6,6 +6,7 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.brandSignatureMarquee
 
 /**
  * 宽屏左栏顶栏。
@@ -59,14 +62,10 @@ internal fun M3eWideTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = brandTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
+                M3eWorkspaceTitle(
+                    brand = brandTitle,
+                    sessionTitle = state.activeSession?.title,
+                    brandStyle = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
@@ -91,6 +90,37 @@ internal fun M3eWideTopBar(
             } else {
                 HorizontalDivider(color = scheme.outlineVariant)
             }
+        }
+    }
+}
+
+@Composable
+internal fun M3eWorkspaceTitle(
+    brand: String,
+    sessionTitle: String?,
+    brandStyle: TextStyle,
+    alignment: Alignment.Horizontal = Alignment.Start,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(horizontalAlignment = alignment) {
+        Text(
+            text = brand,
+            style = brandStyle,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.brandSignatureMarquee(),
+        )
+        if (!sessionTitle.isNullOrBlank()) {
+            Text(
+                text = sessionTitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.brandSignatureMarquee(),
+            )
         }
     }
 }
