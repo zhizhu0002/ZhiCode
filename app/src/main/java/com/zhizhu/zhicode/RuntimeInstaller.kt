@@ -20,13 +20,16 @@ class RuntimeInstaller(private val context: Context) {
     }
 
     companion object {
-        const val BOOTSTRAP_VERSION = "ubuntu-24.04-arm64+node22+pi-1.6.1+v1"
+        const val PI_VERSION = "1.7.0"
+        const val BOOTSTRAP_VERSION = "ubuntu-24.04-arm64+node22+pi-$PI_VERSION+v1"
         const val BOOTSTRAP_ASSET = "node-pi-linux-arm64.tgz"
-        const val BOOTSTRAP_SIZE = 62_072_194L
+        const val BOOTSTRAP_SIZE = 74_423_402L
         const val BOOTSTRAP_SHA256 =
-            "b709002353a43e45e4891824aa9a90968d1b580a92b12af594bcdf161ff09a99"
-        const val BOOTSTRAP_SOURCE = "Ubuntu 24.04 LTS (arm64 云端 rootfs) + 内置 Node.js v22.23.5 + Pi 1.6.1"
+            "a0211ad450d62f4187807f4be21b2c4a8aaef8ac123d01903cf85e4e09176e3a"
+        const val BOOTSTRAP_SOURCE = "Ubuntu 24.04 LTS (arm64 云端 rootfs) + 内置 Node.js v22.23.5 + Pi $PI_VERSION"
 
+        private const val PI_PACKAGE = "usr/local/lib/node_modules/@earendil-works/pi-coding-agent"
+        private const val PI_BACKUP = "$PI_PACKAGE.zhicode-backup"
         private const val PREFS_NAME = "zhicode_runtime"
         private const val KEY_MIRROR = "ubuntu_mirror"
         private const val MARKER_RELATIVE_PATH = "etc/zhicode-ubuntu-v1"
@@ -109,14 +112,23 @@ class RuntimeInstaller(private val context: Context) {
         report(progress, "正在校验内置 Node.js 与 Pi 归档…", 10)
         verifyBundledNodePiArchive()
         report(progress, "正在更新内置 Node.js 与 Pi…", 35)
-        context.assets.open(BOOTSTRAP_ASSET).use { input ->
-            TarGzExtractor.extract(input, rootfs) { readBytes ->
-                val pct = 35 + ((readBytes.coerceAtMost(BOOTSTRAP_SIZE) * 60) / BOOTSTRAP_SIZE).toInt()
-                report(progress, "正在更新内置 Node.js 与 Pi…", pct.coerceIn(35, 95))
+        val piPackage = File(rootfs, PI_PACKAGE)
+        val piBackup = File(rootfs, PI_BACKUP)
+        Os.rename(piPackage.path, piBackup.path)
+        try {
+            context.assets.open(BOOTSTRAP_ASSET).use { input ->
+                TarGzExtractor.extract(input, rootfs) { readBytes ->
+                    val pct = 35 + ((readBytes.coerceAtMost(BOOTSTRAP_SIZE) * 60) / BOOTSTRAP_SIZE).toInt()
+                    report(progress, "正在更新内置 Node.js 与 Pi…", pct.coerceIn(35, 95))
+                }
             }
+            ensureContainerEssentials(rootfs, selectedMirror())
+            writeMarker(rootfs, selectedMirror().id)
+        } catch (failure: Exception) {
+            runCatching { recoverPiUpgrade(rootfs) }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
         }
-        ensureContainerEssentials(rootfs, selectedMirror())
-        writeMarker(rootfs, selectedMirror().id)
+        clearStaging(piBackup)
         report(progress, "内置 Node.js 与 Pi 已更新", 100)
     }
 
@@ -346,7 +358,22 @@ deb $portsUrl noble-security main restricted universe multiverse
         }
     }
 
-    internal fun recoverInterruptedInstall() = synchronized(installLock) { rootfsSwap().recover() }
+    internal fun recoverInterruptedInstall() = synchronized(installLock) {
+        rootfsSwap().recover()
+        recoverPiUpgrade(ContainerPaths.rootfsDir())
+    }
+
+    private fun recoverPiUpgrade(rootfs: File) {
+        val backup = File(rootfs, PI_BACKUP)
+        if (!backup.isDirectory) return
+        if (isUpToDate()) {
+            clearStaging(backup)
+        } else {
+            val live = File(rootfs, PI_PACKAGE)
+            clearStaging(live)
+            Os.rename(backup.path, live.path)
+        }
+    }
 
     private fun rootfsSwap() = RuntimeRootfsSwap(
         ContainerPaths.rootfsDir(),
