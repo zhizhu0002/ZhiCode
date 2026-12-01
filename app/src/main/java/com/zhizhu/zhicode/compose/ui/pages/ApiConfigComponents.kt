@@ -59,7 +59,13 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiSectionLabel
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
+import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
+import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
+import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eDialogShell
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eIconBadge
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSectionHeader
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSliderRow
@@ -83,6 +89,7 @@ import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -573,6 +580,61 @@ private fun ExpressiveProviderMenu(items: List<ZhiMenuItem>, anchor: @Composable
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun ProviderUnsavedChangesDialog(
+    visible: Boolean,
+    canSave: Boolean,
+    onContinueEditing: () -> Unit,
+    onDiscard: () -> Unit,
+    onSaveAndLeave: () -> Unit,
+) {
+    val promptText = if (canSave) {
+        "当前供应商设置已修改，返回前要保存吗？"
+    } else {
+        "当前供应商设置已修改，但必填项未填写完整，返回将放弃这些更改。"
+    }
+    if (useExpressiveComponents()) {
+        if (!visible) return
+        M3eDialogShell(
+            title = "保存供应商更改",
+            onDismissRequest = onContinueEditing,
+            prompt = promptText,
+            actions = {
+                TextButton(onClick = onContinueEditing) { Text("继续编辑") }
+                TextButton(onClick = onDiscard) { Text("不保存") }
+                Button(onClick = onSaveAndLeave, enabled = canSave) { Text("保存") }
+            },
+        )
+        return
+    }
+    var shown by remember { mutableStateOf(visible) }
+    if (visible) shown = true
+    OverlayDialog(
+        show = visible,
+        onDismissRequest = onContinueEditing,
+        largeScreen = true,
+        maxWidth = ZhiDialogWidth.Compact,
+        outsideMargin = DialogWideOutsideMargin,
+        insideMargin = DialogWideInsideMargin,
+    ) {
+        if (!shown) return@OverlayDialog
+        DialogShell(
+            title = "保存供应商更改",
+            actions = {
+                SecondaryButton(text = "继续编辑", onClick = onContinueEditing)
+                SecondaryButton(text = "不保存", onClick = onDiscard)
+                PrimaryButton(text = "保存", onClick = onSaveAndLeave, enabled = canSave)
+            },
+        ) {
+            MiuixText(
+                text = promptText,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+            )
         }
     }
 }

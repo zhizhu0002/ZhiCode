@@ -55,6 +55,7 @@ internal data class SettingsPageKey(val id: String, val depth: Int) : NavKey
 internal fun SettingsPageStack(
     path: List<SettingsPageKey>,
     onBack: () -> Unit,
+    canSwipeBack: Boolean = true,
     content: @Composable (SettingsPageKey) -> Unit,
 ) {
     val expected = path.distinctBy { it.id }
@@ -85,9 +86,13 @@ internal fun SettingsPageStack(
     }
 
     // 边缘滑动返回：方向随布局方向，写法与外层 AppScaffold 一致（见顶部注释）。
-    val swipeBack = when (LocalLayoutDirection.current) {
-        LayoutDirection.Rtl -> NavSwipeDirection.RightToLeft
-        else -> NavSwipeDirection.LeftToRight
+    val swipeBack = if (canSwipeBack) {
+        when (LocalLayoutDirection.current) {
+            LayoutDirection.Rtl -> NavSwipeDirection.RightToLeft
+            else -> NavSwipeDirection.LeftToRight
+        }
+    } else {
+        null
     }
 
     NavDisplay(
