@@ -23,6 +23,7 @@ import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.mochiGlassMaterials
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
+import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.skin.miuix.rememberMiuixSkinTokens
 
@@ -79,7 +80,8 @@ private val OnBrightSeed = Color(0xFF141414)
 @Composable
 private fun rememberZhiColors(theme: ThemeSettings, isDark: Boolean): Colors {
     val backdrop = ZhiColors.backdrop()
-    if (!theme.dynamicColor) {
+    val fixedM3ePalette = !theme.dynamicColor && theme.pageSetId == M3E_PAGE_SET_ID
+    if (!theme.dynamicColor && !fixedM3ePalette) {
         // 固定中性色 + 种子色当强调色。
         return remember(isDark, backdrop, theme.seedArgb) {
             val base = if (isDark) darkColorScheme().zhiDarkNeutrals() else lightColorScheme().zhiLightNeutrals()
@@ -101,25 +103,22 @@ private fun rememberZhiColors(theme: ThemeSettings, isDark: Boolean): Colors {
         }
     }
 
-    // Monet：整套色板由 HCT 从种子色生成（含中性色）。控制器本身要 remember，
-    // 否则每次重组都重建一套（含算法计算）。
-    val controller = remember(theme.seedArgb, theme.paletteStyle, theme.colorSpec, isDark) {
+    val paletteStyle = if (fixedM3ePalette) ThemePaletteStyle.Vibrant else
+        ThemePaletteStyle.entries.firstOrNull { it.name == theme.paletteStyle } ?: ThemePaletteStyle.TonalSpot
+    val colorSpec = if (fixedM3ePalette) ThemeColorSpec.Spec2021 else
+        ThemeColorSpec.entries.firstOrNull { it.name == theme.colorSpec } ?: ThemeColorSpec.Spec2021
+    val controller = remember(theme.seedArgb, paletteStyle, colorSpec, isDark) {
         ThemeController(
             colorSchemeMode = ColorSchemeMode.MonetSystem,
             keyColor = Color(theme.seedArgb),
-            // 存的是枚举的 name（见 ThemeSettings 的说明），非法值回落到默认，
-            // 而不是抛异常：老版本写下的名字读不到是常态。
-            paletteStyle = ThemePaletteStyle.entries
-                .firstOrNull { it.name == theme.paletteStyle } ?: ThemePaletteStyle.TonalSpot,
-            colorSpec = ThemeColorSpec.entries
-                .firstOrNull { it.name == theme.colorSpec } ?: ThemeColorSpec.Spec2021,
-            // 显式给 isDark：三条深浅模式（跟随系统/浅色/深色）都已经在
-            // `ZhiThemeMode.resolve` 里收敛成这一个布尔，不必让控制器再读一次系统。
+            paletteStyle = paletteStyle,
+            colorSpec = colorSpec,
             isDark = isDark,
         )
     }
     val generated = controller.currentColors()
-    return remember(generated, backdrop, isDark) {
+    return remember(generated, isDark, fixedM3ePalette, theme.seedArgb, theme.darkBackdropArgb) {
+        if (fixedM3ePalette) return@remember generated.withM3eFixedPalette(isDark, theme.seedArgb, theme.darkBackdropArgb)
         if (isDark) {
             generated.copy(
                 onBackgroundVariant = ZhiColors.MutedDark,
