@@ -2987,13 +2987,14 @@ class WorkspaceViewModel(
         "Grep", "Glob", "Search" -> ToolKind.SEARCH
         "Read", "ReadMany", "LS", "List", "Tree", "Stat" -> ToolKind.READ
         "Edit", "MultiEdit", "Write", "Move", "Delete", "Mkdir", "Copy" -> ToolKind.EDIT
-        "Bash", "Root", "Shizuku", "BashTool" -> ToolKind.COMMAND
+        "Bash", "AndroidShell", "Root", "Shizuku", "BashTool" -> ToolKind.COMMAND
         else -> ToolKind.OTHER
     }
 
     private fun subtitleFor(tool: String): String = when (tool) {
         "Root" -> "高风险：ZhiCode 请求以 Android uid 0 执行系统命令"
         "Shizuku" -> "ZhiCode 请求以 shell 身份（uid 2000）执行 Android 系统命令"
+        "AndroidShell" -> "ZhiCode 请求在 Android 宿主通过 /system/bin/sh 以应用身份执行命令"
         "Bash" -> "ZhiCode 请求在本地 Termux 环境中执行以下命令"
         "AndroidIntent" -> "ZhiCode 请求通过 Android 应用进程打开手机 App、网页或系统页面"
         "Write", "Edit", "MultiEdit" -> "ZhiCode 请求修改项目中的文件"

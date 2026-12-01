@@ -42,6 +42,7 @@ internal object ToolText {
             "root" -> "Root 命令"
             // shell 身份与 root 是两回事（uid 2000 vs 0），所以名字也不能共用。
             "shizuku" -> "Shizuku 命令"
+            "androidshell" -> "设备 Shell"
             "edit", "multiedit" -> "修改文件"
             "write" -> "写入文件"
             "read" -> "读取文件"
@@ -88,7 +89,8 @@ internal object ToolText {
     fun summary(name: String?, input: JSONObject?): String? {
         if (name == null || input == null) return ""
         return when (name.lowercase(Locale.US)) {
-            "bash" -> truncateCommand(input.optString("command", "").replace('\n', ' '))
+            "bash", "androidshell", "root", "shizuku" ->
+                truncateCommand(input.optString("command", "").replace('\n', ' '))
             "agent", "task" -> shorten(
                 input.optString("subagent_type", "general-purpose") + " · " + input.optString("description", ""),
                 82,
@@ -183,8 +185,8 @@ internal object ToolText {
     fun compactResult(name: String?, result: String?, exitCode: Int): String {
         val text = result ?: ""
         val lines = if (text.isEmpty()) 0 else text.split('\n').size
-        val isShell = name != null && (name.equals("Bash", true) || name.equals("Root", true)
-            || name.equals("Shizuku", true))
+        val isShell = name != null && (name.equals("Bash", true) || name.equals("AndroidShell", true)
+            || name.equals("Root", true) || name.equals("Shizuku", true))
         if (isShell && exitCode != 0) {
             val firstLine = text.split('\n').firstOrNull { it.isNotBlank() }?.trim() ?: ""
             val why = if (firstLine.isEmpty()) "" else " · " + shorten(firstLine, 105)

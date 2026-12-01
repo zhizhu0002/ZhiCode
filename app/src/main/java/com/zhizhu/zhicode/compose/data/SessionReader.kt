@@ -461,7 +461,7 @@ internal object SessionReader {
         "Grep", "Glob", "Search" -> ToolKind.SEARCH
         "Read", "ReadMany", "LS", "List", "Tree", "Stat" -> ToolKind.READ
         "Edit", "MultiEdit", "Write", "Move", "Delete", "Mkdir", "Copy" -> ToolKind.EDIT
-        "Bash", "Root", "Shizuku", "BashTool" -> ToolKind.COMMAND
+        "Bash", "AndroidShell", "Root", "Shizuku", "BashTool" -> ToolKind.COMMAND
         else -> ToolKind.OTHER
     }
 

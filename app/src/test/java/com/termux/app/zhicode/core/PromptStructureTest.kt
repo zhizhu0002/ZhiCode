@@ -115,6 +115,7 @@ class PromptStructureTest {
         // 不再有"全权 / 普通"两份长度。上限仍是硬顶：超过它就该问一句
         // 「这一段真的每轮都需要吗」，而不是继续往里加。
         val prompt = SystemPromptBuilder.build(config())
+        assertTrue(prompt.contains("AndroidShell"))
         assertTrue("提示词长度 ${prompt.length} 超出上限", prompt.length < 10_000)
         // 也不能缩到把关键约束弄丢：粗粒度下界，防的是"误删一整段"。
         assertTrue("提示词长度 ${prompt.length} 过短，可能漏了整段", prompt.length > 5_000)
