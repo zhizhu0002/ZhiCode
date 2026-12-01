@@ -215,7 +215,6 @@ fun UiDebugPage(
                 item(key = "palette") { PaletteSection() }
                 item(key = "typography") { TypographySection() }
                 item(key = "radiusIcons") { RadiusAndIconSection() }
-                item(key = "mochi") { MochiCompareSection() }
                 item(key = "basics") { MiuixBasicsSection() }
                 item(key = "preference") { PreferenceSection() }
                 item(key = "appRows") { AppSettingsRowsSection() }

@@ -25,9 +25,6 @@ val LocalZhiDark = compositionLocalOf { false }
  * 这类**要数值**的场合；`CornerBasedShape` 无法反推回 `Dp`。
  * 需要 `Shape` 的地方请直接用 `MaterialTheme.shapes.*`，别再包一层。
  *
- * 历史上这些值取自 `MochiBaseline` —— 那是 Mochi 主题的常量表，
- * 数值恰好相同，但来源不对：主题切换时 M3 组件走档位、自绘组件走 Mochi 的表，
- * 两者会悄悄不同步。现已解耦。
  */
 object ZhiRadius {
     /** = `shapes.largeIncreased`（20dp）：浮层、Sheet、侧边面板。 */

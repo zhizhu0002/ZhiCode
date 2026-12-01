@@ -328,6 +328,7 @@ fun ZhiSmallPill(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     marquee: Boolean = false,
+    outlined: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
     val foreground by animateColorAsState(
@@ -335,9 +336,14 @@ fun ZhiSmallPill(
         animationSpec = ZhiMotion.colorSpec,
         label = "pillForeground",
     )
+    val pillModifier = modifier.height(PillHeight)
     ZhiPillSurface(
         onClick = onClick,
-        modifier = modifier.height(PillHeight),
+        modifier = if (outlined) {
+            pillModifier.border(1.dp, scheme.onSurface.copy(alpha = 0.38f), ZhiSquircle(PillHeight / 2))
+        } else {
+            pillModifier
+        },
         color = if (highlighted) scheme.primary.copy(alpha = 0.12f) else Color.Transparent,
         contentColor = foreground,
         cornerRadius = PillHeight / 2,

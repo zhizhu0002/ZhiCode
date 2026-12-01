@@ -237,9 +237,7 @@ done
       （activity-compose 1.12.0 / lifecycle-viewmodel-compose 2.9.4 /
         lifecycle-runtime-compose 2.9.4 / profileinstaller 1.4.0 / annotation 1.8.1 compileOnly）
 
-  - Mochi Compose 0.3.0                             feice11 · Apache-2.0
-
-  - AndroidLiquidGlass · backdrop 2.0.1             Kyant0 · Apache-2.0
+  - AndroidLiquidGlass（源码移植）                  Kyant0 · Apache-2.0
 
   - Material Components Android 1.14.0              material-components · Apache-2.0
 

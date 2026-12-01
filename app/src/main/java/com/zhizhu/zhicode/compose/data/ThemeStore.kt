@@ -8,6 +8,8 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_DEFAULT
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.presetById
+import com.zhizhu.zhicode.compose.ui.pages.MIUIX_PAGE_SET_ID
+import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 
 /** 聊天正文字体族。 */
 enum class ChatFontFamily(val label: String) {
@@ -72,9 +74,7 @@ data class ThemeSettings(
     val codeLineNumbers: Boolean = false,
     // ---- 界面主题组 ----
     /** 界面主题组 id（一个主题 = 一组 page.kt）。 */
-    val pageSetId: String = "miuix",
-    /** Mochi 材质：液态玻璃 + 滚动边缘模糊。 */
-    val mochiGlass: Boolean = false,
+    val pageSetId: String = MIUIX_PAGE_SET_ID,
     /** 顶部自定义品牌签名；空串时显示默认 "ZhiCode"。 */
     val topBrandSignature: String = "",
 ) {
@@ -132,8 +132,7 @@ internal object ThemeStore {
 
     private const val PAGE_SET = PREFIX + "page_set"
 
-    /** Mochi 的材质（液态玻璃 / 滚动边缘模糊）开关。 */
-    private const val MOCHI_GLASS = PREFIX + "mochi_glass"
+    private const val LEGACY_MOCHI_GLASS = PREFIX + "mochi_glass"
     private const val TOP_BRAND_SIGNATURE = PREFIX + "top_brand_signature"
 
     /** 聊天字号比例的合法区间。与 `UI_SCALE_MIN/MAX` 分开：正文可以拉得比界面密度更开。 */
@@ -150,6 +149,11 @@ internal object ThemeStore {
         val prefs = runCatching {
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         }.getOrNull() ?: return ThemeSettings()
+        val savedPageSet = prefs.getString(PAGE_SET, null)
+        val pageSetId = ZhiPageSets.byId(savedPageSet).id
+        if ((savedPageSet != null && savedPageSet != pageSetId) || prefs.contains(LEGACY_MOCHI_GLASS)) {
+            prefs.edit().putString(PAGE_SET, pageSetId).remove(LEGACY_MOCHI_GLASS).apply()
+        }
         return ThemeSettings(
             // 深浅三态继续用**老键**（`ApiSettingsStore` 的 `theme_mode`）：
             // 那是已经发出去的格式，另起一个键等于让老用户的选择失效。
@@ -180,8 +184,7 @@ internal object ThemeStore {
             codeWrap = prefs.getBoolean(CODE_WRAP, false),
             codeCollapse = prefs.getBoolean(CODE_COLLAPSE, false),
             codeLineNumbers = prefs.getBoolean(CODE_LINE_NUMBERS, false),
-            pageSetId = prefs.getString(PAGE_SET, "")?.takeIf { it.isNotBlank() } ?: "miuix",
-            mochiGlass = prefs.getBoolean(MOCHI_GLASS, false),
+            pageSetId = pageSetId,
             topBrandSignature = prefs.getString(TOP_BRAND_SIGNATURE, "")?.trim() ?: "",
         )
     }
@@ -215,8 +218,7 @@ internal object ThemeStore {
                 .putBoolean(CODE_WRAP, settings.codeWrap)
                 .putBoolean(CODE_COLLAPSE, settings.codeCollapse)
                 .putBoolean(CODE_LINE_NUMBERS, settings.codeLineNumbers)
-                .putString(PAGE_SET, settings.pageSetId)
-                .putBoolean(MOCHI_GLASS, settings.mochiGlass)
+                .putString(PAGE_SET, ZhiPageSets.byId(settings.pageSetId).id)
                 .putString(TOP_BRAND_SIGNATURE, settings.topBrandSignature.trim())
                 .commit()
         }
