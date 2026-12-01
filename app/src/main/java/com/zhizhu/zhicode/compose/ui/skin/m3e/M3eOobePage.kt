@@ -6,6 +6,13 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,13 +122,22 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                 title = { Text(step.title) },
                 subtitle = { Text("欢迎使用 ZhiCode") },
                 navigationIcon = {
-                    if (step != OobeStep.PERMISSIONS) {
-                        androidx.compose.material3.IconButton(onClick = viewModel::goBackOobeStep, enabled = !(step == OobeStep.RUNTIME && state.runtimeInstalling)) {
-                            androidx.compose.material3.Icon(ZhiIcons.back, contentDescription = "上一步")
-                        }
-                    } else if (!OobeStore.isRequired(context)) {
-                        androidx.compose.material3.IconButton(onClick = viewModel::dismissReopenedOobe) {
-                            androidx.compose.material3.Icon(ZhiIcons.close, contentDescription = "关闭引导")
+                    AnimatedContent(
+                        targetState = step != OobeStep.PERMISSIONS,
+                        transitionSpec = { fadeIn().togetherWith(fadeOut()) },
+                        label = "m3eOobeNavIcon",
+                    ) { showBack ->
+                        if (showBack) {
+                            androidx.compose.material3.IconButton(
+                                onClick = viewModel::goBackOobeStep,
+                                enabled = !(step == OobeStep.RUNTIME && state.runtimeInstalling),
+                            ) {
+                                androidx.compose.material3.Icon(ZhiIcons.back, contentDescription = "上一步")
+                            }
+                        } else if (!OobeStore.isRequired(context)) {
+                            androidx.compose.material3.IconButton(onClick = viewModel::dismissReopenedOobe) {
+                                androidx.compose.material3.Icon(ZhiIcons.close, contentDescription = "关闭引导")
+                            }
                         }
                     }
                 },
@@ -129,57 +145,65 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
             )
         },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (step) {
-                    OobeStep.PERMISSIONS -> {
-                        Text(if (perms.allRequiredGranted) "权限已就绪" else "请授予基础权限", modifier = Modifier.weight(1f).padding(top = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = viewModel::advanceOobeStep, enabled = perms.allRequiredGranted) { Text("下一步") }
-                    }
-                    OobeStep.RUNTIME -> {
-                        // M3E 连接式按钮组：首尾形状按位置配对，相邻角收窄
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                        ) {
-                            OutlinedButton(
-                                onClick = viewModel::goBackOobeStep,
-                                enabled = !state.runtimeInstalling,
-                                modifier = Modifier.weight(1f),
-                                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                            ) { Text("上一步") }
-                            Button(
-                                onClick = viewModel::advanceOobeStep,
-                                enabled = state.runtimeReady && !state.runtimeInstalling,
-                                modifier = Modifier.weight(1f),
-                                shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-                            ) { Text("下一步") }
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
+                },
+                label = "m3eOobeBottomBar",
+            ) { activeStep ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when (activeStep) {
+                        OobeStep.PERMISSIONS -> {
+                            Text(if (perms.allRequiredGranted) "权限已就绪" else "请授予基础权限", modifier = Modifier.weight(1f).padding(top = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(onClick = viewModel::advanceOobeStep, enabled = perms.allRequiredGranted) { Text("下一步") }
                         }
-                    }
-                    OobeStep.MODEL -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                        ) {
-                            OutlinedButton(
-                                onClick = viewModel::completeOobe,
-                                modifier = Modifier.weight(1f),
-                                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                            ) { Text(if (hasApi) "稍后" else "跳过") }
-                            Button(
-                                onClick = if (hasApi) viewModel::completeOobe else viewModel::openApiConfigFromOobe,
-                                modifier = Modifier.weight(1f),
-                                shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-                            ) { Text(if (hasApi) "开始使用" else "配置模型") }
+                        OobeStep.RUNTIME -> {
+                            // M3E 连接式按钮组：首尾形状按位置配对，相邻角收窄
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            ) {
+                                OutlinedButton(
+                                    onClick = viewModel::goBackOobeStep,
+                                    enabled = !state.runtimeInstalling,
+                                    modifier = Modifier.weight(1f),
+                                    shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                                ) { Text("上一步") }
+                                Button(
+                                    onClick = viewModel::advanceOobeStep,
+                                    enabled = state.runtimeReady && !state.runtimeInstalling,
+                                    modifier = Modifier.weight(1f),
+                                    shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+                                ) { Text("下一步") }
+                            }
+                        }
+                        OobeStep.MODEL -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            ) {
+                                OutlinedButton(
+                                    onClick = viewModel::completeOobe,
+                                    modifier = Modifier.weight(1f),
+                                    shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                                ) { Text(if (hasApi) "稍后" else "跳过") }
+                                Button(
+                                    onClick = if (hasApi) viewModel::completeOobe else viewModel::openApiConfigFromOobe,
+                                    modifier = Modifier.weight(1f),
+                                    shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+                                ) { Text(if (hasApi) "开始使用" else "配置模型") }
+                            }
                         }
                     }
                 }
             }
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
             SingleChoiceSegmentedButtonRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
@@ -193,7 +217,22 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                     )
                 }
             }
-            when (step) {
+            AnimatedContent(
+                targetState = step,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    val forward = targetState.index >= initialState.index
+                    (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn())
+                        .togetherWith(slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+                        .using(SizeTransform(clip = false))
+                },
+                label = "m3eOobeStep",
+            ) { activeStep ->
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (activeStep) {
                 OobeStep.PERMISSIONS -> {
                     M3eSectionHeader("基础权限")
                     M3eSegmentedColumn {
@@ -287,6 +326,8 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             onClick = viewModel::openApiConfigFromOobe,
                         )
                     }
+                }
+            }
                 }
             }
         }

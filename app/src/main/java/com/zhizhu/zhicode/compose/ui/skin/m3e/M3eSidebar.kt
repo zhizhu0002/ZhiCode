@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +81,8 @@ import com.zhizhu.zhicode.compose.ui.SidebarState
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.ui.animatedItem
+import com.zhizhu.zhicode.compose.ui.expandIn
+import com.zhizhu.zhicode.compose.ui.expandOut
 import com.zhizhu.zhicode.compose.ui.skinMotion
 import java.io.File
 import androidx.compose.ui.unit.Dp
@@ -282,67 +286,78 @@ private fun M3eSidebar(
                     }
                 }
                 groups.forEach { group ->
-                    item(key = "ws:${group.key}", contentType = "workspace-header") {
-                        WorkspaceHeaderRow(
-                            group = group,
-                            menuOpen = menuWorkspace?.key == group.key,
-                            onToggle = { onToggleWorkspaceExpanded(group.path) },
-                            onCreateSession = { onNewSessionInWorkspace(group.path) },
-                            onOpenMenu = { menuWorkspace = group },
-                            onDismissMenu = { menuWorkspace = null },
-                            onSwitchActive = { onUpdateProjectPath(group.path) },
-                            onRename = {
-                                renameLabelDraft = group.title
-                                renamingWorkspace = group
-                            },
-                            onRemove = { onRemoveWorkspace(group.path) },
-                            modifier = animatedItem(itemMotion),
-                        )
-                    }
-                    if (group.expanded) {
-                        items(
-                            items = group.sessions,
-                            key = { "s:${group.key}:${it.id}" },
-                            contentType = { "session-row" },
-                        ) { session ->
-                            SessionRow(
-                                session = session,
-                                active = session.id == state.activeSessionId,
-                                workspaceState = workspaceState,
-                                onOpen = { onOpenSession(session) },
-                                onActions = { onSessionActions(session) },
-                                onSelectAction = onSessionActionSelect,
-                                onDismissActions = onDismissSessionActions,
-                                modifier = animatedItem(itemMotion),
+                    val showMore = group.hiddenCount > 0
+                    val showLess = !showMore &&
+                        (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) > COLLAPSED_SESSION_LIMIT &&
+                        group.totalCount > COLLAPSED_SESSION_LIMIT
+                    val hasBody = group.sessions.isNotEmpty() || showMore || showLess
+                    item(key = "ws:${group.key}", contentType = "workspace-group") {
+                        Column(modifier = animatedItem(itemMotion).fillMaxWidth()) {
+                            WorkspaceHeaderRow(
+                                group = group,
+                                menuOpen = menuWorkspace?.key == group.key,
+                                onToggle = { onToggleWorkspaceExpanded(group.path) },
+                                onCreateSession = { onNewSessionInWorkspace(group.path) },
+                                onOpenMenu = { menuWorkspace = group },
+                                onDismissMenu = { menuWorkspace = null },
+                                onSwitchActive = { onUpdateProjectPath(group.path) },
+                                onRename = {
+                                    renameLabelDraft = group.title
+                                    renamingWorkspace = group
+                                },
+                                onRemove = { onRemoveWorkspace(group.path) },
                             )
-                        }
-                        if (group.hiddenCount > 0) {
-                            item(key = "more:${group.key}", contentType = "overflow-row") {
-                                Text(
-                                    text = "显示更多会话 (${group.hiddenCount})",
-                                    color = scheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = animatedItem(itemMotion)
+                            AnimatedVisibility(
+                                visible = group.expanded && hasBody,
+                                enter = itemMotion.expandIn(),
+                                exit = itemMotion.expandOut(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(SidebarRowCorner))
-                                        .clickable {
-                                            watermarks[group.key] = (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) + COLLAPSED_SESSION_LIMIT
+                                        .padding(top = SessionRowSpacing)
+                                        .animateContentSize(animationSpec = itemMotion.sizeSpec),
+                                    verticalArrangement = Arrangement.spacedBy(SessionRowSpacing),
+                                ) {
+                                    group.sessions.forEach { session ->
+                                        key("s:${group.key}:${session.id}") {
+                                            SessionRow(
+                                                session = session,
+                                                active = session.id == state.activeSessionId,
+                                                workspaceState = workspaceState,
+                                                onOpen = { onOpenSession(session) },
+                                                onActions = { onSessionActions(session) },
+                                                onSelectAction = onSessionActionSelect,
+                                                onDismissActions = onDismissSessionActions,
+                                            )
                                         }
-                                        .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                                )
-                            }
-                        } else if ((watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) > COLLAPSED_SESSION_LIMIT && group.totalCount > COLLAPSED_SESSION_LIMIT) {
-                            item(key = "less:${group.key}", contentType = "overflow-row") {
-                                Text(
-                                    text = "收起部分会话",
-                                    color = scheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = animatedItem(itemMotion)
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(SidebarRowCorner))
-                                        .clickable { watermarks.remove(group.key) }
-                                        .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                                )
+                                    }
+                                    if (showMore) {
+                                        Text(
+                                            text = "显示更多会话 (${group.hiddenCount})",
+                                            color = scheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(SidebarRowCorner))
+                                                .clickable {
+                                                    watermarks[group.key] = (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) + COLLAPSED_SESSION_LIMIT
+                                                }
+                                                .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                                        )
+                                    } else if (showLess) {
+                                        Text(
+                                            text = "收起部分会话",
+                                            color = scheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(SidebarRowCorner))
+                                                .clickable { watermarks.remove(group.key) }
+                                                .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

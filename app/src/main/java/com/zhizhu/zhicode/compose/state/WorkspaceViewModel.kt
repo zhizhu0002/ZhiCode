@@ -5843,7 +5843,6 @@ class WorkspaceViewModel(
         val snap = OobePermissions.inspect(getApplication())
         _state.update {
             it.copy(
-                settingsOpen = false,
                 oobeOpen = true,
                 oobeStep = OobeStep.PERMISSIONS,
                 oobePermissions = snap,
@@ -5957,7 +5956,7 @@ class WorkspaceViewModel(
 
     internal fun finishOobeFade() {
         if (!_startup.compareAndSet(StartupPhase.OobeFade, StartupPhase.OobeLoading)) return
-        _state.update { it.copy(oobeOpen = false, apiConfig = null) }
+        _state.update { it.copy(oobeOpen = false, settingsOpen = false, apiConfig = null) }
         viewModelScope.launch(Dispatchers.IO) {
             finishRuntimeStartup(StartupPhase.OobeLoading, StartupPhase.OobeReady, StartupPhase.OobeFailed) {
                 if (installer.isInstalled()) installer.setupStorageLinks()

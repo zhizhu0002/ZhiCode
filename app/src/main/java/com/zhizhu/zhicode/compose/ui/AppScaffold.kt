@@ -185,55 +185,24 @@ private fun ZhiCodeScreen(
 
     /* 页面组的解析必须落在每个 NavDisplay entry 的内部（读取 `LocalZhiPageSet.current`） */
 
+    val oobeRequired = remember(state.oobeOpen) {
+        com.zhizhu.zhicode.compose.data.OobeStore.isRequired(context)
+    }
+
     // UI 重构（S1/S2）：顶栏迁入官方 `topBar` 槽位（与 Miuix example 的
     val nav = remember {
         NavController(
-            navBackStackOf(if (state.oobeOpen) AppKey.Oobe else AppKey.Workspace)
+            navBackStackOf(if (state.oobeOpen && oobeRequired) AppKey.Oobe else AppKey.Workspace)
         )
     }
 
     // 由 ViewModel 状态派生的「期望栈」：VM 仍是打开/关闭的唯一入口，
     // 这里只把它翻译成栈，增量 reconcile —— pop 触发弹出动画、push 触发推入动画。
-    val desiredStack: List<NavKey> = buildList {
-        if (state.oobeOpen) {
-            add(AppKey.Oobe)
-            if (state.apiConfig != null) add(SettingsKey.Api)
-        } else {
-            add(AppKey.Workspace)
-            if (state.uiDebugOpen) {
-                // UI 调试是**整页**而不是设置二级页：它显示的是全部组件与状态
-                add(AppKey.UiDebug)
-            } else {
-                if (state.settingsOpen) add(SettingsKey.Hub)
-                when {
-                    state.apiConfig != null -> add(SettingsKey.Api)
-                    state.mcpConfig != null -> add(SettingsKey.Mcp)
-                    state.searchServices != null -> add(SettingsKey.Search)
-                    state.skills != null -> add(SettingsKey.Skills)
-                    state.roleCards != null -> add(SettingsKey.RoleCards)
-                    state.memory != null -> add(SettingsKey.Memory)
-                    state.themePageOpen -> add(SettingsKey.Theme)
-                    state.chatDisplayOpen -> add(SettingsKey.ChatDisplay)
-                }
-                if (state.promptsOpen) add(SettingsKey.Prompts)
-            }
-            /* 「关于 / 许可 / 隐私」必须**串在设置分支之后**，不能放在它前面。 */
-            if (state.aboutOpen) {
-                add(AppKey.About)
-                if (state.licensesOpen) add(AppKey.Licenses)
-                if (state.privacyOpen) add(AppKey.Privacy)
-                if (state.updatePageOpen) add(AppKey.Update)
-            }
-        }
+    val desiredStack: List<NavKey> = remember(state, oobeRequired) {
+        buildAppBackStack(state, oobeRequired = oobeRequired)
     }
     LaunchedEffect(desiredStack) {
-        val stack = nav.backStack
-        // 先弹掉多余的（返回），再压入新增的（进入）；同深度换页走 replace。
-        while (stack.size > desiredStack.size) stack.removeAt(stack.lastIndex)
-        for (i in stack.size until desiredStack.size) stack.add(desiredStack[i])
-        if (stack.isNotEmpty() && stack.last() != desiredStack.last()) {
-            stack[stack.lastIndex] = desiredStack.last()
-        }
+        reconcileBackStack(nav.backStack, desiredStack)
     }
 
 
@@ -306,7 +275,12 @@ private fun ZhiCodeScreen(
             }
         },
     ) {
-        entry<AppKey.Oobe> {
+        val oobeSwipeDismiss = if (!oobeRequired && state.oobeStep == com.zhizhu.zhicode.compose.runtime.OobeStep.PERMISSIONS) {
+            swipeBack
+        } else {
+            null
+        }
+        entry<AppKey.Oobe>(swipeDismiss = oobeSwipeDismiss) {
             LocalZhiPageSet.current.Oobe(state = state, viewModel = viewModel)
         }
         entry<AppKey.Workspace> {
@@ -385,10 +359,70 @@ private fun ZhiCodeScreen(
 
 
 
+// ------------------------------------------------------------------ 栈构建与同步
+
+internal fun buildAppBackStack(
+    state: WorkspaceUiState,
+    oobeRequired: Boolean,
+): List<NavKey> = buildList {
+    if (state.oobeOpen && oobeRequired) {
+        add(AppKey.Oobe)
+        if (state.apiConfig != null) add(SettingsKey.Api)
+        return@buildList
+    }
+    add(AppKey.Workspace)
+    if (state.uiDebugOpen) {
+        add(AppKey.UiDebug)
+    } else {
+        if (state.settingsOpen) add(SettingsKey.Hub)
+        if (!state.oobeOpen) {
+            when {
+                state.apiConfig != null -> add(SettingsKey.Api)
+                state.mcpConfig != null -> add(SettingsKey.Mcp)
+                state.searchServices != null -> add(SettingsKey.Search)
+                state.skills != null -> add(SettingsKey.Skills)
+                state.roleCards != null -> add(SettingsKey.RoleCards)
+                state.memory != null -> add(SettingsKey.Memory)
+                state.themePageOpen -> add(SettingsKey.Theme)
+                state.chatDisplayOpen -> add(SettingsKey.ChatDisplay)
+            }
+            if (state.promptsOpen) add(SettingsKey.Prompts)
+        }
+    }
+    if (state.aboutOpen) {
+        add(AppKey.About)
+        if (state.licensesOpen) add(AppKey.Licenses)
+        if (state.privacyOpen) add(AppKey.Privacy)
+        if (state.updatePageOpen) add(AppKey.Update)
+    }
+    if (state.oobeOpen) {
+        add(AppKey.Oobe)
+        if (state.apiConfig != null) add(SettingsKey.Api)
+    }
+}
+
+internal fun <T> reconcileBackStack(stack: MutableList<T>, desired: List<T>) {
+    if (desired.isEmpty()) return
+    var commonPrefix = 0
+    while (commonPrefix < stack.size && commonPrefix < desired.size && stack[commonPrefix] == desired[commonPrefix]) {
+        commonPrefix++
+    }
+    if (commonPrefix == 0 && stack.size == 1 && desired.size == 1) {
+        if (stack[0] != desired[0]) stack[0] = desired[0]
+        return
+    }
+    while (stack.size > commonPrefix) {
+        stack.removeAt(stack.lastIndex)
+    }
+    for (i in commonPrefix until desired.size) {
+        stack.add(desired[i])
+    }
+}
+
 // ------------------------------------------------------------------ 页面栈 key
 
 /** 应用根页。 */
-private sealed interface AppKey : NavKey {
+internal sealed interface AppKey : NavKey {
     data object Oobe : AppKey
     data object Workspace : AppKey
 
@@ -407,7 +441,7 @@ private sealed interface AppKey : NavKey {
 }
 
 /** 设置相关页面：hub 与各二级页。 */
-private sealed interface SettingsKey : NavKey {
+internal sealed interface SettingsKey : NavKey {
     data object Hub : SettingsKey
     data object Api : SettingsKey
     data object Mcp : SettingsKey
