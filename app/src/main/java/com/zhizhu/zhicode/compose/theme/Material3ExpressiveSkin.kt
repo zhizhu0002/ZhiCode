@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import com.zhizhu.zhicode.compose.data.ThemeSettings
+import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Material 3 Expressive 与 Miuix 并存的唯一主题桥接层。 */
@@ -22,7 +24,7 @@ fun ZhiMaterial3ExpressiveTheme(
     content: @Composable () -> Unit,
 ) {
     val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
-    val colors = rememberZhiM3eColors(theme = theme, isDark = isDark)
+    val colors = zhiM3eColors(theme = theme, isDark = isDark)
 
     /*
      * 刻意**不传** `shapes` 与 `typography`，见 UI-SPEC.md §2.1 / §2.2：
@@ -54,91 +56,64 @@ fun ZhiMaterial3ExpressiveTheme(
 }
 
 @Composable
-private fun rememberZhiM3eColors(theme: ThemeSettings, isDark: Boolean): ColorScheme {
+private fun zhiM3eColors(theme: ThemeSettings, isDark: Boolean): ColorScheme {
     val miuix = MiuixTheme.colorScheme
-    val fixedLightPalette = !isDark && !theme.dynamicColor
-    val lightBackdrop = if (fixedLightPalette) ZhiColors.backdrop() else miuix.background
-    return remember(miuix, theme.dynamicColor, theme.presetId, theme.customSeedArgb, isDark) {
-        if (isDark) {
-            val base = darkColorScheme()
-            val surface = miuix.background
-            val fixedDarkPalette = !theme.dynamicColor
-            val containerLowest = Color.Black
-            val containerLow = if (fixedDarkPalette) Color(0xFF303030) else lerp(miuix.background, miuix.surfaceContainer, 0.55f)
-            val container = if (fixedDarkPalette) Color(0xFF373737) else miuix.surfaceContainer
-            val containerHigh = if (fixedDarkPalette) Color(0xFF404040) else miuix.surfaceContainerHigh
-            val containerHighest = if (fixedDarkPalette) Color(0xFF494949) else miuix.surfaceContainerHighest
-            val primaryContainer = if (fixedDarkPalette) {
-                lerp(miuix.primaryContainer, miuix.primary, 0.2f)
-            } else {
-                miuix.primaryContainer
-            }
-            base.copy(
-                primary = miuix.primary,
-                onPrimary = miuix.onPrimary,
-                primaryContainer = primaryContainer,
-                onPrimaryContainer = miuix.onPrimaryContainer,
-                secondary = miuix.secondary,
-                onSecondary = miuix.onSecondary,
-                secondaryContainer = miuix.secondaryContainer,
-                onSecondaryContainer = miuix.onSecondaryContainer,
-                tertiaryContainer = miuix.tertiaryContainer,
-                onTertiaryContainer = miuix.onTertiaryContainer,
-                background = miuix.background,
-                onBackground = miuix.onBackground,
-                surface = surface,
-                onSurface = miuix.onSurface,
-                surfaceVariant = if (fixedDarkPalette) Color(0xFF3A3A3A) else miuix.surfaceVariant,
-                onSurfaceVariant = miuix.onSurfaceVariantSummary,
-                surfaceContainerLowest = containerLowest,
-                surfaceContainerLow = containerLow,
-                surfaceContainer = container,
-                surfaceContainerHigh = containerHigh,
-                surfaceContainerHighest = containerHighest,
-                outline = miuix.outline,
-                outlineVariant = miuix.outline.copy(alpha = 0.45f),
-                error = miuix.error,
-                onError = miuix.onError,
-                errorContainer = miuix.errorContainer,
-                onErrorContainer = miuix.onErrorContainer,
-            )
-        } else {
-            val base = lightColorScheme()
-            val containerLow = if (fixedLightPalette) Color.White else lerp(miuix.background, miuix.surfaceContainer, 0.5f)
-            val primaryContainer = if (fixedLightPalette) {
-                lerp(miuix.primaryContainer, miuix.primary, 0.2f)
-            } else {
-                miuix.primaryContainer
-            }
-            base.copy(
-                primary = miuix.primary,
-                onPrimary = miuix.onPrimary,
-                primaryContainer = primaryContainer,
-                onPrimaryContainer = miuix.onPrimaryContainer,
-                secondary = miuix.secondary,
-                onSecondary = miuix.onSecondary,
-                secondaryContainer = miuix.secondaryContainer,
-                onSecondaryContainer = miuix.onSecondaryContainer,
-                tertiaryContainer = miuix.tertiaryContainer,
-                onTertiaryContainer = miuix.onTertiaryContainer,
-                background = lightBackdrop,
-                onBackground = miuix.onBackground,
-                surface = lightBackdrop,
-                onSurface = miuix.onSurface,
-                surfaceVariant = miuix.surfaceVariant,
-                onSurfaceVariant = miuix.onSurfaceVariantSummary,
-                surfaceContainerLowest = Color.White,
-                surfaceContainerLow = containerLow,
-                surfaceContainer = miuix.surfaceContainer,
-                surfaceContainerHigh = miuix.surfaceContainerHigh,
-                surfaceContainerHighest = miuix.surfaceContainerHighest,
-                outline = miuix.outline,
-                outlineVariant = miuix.outline.copy(alpha = 0.5f),
-                error = miuix.error,
-                onError = miuix.onError,
-                errorContainer = miuix.errorContainer,
-                onErrorContainer = miuix.onErrorContainer,
-            )
-        }
-    }
+    val fixedM3ePalette = !theme.dynamicColor && theme.pageSetId == M3E_PAGE_SET_ID
+    val legacyFixedPalette = !theme.dynamicColor && !fixedM3ePalette
+    val background = if (!isDark && legacyFixedPalette) ZhiColors.backdrop() else miuix.background
+    val base = remember(isDark) { if (isDark) darkColorScheme() else lightColorScheme() }
+    val legacyDark = isDark && legacyFixedPalette
+    return base.copy(
+        primary = miuix.primary,
+        onPrimary = miuix.onPrimary,
+        primaryContainer = if (legacyFixedPalette) lerp(miuix.primaryContainer, miuix.primary, 0.2f) else miuix.primaryContainer,
+        onPrimaryContainer = miuix.onPrimaryContainer,
+        secondary = miuix.secondary,
+        onSecondary = miuix.onSecondary,
+        secondaryContainer = miuix.secondaryContainer,
+        onSecondaryContainer = miuix.onSecondaryContainer,
+        tertiaryContainer = miuix.tertiaryContainer,
+        onTertiaryContainer = miuix.onTertiaryContainer,
+        background = background,
+        onBackground = miuix.onBackground,
+        surface = background,
+        onSurface = miuix.onSurface,
+        surfaceVariant = if (legacyDark) Color(0xFF3A3A3A) else miuix.surfaceVariant,
+        onSurfaceVariant = miuix.onSurfaceVariantSummary,
+        surfaceTint = if (fixedM3ePalette) miuix.primary else base.surfaceTint,
+        surfaceDim = if (fixedM3ePalette) (if (isDark) background else miuix.surfaceContainerHighest) else base.surfaceDim,
+        surfaceBright = if (fixedM3ePalette) (if (isDark) miuix.surfaceContainerHighest else background) else base.surfaceBright,
+        surfaceContainerLowest = if (isDark) Color.Black else Color.White,
+        surfaceContainerLow = when {
+            fixedM3ePalette -> miuix.surface
+            legacyDark -> Color(0xFF303030)
+            legacyFixedPalette -> Color.White
+            else -> lerp(background, miuix.surfaceContainer, if (isDark) 0.55f else 0.5f)
+        },
+        surfaceContainer = if (legacyDark) Color(0xFF373737) else miuix.surfaceContainer,
+        surfaceContainerHigh = if (legacyDark) Color(0xFF404040) else miuix.surfaceContainerHigh,
+        surfaceContainerHighest = if (legacyDark) Color(0xFF494949) else miuix.surfaceContainerHighest,
+        outline = miuix.outline,
+        outlineVariant = miuix.outline.copy(alpha = if (isDark) 0.45f else 0.5f),
+        error = miuix.error,
+        onError = miuix.onError,
+        errorContainer = miuix.errorContainer,
+        onErrorContainer = miuix.onErrorContainer,
+    )
+}
+
+internal fun Colors.withM3eFixedPalette(isDark: Boolean, seedArgb: Long, darkBackdropArgb: Long?): Colors {
+    val highest = Color(if (isDark) 0xFF354151 else 0xFFD4E1F1)
+    val selectionBase = if (isDark) 0xFF11151C else 0xFFFFFFFF
+    val selection = Color(mixArgb(seedArgb, selectionBase, if (isDark) 0.62f else 0.66f))
+    return copy(
+        background = Color(if (isDark) darkBackdropArgb ?: 0xFF101318 else 0xFFFBFCFF),
+        surface = Color(if (isDark) 0xFF1D222B else 0xFFEDF2FA),
+        surfaceContainer = Color(if (isDark) 0xFF242B35 else 0xFFE5EDF8),
+        surfaceContainerHigh = Color(if (isDark) 0xFF2C3541 else 0xFFDDE7F5),
+        surfaceContainerHighest = highest,
+        surfaceVariant = highest,
+        secondaryContainer = selection,
+        onSecondaryContainer = onSurface,
+    )
 }
