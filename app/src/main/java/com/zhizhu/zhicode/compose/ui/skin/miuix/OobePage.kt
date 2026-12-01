@@ -269,6 +269,7 @@ fun OobePage(
                                     plate = SettingsPlateColors.green,
                                     onClick = {
                                         if (Build.VERSION.SDK_INT >= 33 && !notifPromptTried) {
+                                            notifPromptTried = true
                                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         } else {
                                             openIntentSafe(

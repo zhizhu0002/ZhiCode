@@ -206,7 +206,10 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             else if (!perms.allFilesGranted) openIntent(OobePermissions.allFilesAccessIntent(context), OobePermissions.allFilesAccessFallbackIntent())
                         }
                         PermissionRow(1, 3, "通知权限", if (perms.notificationsGranted) "已授予" else "未开启 · 点击授权", perms.notificationsGranted) {
-                            if (Build.VERSION.SDK_INT >= 33 && !notificationPromptTried) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            if (Build.VERSION.SDK_INT >= 33 && !notificationPromptTried) {
+                                notificationPromptTried = true
+                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             else openIntent(OobePermissions.notificationSettingsIntent(context), OobePermissions.appDetailsIntent(context))
                         }
                         PermissionRow(2, 3, "忽略电池优化", if (perms.batteryOptimizationIgnored) "已加入白名单" else "未加入 · 点击设置", perms.batteryOptimizationIgnored) {
