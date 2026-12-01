@@ -1,6 +1,5 @@
 package com.zhizhu.zhicode.compose.ui.panes
 
-import com.zhizhu.zhicode.compose.theme.MochiBaseline
 import com.zhizhu.zhicode.compose.theme.ZhiSpace
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,10 +36,9 @@ fun PaneHeader(
     val scheme = MiuixTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            // 面板头不跟列表行走同一个 token：列表行是 52dp（Mochi iOS 26 基准）
             modifier = Modifier
                 .fillMaxWidth()
-                .height(MochiBaseline.controlHeight)
+                .height(48.dp)
                 .padding(horizontal = ZhiSpace.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {

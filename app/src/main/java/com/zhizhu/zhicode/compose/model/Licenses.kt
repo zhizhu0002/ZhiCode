@@ -131,26 +131,13 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "profileinstaller（把 baseline.prof 交给 ART）。均为 Apache-2.0。",
     ),
     LicenseEntry(
-        name = "Mochi Compose",
+        name = "AndroidLiquidGlass",
         license = "Apache-2.0",
-        version = "0.3.0",
-        group = "界面框架",
-        author = "feice11",
-        homepage = "https://github.com/feice11/mochi-compose",
-        detail = "提供 iOS 26 式列表/菜单、组件（mochi-compose / mochi-icons）与 G2 连续圆角的组件库。" +
-            "已知缺口：它是按 backdrop 1.0.6 编译的，而本工程显式用了 2.0.1；" +
-            "目前尚未调用它的玻璃组件，一旦启用需先核对方法签名，否则会是 NoSuchMethodError。",
-    ),
-    LicenseEntry(
-        name = "AndroidLiquidGlass · backdrop",
-        license = "Apache-2.0",
-        version = "2.0.1",
+        version = "源码移植",
         group = "界面框架",
         author = "Kyant0",
         homepage = "https://github.com/Kyant0/AndroidLiquidGlass",
-        detail = "液态玻璃的取样 / 折射 / 高光 / 内外阴影基础设施（不含现成组件）。" +
-            "显式声明而**不**依赖 Mochi 的传递依赖，因为版本由消费方决定，需要一处可检查的意图。" +
-            "本工程 `ui/effects/Lens.kt` 与 `Vibrancy.kt` 是它的移植，跑在 miuix-blur 的管线之上。",
+        detail = "本工程的折射、饱和度和高光等液态玻璃效果基于该项目源码，使用 Miuix 的模糊管线。",
     ),
     LicenseEntry(
         name = "Rosemoe Sora Editor",

@@ -23,10 +23,10 @@ object ZhiSpace {
 }
 
 object ZhiRow {
-    val height: Dp = MochiBaseline.rowHeight
+    val height: Dp = 52.dp
 
     /** 紧凑行（次级信息、终端扩展键等触控要求低的场景）。 */
-    val compact: Dp = MochiBaseline.compactRowHeight
+    val compact: Dp = 44.dp
 }
 
 /** 半径语义档，转发到 [ZhiRadius] 的现有值上 —— 老常量名继续由守卫与 */

@@ -478,6 +478,7 @@ fun Composer(
                     ZhiSmallPill(
                         label = modelChipLabel,
                         marquee = true,
+                        outlined = true,
                         onClick = {
                             keyboard?.hide()
                             onModelThinkingChip()
@@ -494,10 +495,12 @@ fun Composer(
                         onConfigureModels = onConfigureModels,
                     )
                 }
+                Spacer(Modifier.width(4.dp))
                 ComposerPickerAnchor(modifier = Modifier.weight(1f)) { maxMenuHeight ->
                     ZhiSmallPill(
                         label = state.profileName.ifBlank { "未配置" },
                         marquee = true,
+                        outlined = true,
                         onClick = {
                             keyboard?.hide()
                             onModelChip()

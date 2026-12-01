@@ -57,7 +57,6 @@ import com.zhizhu.zhicode.compose.data.BottomBarStyle
 import com.zhizhu.zhicode.compose.data.TabBarPosition
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ThemeMode
-import com.zhizhu.zhicode.compose.theme.MochiBaseline
 import com.zhizhu.zhicode.compose.theme.THEME_PRESETS
 import com.zhizhu.zhicode.compose.theme.ThemePreset
 import com.zhizhu.zhicode.compose.theme.UI_SCALE_MAX
@@ -224,20 +223,6 @@ fun ThemePage(
                                 summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
                                 enabled = shaderSupported, icon = ZhiIcons.layers, plate = SettingsPlateColors.blue,
                             )
-                            /* Mochi 液态玻璃 —— 与上面那一项是**两条独立管线**。 */
-                            if (theme.pageSetId == "mochi") SettingsToggle(
-                                title = "液态玻璃",
-                                checked = theme.mochiGlass,
-                                onCheckedChange = { on -> onChange { it.copy(mochiGlass = on) } },
-                                summary = if (shaderSupported) {
-                                    "麻薯页面专用的折射玻璃，更耗电"
-                                } else {
-                                    "需要 Android 13 RuntimeShader 支持"
-                                },
-                                enabled = shaderSupported,
-                                icon = ZhiIcons.layers,
-                                plate = SettingsPlateColors.purple,
-                            )
                             /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
                         }
                     }
@@ -251,7 +236,6 @@ fun ThemePage(
                                     summary = when (set.id) {
                                         "miuix" -> "小米风格 Miuix（当前工程默认）"
                                         "m3_expressive" -> "Material 3 Expressive（弹性动效与分段圆角卡片）"
-                                        "mochi" -> "麻薯 Mochi（关于 / 更新 / 隐私页轻量替代）"
                                         else -> null
                                     },
                                     endActions = {
@@ -389,9 +373,9 @@ private fun PreviewDevice(
                 // 手机屏比例固定 9:19.5，不跟随设备 —— 三台并排时各自尺寸必须一致，
                 // 否则"对比"这件事本身就不成立。
                 .aspectRatio(0.46f)
-                .clip(ZhiSquircle(MochiBaseline.cornerLarge))
+                .clip(ZhiSquircle(ZhiRadius.card))
                 .background(scheme.background)
-                .border(1.dp, scheme.outline, ZhiSquircle(MochiBaseline.cornerLarge)),
+                .border(1.dp, scheme.outline, ZhiSquircle(ZhiRadius.card)),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Row(
@@ -432,7 +416,7 @@ private fun PreviewDevice(
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp)
-                        .clip(if (theme.floatingBar && theme.bottomBarStyleValue == BottomBarStyle.IOS) CircleShape else ZhiSquircle(MochiBaseline.cornerExtraSmall))
+                        .clip(if (theme.floatingBar && theme.bottomBarStyleValue == BottomBarStyle.IOS) CircleShape else ZhiSquircle(ZhiRadius.square))
                         .background(scheme.surfaceContainer.copy(alpha = if (theme.liquidGlassEffective) 0.65f else 1f))
                         .padding(horizontal = 4.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -476,11 +460,11 @@ private fun PreviewScreenBody(page: Int, scheme: Colors) {
     when (page) {
         0 -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.fillMaxWidth(0.76f).height(14.dp).align(Alignment.End).clip(CircleShape).background(scheme.primaryContainer))
-            Box(Modifier.fillMaxWidth(0.9f).height(24.dp).clip(ZhiSquircle(MochiBaseline.cornerSmall)).background(scheme.surfaceContainer))
+            Box(Modifier.fillMaxWidth(0.9f).height(24.dp).clip(ZhiSquircle(ZhiRadius.inner)).background(scheme.surfaceContainer))
             Box(Modifier.fillMaxWidth(0.5f).height(10.dp).clip(CircleShape).background(scheme.surfaceContainer))
         }
         1 -> Column(
-            Modifier.fillMaxSize().clip(ZhiSquircle(MochiBaseline.cornerExtraSmall))
+            Modifier.fillMaxSize().clip(ZhiSquircle(ZhiRadius.square))
                 .background(scheme.surfaceContainerHighest).padding(4.dp),
         ) {
             Text("$ cd project", color = scheme.primary, fontSize = PreviewType.micro, fontFamily = FontFamily.Monospace, maxLines = 1)
@@ -506,7 +490,7 @@ private fun ThemePreviewTabs(
     Row(
         Modifier.fillMaxWidth()
             .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 2.dp else 3.dp)
-            .clip(ZhiSquircle(MochiBaseline.cornerExtraSmall))
+            .clip(ZhiSquircle(ZhiRadius.square))
             .background(scheme.surfaceContainerHigh)
             .padding(1.dp),
         horizontalArrangement = Arrangement.spacedBy(1.dp),
@@ -515,7 +499,7 @@ private fun ThemePreviewTabs(
             val active = selected == index
             Box(
                 Modifier.weight(1f)
-                    .clip(ZhiSquircle(MochiBaseline.cornerExtraSmall))
+                    .clip(ZhiSquircle(ZhiRadius.square))
                     .background(if (active) scheme.surface else Color.Transparent)
                     .clickable { onSelect(index) }
                     .padding(vertical = if (compact) 2.dp else 3.dp),

@@ -108,7 +108,6 @@ fun M3eThemePage(
                         val desc = when (pageSet.id) {
                             "miuix" -> "HyperOS / 小米风格 Miuix 组件与模糊效果"
                             "m3_expressive" -> "Google Material 3 Expressive 弹性动效、胶囊浮栏与分段圆角卡片"
-                            "mochi" -> "麻薯（Mochi）iOS 26 风格轻页面体验"
                             else -> ""
                         }
                         M3eSegmentedItem(
@@ -290,11 +289,10 @@ fun M3eThemePage(
             item(key = "effects") {
                 M3eSectionHeader("效果与缩放")
                 val shaderSupported = isRuntimeShaderSupported()
-                val effectCount = if (theme.pageSetId == "mochi") 3 else 2
                 M3eSegmentedColumn {
                     M3eSwitchRow(
                         index = 0,
-                        count = effectCount,
+                        count = 2,
                         title = "顶部与底部模糊",
                         summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
                         checked = theme.blurEnabled,
@@ -302,21 +300,9 @@ fun M3eThemePage(
                         enabled = shaderSupported,
                         icon = ZhiIcons.layers,
                     )
-                    if (theme.pageSetId == "mochi") {
-                        M3eSwitchRow(
-                            index = 1,
-                            count = effectCount,
-                            title = "Mochi 液态玻璃",
-                            summary = if (shaderSupported) "麻薯页面专用的折射玻璃，更耗电" else "需要 Android 13 RuntimeShader 支持",
-                            checked = theme.mochiGlass,
-                            onCheckedChange = { on -> onChange { it.copy(mochiGlass = on) } },
-                            enabled = shaderSupported,
-                            icon = ZhiIcons.layers,
-                        )
-                    }
                     M3eSliderRow(
-                        index = effectCount - 1,
-                        count = effectCount,
+                        index = 1,
+                        count = 2,
                         title = "页面缩放",
                         summary = "调整全局界面密度，不影响系统字体设置",
                         value = theme.uiScale,

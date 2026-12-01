@@ -48,7 +48,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zhizhu.zhicode.compose.editor.EditorFileIo
 import com.zhizhu.zhicode.compose.editor.EditorViewModel
 import com.zhizhu.zhicode.compose.theme.LocalZhiDark
-import com.zhizhu.zhicode.compose.theme.MochiBaseline
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
@@ -685,7 +684,7 @@ private fun EditorTextButton(label: String, enabled: Boolean, onClick: () -> Uni
         enabled = enabled,
         color = Color.Transparent,
         contentColor = MiuixTheme.colorScheme.primary,
-        shape = ZhiSquircle(MochiBaseline.cornerLarge),
+        shape = ZhiSquircle(ZhiRadius.card),
     ) {
         Text(
             label,

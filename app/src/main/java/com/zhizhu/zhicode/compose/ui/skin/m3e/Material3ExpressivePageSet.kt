@@ -34,7 +34,7 @@ object Material3ExpressivePageSet : ZhiPageSet {
     /** 内嵌块取 `CornerLarge`，与 28 − 16 内边距的同心值一致。 */
     override val innerCorner: Dp = 16.dp
 
-    /** 卡片底色取 M3E 的容器角色，而不是麻薯组的定值。 */
+    /** 卡片底色取 M3E 的容器色。 */
     @Composable
     override fun cardSurface(): Color = MaterialTheme.colorScheme.surfaceContainer
 

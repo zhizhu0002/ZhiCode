@@ -6,7 +6,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
-import com.zhizhu.zhicode.compose.ui.skin.mochi.MochiPageSet
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
@@ -73,7 +72,7 @@ interface ZhiPageSet {
      * 共享内容区（对话流、输入器）里卡片的圆角。
      *
      * 这些区域各页面组共用同一份实现，读不到各自的形状表，所以由页面组给值：
-     * 默认取 [ZhiRadius.card]（麻薯 `large` = 16dp），M3E 组覆写为 28dp。
+     * 默认取 [ZhiRadius.card]，M3E 组覆写为 28dp。
      */
     val cardCorner: Dp get() = ZhiRadius.card
 
@@ -503,7 +502,7 @@ const val M3E_PAGE_SET_ID: String = "m3_expressive"
 object ZhiPageSets {
 
     /** 全部可用组。 */
-    val all: List<ZhiPageSet> = listOf(MiuixPageSet, Material3ExpressivePageSet, MochiPageSet)
+    val all: List<ZhiPageSet> = listOf(MiuixPageSet, Material3ExpressivePageSet)
 
     val default: ZhiPageSet get() = all.first()
 

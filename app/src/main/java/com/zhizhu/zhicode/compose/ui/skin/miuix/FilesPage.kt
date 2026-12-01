@@ -75,7 +75,6 @@ import com.zhizhu.zhicode.compose.model.FileRoot
 import com.zhizhu.zhicode.compose.model.FileListOptions
 import com.zhizhu.zhicode.compose.model.FileSortKey
 import com.zhizhu.zhicode.compose.model.fileRangeSelection
-import com.zhizhu.zhicode.compose.theme.MochiBaseline
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
@@ -520,7 +519,7 @@ private fun FileToolbarAction(icon: ImageVector, label: String, onClick: () -> U
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.height(42.dp).padding(horizontal = 2.dp),
-        shape = ZhiSquircle(MochiBaseline.cornerLarge),
+        shape = ZhiSquircle(ZhiRadius.card),
         color = Color.Transparent,
         contentColor = content,
     ) {

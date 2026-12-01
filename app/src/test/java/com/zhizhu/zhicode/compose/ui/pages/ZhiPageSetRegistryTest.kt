@@ -44,6 +44,12 @@ class ZhiPageSetRegistryTest {
     }
 
     @Test
+    fun removedThemeFallsBackToMiuix() {
+        assertEquals(listOf("miuix", "m3_expressive"), ZhiPageSets.all.map { it.id })
+        assertSame(MiuixPageSet, ZhiPageSets.byId("mochi"))
+    }
+
+    @Test
     fun unknownIdFallsBackToDefault() {
         // 老版本写下的 id 在新版本里可能已经不存在（改名、删除）。
         // 那时必须回落，不能崩、不能空白 —— 与 presetId 同一套兜底。
