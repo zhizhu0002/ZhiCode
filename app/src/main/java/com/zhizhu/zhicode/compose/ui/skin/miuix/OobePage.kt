@@ -8,6 +8,14 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +62,7 @@ import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
@@ -172,8 +181,15 @@ fun OobePage(
                 scrollBehavior = scrollBehavior,
                 color = scheme.surface,
                 navigationIcon = {
-                    when {
-                        step != OobeStep.PERMISSIONS -> {
+                    AnimatedContent(
+                        targetState = step != OobeStep.PERMISSIONS,
+                        transitionSpec = {
+                            fadeIn(animationSpec = ZhiMotion.fadeInSpec)
+                                .togetherWith(fadeOut(animationSpec = ZhiMotion.fadeOutSpec))
+                        },
+                        label = "oobeNavIcon",
+                    ) { showBack ->
+                        if (showBack) {
                             IconButton(
                                 onClick = onBackStep,
                                 enabled = !(step == OobeStep.RUNTIME && state.runtimeInstalling),
@@ -184,8 +200,7 @@ fun OobePage(
                                     tint = scheme.onBackground,
                                 )
                             }
-                        }
-                        canDismissDirectly -> {
+                        } else if (canDismissDirectly) {
                             IconButton(onClick = onDismissReopened) {
                                 Icon(
                                     painter = ZhiIcons.close,
@@ -209,35 +224,69 @@ fun OobePage(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    OobeBottomBar(
-                        state = state,
-                        perms = perms,
-                        hasActiveApi = hasActiveApi,
-                        onNextStep = onNextStep,
-                        onBackStep = onBackStep,
-                        onOpenApiConfig = onOpenApiConfig,
-                        onSkipOrFinish = onSkipOrFinish,
-                    )
+                    AnimatedContent(
+                        targetState = step,
+                        transitionSpec = {
+                            fadeIn(animationSpec = ZhiMotion.fadeInSpec)
+                                .togetherWith(fadeOut(animationSpec = ZhiMotion.fadeOutSpec))
+                                .using(SizeTransform(clip = false))
+                        },
+                        label = "oobeBottomBar",
+                    ) { activeStep ->
+                        OobeBottomBar(
+                            state = state.copy(oobeStep = activeStep),
+                            perms = perms,
+                            hasActiveApi = hasActiveApi,
+                            onNextStep = onNextStep,
+                            onBackStep = onBackStep,
+                            onOpenApiConfig = onOpenApiConfig,
+                            onSkipOrFinish = onSkipOrFinish,
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding() + 4.dp,
-                    bottom = padding.calculateBottomPadding() + 16.dp,
-                ),
-            ) {
-                item(key = "steps") {
-                    OobeStepStrip(current = step, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                }
-                when (step) {
-                    OobeStep.PERMISSIONS -> {
+            Column(modifier = Modifier.fillMaxSize()) {
+                OobeStepStrip(
+                    current = step,
+                    modifier = Modifier.padding(
+                        top = padding.calculateTopPadding() + 4.dp,
+                        start = 12.dp,
+                        end = 12.dp,
+                        bottom = 8.dp,
+                    ),
+                )
+                AnimatedContent(
+                    targetState = step,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    transitionSpec = {
+                        val forward = targetState.index >= initialState.index
+                        (slideInHorizontally(animationSpec = ZhiMotion.enterSpec) { if (forward) it / 4 else -it / 4 } +
+                            fadeIn(animationSpec = ZhiMotion.fadeInSpec))
+                            .togetherWith(
+                                slideOutHorizontally(animationSpec = ZhiMotion.exitSpec) { if (forward) -it / 4 else it / 4 } +
+                                    fadeOut(animationSpec = ZhiMotion.fadeOutSpec),
+                            )
+                            .using(SizeTransform(clip = false))
+                    },
+                    label = "oobeStepContent",
+                ) { activeStep ->
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .overScrollVertical()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(
+                            top = 4.dp,
+                            bottom = padding.calculateBottomPadding() + 16.dp,
+                        ),
+                    ) {
+                        when (activeStep) {
+                            OobeStep.PERMISSIONS -> {
                         item(key = "requiredPerms") {
                             SettingsGroup("基础权限（必需）") {
                                 PermissionRow(
@@ -541,6 +590,8 @@ fun OobePage(
                     }
                 }
             }
+                }
+            }
             PageFeedbackSlot(modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
@@ -556,16 +607,24 @@ private fun OobeStepStrip(current: OobeStep, modifier: Modifier = Modifier) {
         OobeStep.entries.forEach { step ->
             val active = step == current
             val completed = step.index < current.index
-            val bg = when {
-                active -> scheme.primary
-                completed -> scheme.secondaryContainer
-                else -> scheme.surfaceContainer
-            }
-            val fg = when {
-                active -> scheme.onPrimary
-                completed -> scheme.primary
-                else -> scheme.onSurfaceVariantSummary
-            }
+            val bg by animateColorAsState(
+                targetValue = when {
+                    active -> scheme.primary
+                    completed -> scheme.secondaryContainer
+                    else -> scheme.surfaceContainer
+                },
+                animationSpec = ZhiMotion.colorSpec,
+                label = "oobeStepBg_${step.name}",
+            )
+            val fg by animateColorAsState(
+                targetValue = when {
+                    active -> scheme.onPrimary
+                    completed -> scheme.primary
+                    else -> scheme.onSurfaceVariantSummary
+                },
+                animationSpec = ZhiMotion.colorSpec,
+                label = "oobeStepFg_${step.name}",
+            )
             Row(
                 modifier = Modifier
                     .weight(1f)

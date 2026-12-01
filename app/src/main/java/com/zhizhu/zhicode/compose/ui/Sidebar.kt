@@ -2,6 +2,9 @@ package com.zhizhu.zhicode.compose.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -298,65 +303,76 @@ fun ZhiSidebar(
                     }
                 }
                 groups.forEach { group ->
-                    item(key = "ws:${group.key}", contentType = "workspace-header") {
-                        WorkspaceHeaderRow(
-                            group = group,
-                            menuOpen = menuWorkspace?.key == group.key,
-                            onToggle = { onToggleWorkspaceExpanded(group.path) },
-                            onCreateSession = { onNewSessionInWorkspace(group.path) },
-                            onOpenMenu = { menuWorkspace = group },
-                            onDismissMenu = { menuWorkspace = null },
-                            onSwitchActive = { onUpdateProjectPath(group.path) },
-                            onRename = {
-                                renameLabelDraft = group.title
-                                renamingWorkspace = group
-                            },
-                            onRemove = { onRemoveWorkspace(group.path) },
-                            modifier = animatedItem(motion),
-                        )
-                    }
-                    if (group.expanded) {
-                        items(
-                            items = group.sessions,
-                            key = { "s:${group.key}:${it.id}" },
-                            contentType = { "session-row" },
-                        ) { session ->
-                            SessionRow(
-                                session = session,
-                                active = session.id == state.activeSessionId,
-                                onOpen = { onOpenSession(session) },
-                                onActions = { onSessionActions(session) },
-                                anchoredMenu = anchoredMenu,
-                                modifier = animatedItem(motion),
+                    val showMore = group.hiddenCount > 0
+                    val showLess = !showMore &&
+                        (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) > COLLAPSED_SESSION_LIMIT &&
+                        group.totalCount > COLLAPSED_SESSION_LIMIT
+                    val hasBody = group.sessions.isNotEmpty() || showMore || showLess
+                    item(key = "ws:${group.key}", contentType = "workspace-group") {
+                        Column(modifier = animatedItem(motion).fillMaxWidth()) {
+                            WorkspaceHeaderRow(
+                                group = group,
+                                menuOpen = menuWorkspace?.key == group.key,
+                                onToggle = { onToggleWorkspaceExpanded(group.path) },
+                                onCreateSession = { onNewSessionInWorkspace(group.path) },
+                                onOpenMenu = { menuWorkspace = group },
+                                onDismissMenu = { menuWorkspace = null },
+                                onSwitchActive = { onUpdateProjectPath(group.path) },
+                                onRename = {
+                                    renameLabelDraft = group.title
+                                    renamingWorkspace = group
+                                },
+                                onRemove = { onRemoveWorkspace(group.path) },
                             )
-                        }
-                        if (group.hiddenCount > 0) {
-                            item(key = "more:${group.key}", contentType = "overflow-row") {
-                                Text(
-                                    text = "显示更多会话 (${group.hiddenCount})",
-                                    color = scheme.onSurfaceVariantSummary,
-                                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                            AnimatedVisibility(
+                                visible = group.expanded && hasBody,
+                                enter = motion.expandIn(),
+                                exit = motion.expandOut(),
+                            ) {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(SidebarRowCorner))
-                                        .clickable {
-                                            watermarks[group.key] = (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) + COLLAPSED_SESSION_LIMIT
+                                        .padding(top = SessionRowSpacing)
+                                        .animateContentSize(animationSpec = motion.sizeSpec),
+                                    verticalArrangement = Arrangement.spacedBy(SessionRowSpacing),
+                                ) {
+                                    group.sessions.forEach { session ->
+                                        key("s:${group.key}:${session.id}") {
+                                            SessionRow(
+                                                session = session,
+                                                active = session.id == state.activeSessionId,
+                                                onOpen = { onOpenSession(session) },
+                                                onActions = { onSessionActions(session) },
+                                                anchoredMenu = anchoredMenu,
+                                            )
                                         }
-                                        .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                                )
-                            }
-                        } else if ((watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) > COLLAPSED_SESSION_LIMIT && group.totalCount > COLLAPSED_SESSION_LIMIT) {
-                            item(key = "less:${group.key}", contentType = "overflow-row") {
-                                Text(
-                                    text = "收起部分会话",
-                                    color = scheme.onSurfaceVariantSummary,
-                                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(SidebarRowCorner))
-                                        .clickable { watermarks.remove(group.key) }
-                                        .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                                )
+                                    }
+                                    if (showMore) {
+                                        Text(
+                                            text = "显示更多会话 (${group.hiddenCount})",
+                                            color = scheme.onSurfaceVariantSummary,
+                                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(SidebarRowCorner))
+                                                .clickable {
+                                                    watermarks[group.key] = (watermarks[group.key] ?: COLLAPSED_SESSION_LIMIT) + COLLAPSED_SESSION_LIMIT
+                                                }
+                                                .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                                        )
+                                    } else if (showLess) {
+                                        Text(
+                                            text = "收起部分会话",
+                                            color = scheme.onSurfaceVariantSummary,
+                                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(SidebarRowCorner))
+                                                .clickable { watermarks.remove(group.key) }
+                                                .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -630,6 +646,16 @@ private fun WorkspaceHeaderRow(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (group.expanded) 90f else 0f,
+        animationSpec = tween(durationMillis = ZhiMotion.EXIT_MILLIS),
+        label = "workspaceHeaderArrow",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (group.containsActive) scheme.primary else scheme.onSurfaceVariantSummary,
+        animationSpec = ZhiMotion.colorSpec,
+        label = "workspaceHeaderColor",
+    )
     val items = buildList {
         add(DropdownItem(text = "在此工作区新建会话", onClick = { onDismissMenu(); onCreateSession() }))
         add(DropdownItem(text = "设为当前工作区", onClick = { onDismissMenu(); onSwitchActive() }))
@@ -654,13 +680,14 @@ private fun WorkspaceHeaderRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = if (group.expanded) ZhiIcons.collapse else ZhiIcons.expand,
+                    painter = ZhiIcons.expand,
                     contentDescription = if (group.expanded) "收起" else "展开",
                     tint = scheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .graphicsLayer { rotationZ = arrowRotation },
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                val titleColor = if (group.containsActive) scheme.primary else scheme.onSurfaceVariantSummary
                 Text(
                     text = buildAnnotatedString {
                         append(group.title)
