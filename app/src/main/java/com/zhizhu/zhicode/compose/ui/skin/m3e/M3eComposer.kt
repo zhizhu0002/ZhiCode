@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.BorderStroke
@@ -42,11 +41,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -137,9 +138,6 @@ private val ActionIconSize = 18.dp
 
 /** 附件卡的固定宽度（一行放两个半：文件名能显示 8~10 个汉字）。 */
 private val AttachmentChipWidth = 160.dp
-
-/** 供应商 pill 的最大宽度，超出的名字滚动显示。 */
-private val ProfileChipMaxWidth = 120.dp
 
 /** 附件卡里图标块边长。 */
 private val AttachmentBadge = 32.dp
@@ -506,14 +504,14 @@ internal fun M3eComposer(
                             onConfigureModels = onConfigureModels,
                         )
                     }
-                    ComposerPickerAnchor { maxMenuHeight ->
+                    ComposerPickerAnchor(modifier = Modifier.weight(1f)) { maxMenuHeight ->
                         M3ePickerChip(
                             label = state.profileName.ifBlank { "未配置" },
                             onClick = {
                                 keyboard?.hide()
                                 onModelChip()
                             },
-                            modifier = Modifier.widthIn(max = ProfileChipMaxWidth),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         ProviderPopupMenu(
                             picker = state.modelPicker,
@@ -658,15 +656,16 @@ private fun M3eIconActionButton(
         }
     }
     if (clickable) {
-        Surface(
-            onClick = onClick,
-            modifier = modifier,
-            shape = shape,
-            color = containerColor,
-            contentColor = contentColor,
-            enabled = enabled,
-        ) {
-            body()
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(
+                onClick = onClick,
+                modifier = modifier,
+                shape = shape,
+                color = containerColor,
+                contentColor = contentColor,
+                enabled = enabled,
+                content = body,
+            )
         }
     } else {
         Surface(
@@ -734,8 +733,8 @@ private fun M3ePickerChip(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).basicMarquee(),
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.weight(1f, fill = false).basicMarquee(iterations = Int.MAX_VALUE),
             )
             Icon(
                 painter = ZhiIcons.collapse,
