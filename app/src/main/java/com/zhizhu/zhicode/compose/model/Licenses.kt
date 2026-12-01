@@ -225,6 +225,17 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "基于 Compose / Miuix 独立实现，未复制其 TypeScript 或前端源码。",
     ),
     LicenseEntry(
+        name = "FlowReveal",
+        license = "MIT / Public Domain",
+        version = "—",
+        group = "界面与编辑器",
+        author = "FlowReveal 贡献者 / Ashima Arts / Ian McEwan / Björn Ottosson / Inigo Quilez",
+        homepage = "https://github.com/ashima/webgl-noise",
+        detail = "启动与初始化完成动效采用贡献者提供的 FlowReveal 着色器。" +
+            "着色器包含 Ashima Arts 与 Ian McEwan 的 3D simplex 噪声、Björn Ottosson 的 Oklab 色彩空间，" +
+            "以及 Inigo Quilez 的余弦调色。许可与出处见根 NOTICE。",
+    ),
+    LicenseEntry(
         name = "ZhiCode 自身",
         license = "MIT",
         version = "—",

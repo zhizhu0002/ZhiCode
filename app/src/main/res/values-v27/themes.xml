@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.ZhiCode.V27" parent="Theme.ZhiCode.Base">
+        <item name="android:windowLightNavigationBar">@bool/launch_light_bars</item>
+    </style>
+
+    <style name="Theme.ZhiCode" parent="Theme.ZhiCode.V27" />
+</resources>

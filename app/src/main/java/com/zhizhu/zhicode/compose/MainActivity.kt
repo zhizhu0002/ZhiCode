@@ -28,12 +28,13 @@ class MainActivity : ComponentActivity() {
         WorkspaceViewModelFactory(application)
     }
 
+    private var viewModelCreated = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // edge-to-edge 必须在 super.onCreate **之前**调用：它设置的是窗口 decor 的
         // 布局策略，晚于内容视图创建就只在下一帧生效（会看到一次状态栏闪动）。
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) viewModel.resetTabForLaunch()
         applyStatusBarAppearance()
         // DecorView 先拿到启动焦点，避免 Compose 首个可编辑节点被系统当成默认焦点，
         // 从而在用户尚未点击发送框时主动拉起输入法。
@@ -45,10 +46,18 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             androidx.compose.runtime.CompositionLocalProvider(LocalImeMotion provides imeMotion) {
-                ZhiCodeApp(viewModel)
+                ZhiCodeApp(
+                    provideViewModel = {
+                        viewModelCreated = true
+                        viewModel
+                    },
+                )
             }
         }
-        window.decorView.post { installImeMotionListener() }
+        window.decorView.post {
+            installImeMotionListener()
+            if (savedInstanceState == null && viewModelCreated) viewModel.resetTabForLaunch()
+        }
     }
 
     /** 在 DecorView 上接住 IME 动画，避免 ChatArea 自己重复观察窗口 inset。 */
@@ -96,31 +105,32 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 主题可能在别处被改过（设置页 / 顶栏的循环按钮），回到前台时对齐一次。
         applyStatusBarAppearance()
-        /* 保活恢复。 */
-        viewModel.resumeKeepAliveIfEnabled()
-        // APK 安装权限被拒绝时，AndroidIntentBridge 会把安装 Intent 暂存起来并跳去系统设置页。
-        val pending = runCatching { AndroidIntentBridge.resumePendingApkInstall(this) }
-            .getOrElse { error ->
-                viewModel.reportExternalEvent("继续安装失败", error.message ?: "未知原因")
-                return
-            } ?: return
-        viewModel.reportExternalEvent(
-            if (pending.isError) "继续安装失败" else "安装 APK",
-            pending.content,
-        )
+        window.decorView.post {
+            /* 保活恢复。 */
+            val vm = viewModel.also { viewModelCreated = true }
+            vm.resumeKeepAliveIfEnabled()
+            // APK 安装权限被拒绝时，AndroidIntentBridge 会把安装 Intent 暂存起来并跳去系统设置页。
+            val pending = runCatching { AndroidIntentBridge.resumePendingApkInstall(this) }
+                .getOrElse { error ->
+                    vm.reportExternalEvent("继续安装失败", error.message ?: "未知原因")
+                    return@post
+                } ?: return@post
+            vm.reportExternalEvent(
+                if (pending.isError) "继续安装失败" else "安装 APK",
+                pending.content,
+            )
+        }
     }
 
     /** 退到后台时把去抖窗口里那次设置改动兑现。 */
     override fun onStop() {
         super.onStop()
-        viewModel.flushSettings()
+        if (viewModelCreated) viewModel.flushSettings()
     }
 
     private fun applyStatusBarAppearance() {
-        val dark = ZhiThemeMode.resolve(
-            viewModel.state.value.themeMode,
-            ZhiThemeMode.systemDark(this),
-        )
+        val mode = if (viewModelCreated) viewModel.state.value.themeMode else ZhiThemeMode.stored(this)
+        val dark = ZhiThemeMode.resolve(mode, ZhiThemeMode.systemDark(this))
         ZhiThemeMode.appliedTo(this, dark)
         /* 顺手把深浅告诉沙箱。 */
         runCatching { SandboxThemeBridge.publishThemeDark(this, dark) }

@@ -398,6 +398,18 @@ src/icons/svg/ 下的供应商 SVG 图标转换为 Android VectorDrawable 随应
 本工程侧边栏的工作区目录分层与每组折叠保留 5 条会话的交互形态参考自 DeepSeek Harness，
 **未复制**其源码；工作区索引、持久化与界面基于本工程 Compose / Miuix 独立实现。
 
+## 12.1. FlowReveal — MIT
+
+采用贡献者提供的独立流光着色器，适配为对 Compose 实时界面进行淡入与展开合成。
+对应文件 app/src/main/res/raw/flow_reveal.agsl。
+
+- 3D simplex 噪声（MIT），Copyright (C) 2011 by Ashima Arts，作者 Ian McEwan / Ashima Arts。
+  https://github.com/ashima/webgl-noise/blob/master/src/noise3D.glsl
+  许可原文 THIRD-PARTY-LICENSES/webgl-noise-MIT.txt。
+- Oklab 色彩空间（Public Domain），Björn Ottosson。https://bottosson.github.io/posts/oklab/
+- 余弦调色公式，Inigo Quilez。https://iquilezles.org/articles/palettes/
+
+
 ## 13. ZhiCode 自己的代码
 
 
