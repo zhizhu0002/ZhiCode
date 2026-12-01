@@ -467,6 +467,7 @@ data class WorkspaceUiState(
     /** 关于页 / 第三方许可页。 */
     val aboutOpen: Boolean = false,
     val licensesOpen: Boolean = false,
+    val developersOpen: Boolean = false,
     /** 隐私政策整页打开。入口在关于页里，与「第三方开源项目」并列。 */
     val privacyOpen: Boolean = false,
     /** 「检查更新」整页是否打开。 */

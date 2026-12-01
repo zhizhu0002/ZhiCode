@@ -32,6 +32,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.TerminalPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.McpConfigPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.MemoryPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.PrivacyPolicyPage
+import com.zhizhu.zhicode.compose.ui.skin.miuix.DevelopersPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.PromptsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.RoleCardsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.SearchServicesPage
@@ -281,6 +282,7 @@ interface ZhiPageSet {
     fun About(update: UpdateUiState, viewModel: WorkspaceViewModel) {
         AboutPage(
             onBack = viewModel::closeAbout,
+            onOpenDevelopers = viewModel::openDevelopers,
             onOpenLicenses = viewModel::openLicenses,
             onOpenPrivacy = viewModel::openPrivacy,
             onOpenUpdate = viewModel::openUpdate,
@@ -304,6 +306,11 @@ interface ZhiPageSet {
     @Composable
     fun Licenses(viewModel: WorkspaceViewModel) {
         ThirdPartyLicensesPage(onBack = viewModel::closeLicenses)
+    }
+
+    @Composable
+    fun Developers(viewModel: WorkspaceViewModel) {
+        DevelopersPage(onBack = viewModel::closeDevelopers)
     }
 
     @Composable

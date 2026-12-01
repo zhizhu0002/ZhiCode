@@ -209,6 +209,7 @@ object Material3ExpressivePageSet : ZhiPageSet {
         M3eAboutPage(
             update = update,
             onBack = viewModel::closeAbout,
+            onOpenDevelopers = viewModel::openDevelopers,
             onOpenLicenses = viewModel::openLicenses,
             onOpenPrivacy = viewModel::openPrivacy,
             onOpenUpdate = viewModel::openUpdate,
@@ -231,6 +232,11 @@ object Material3ExpressivePageSet : ZhiPageSet {
     @Composable
     override fun Licenses(viewModel: WorkspaceViewModel) {
         M3eLicensesPage(onBack = viewModel::closeLicenses)
+    }
+
+    @Composable
+    override fun Developers(viewModel: WorkspaceViewModel) {
+        M3eDevelopersPage(onBack = viewModel::closeDevelopers)
     }
 
     @Composable

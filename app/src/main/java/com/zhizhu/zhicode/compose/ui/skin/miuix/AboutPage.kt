@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 @Composable
 fun AboutPage(
     onBack: () -> Unit,
+    onOpenDevelopers: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -152,6 +153,7 @@ fun AboutPage(
                 enableBlur = enableBlur,
                 onLogoHeightChanged = { logoHeightPx = it },
                 openUri = openUri,
+                onOpenDevelopers = onOpenDevelopers,
                 onOpenLicenses = onOpenLicenses,
                 onOpenPrivacy = onOpenPrivacy,
                 onOpenUpdate = onOpenUpdate,
@@ -170,6 +172,7 @@ private fun AboutContent(
     enableBlur: Boolean,
     onLogoHeightChanged: (Int) -> Unit,
     openUri: (String) -> Unit,
+    onOpenDevelopers: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -418,7 +421,11 @@ private fun AboutContent(
                     Spacer(Modifier.height(12.dp))
 
                     AboutGlassCard(enableBlur, backdrop, blendColors) {
-                        SettingsReadOnly(title = "开发者", valueText = "zhizhu0002 · xc3")
+                        SettingsEntry(
+                            title = "开发者",
+                            valueText = "zhizhu0002 · xc3",
+                            onClick = onOpenDevelopers,
+                        )
                         SettingsReadOnly(title = "开源许可证", valueText = "$OWN_LICENSE License")
                         SettingsEntry(
                             title = "第三方开源项目",
