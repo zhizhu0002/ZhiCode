@@ -8,18 +8,18 @@ enum class UbuntuMirrorSource(
 ) {
     TUNA(
         id = "tuna",
-        displayName = "清华大学 TUNA 镜像站",
-        summary = "mirrors.tuna.tsinghua.edu.cn · Ubuntu Base 24.04 (.tar.gz)",
+        displayName = "清华大学 TUNA",
+        summary = "mirrors.tuna.tsinghua.edu.cn",
     ),
     USTC(
         id = "ustc",
-        displayName = "中科大 USTC 镜像站",
-        summary = "mirrors.ustc.edu.cn · Ubuntu Base 24.04 (.tar.gz)",
+        displayName = "中科大 USTC",
+        summary = "mirrors.ustc.edu.cn",
     ),
     GITHUB(
         id = "github",
         displayName = "GitHub Releases",
-        summary = "termux/proot-distro · Ubuntu 24.04 LTS (.tar.xz)",
+        summary = "termux/proot-distro",
     );
 
     companion object {

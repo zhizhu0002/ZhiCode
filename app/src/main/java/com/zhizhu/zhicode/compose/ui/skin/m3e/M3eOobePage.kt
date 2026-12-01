@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -404,25 +407,45 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
         M3eDialogShell(
             title = "选择下载源",
             onDismissRequest = { mirrorDialogOpen = false },
-            prompt = "请选择安装 Ubuntu 24.04 运行环境的镜像源，点击后将立即开始下载安装：",
+            prompt = "选择后开始安装 Ubuntu 24.04。",
+            bodyMaxHeight = 200.dp,
             actions = {
                 TextButton(onClick = { mirrorDialogOpen = false }) { Text("取消") }
             },
         ) {
-            M3eSegmentedColumn {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 UbuntuMirrorSource.entries.forEachIndexed { index, mirror ->
-                    M3eNavigationRow(
+                    val picked = mirror == selected
+                    val scheme = MaterialTheme.colorScheme
+                    M3eSegmentedItem(
                         index = index,
                         count = UbuntuMirrorSource.entries.size,
-                        title = mirror.displayName,
-                        summary = mirror.summary,
-                        valueText = if (mirror == selected) "当前" else null,
-                        icon = ZhiIcons.cloud,
+                        modifier = Modifier.semantics { this.selected = picked },
+                        containerColor = if (picked) scheme.secondaryContainer else scheme.surfaceContainerLow,
                         onClick = {
                             mirrorDialogOpen = false
                             viewModel.installRuntimeFromMirror(mirror.id)
                         },
-                    )
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                text = mirror.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (picked) scheme.onSecondaryContainer else scheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                            )
+                            Text(
+                                text = mirror.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (picked) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                            )
+                        }
+                    }
                 }
             }
         }
