@@ -173,6 +173,12 @@ public class RiskClassifierTest {
     }
 
     @Test
+    public void androidShellClassifiesByCommandRisk() {
+        assertFalse(RiskClassifier.isHighRisk("AndroidShell", cmd("getprop ro.build.version.release")));
+        assertTrue(RiskClassifier.isHighRisk("AndroidShell", cmd("rm -rf /system/foo")));
+    }
+
+    @Test
     public void writeAndReadToolsAreNotFlagged() {
         JSONObject edit = new JSONObject();
         assertFalse(RiskClassifier.isHighRisk("Edit", edit));

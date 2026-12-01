@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import * as fs from "node:fs";
 
 const RUNTIME_STATE_PATH = "/etc/zhicode/runtime-state.json";
-const HOST_TOOLS = new Set(["Root", "Shizuku", "AndroidIntent", "Sandbox", "Debug", "ui_canvas", "WebSearch", "WebFetch"]);
+const HOST_TOOLS = new Set(["AndroidShell", "Root", "Shizuku", "AndroidIntent", "Sandbox", "Debug", "ui_canvas", "WebSearch", "WebFetch"]);
 
 interface RuntimeState {
   permissionMode: string;
@@ -154,6 +154,25 @@ export default function (pi: ExtensionAPI) {
       },
     });
   }
+
+  pi.registerTool({
+    name: "AndroidShell",
+    label: "设备 Shell",
+    description: "Run a native command on the Android host OS via /system/bin/sh using ZhiCode's app UID (no Root or Shizuku required).",
+    promptSnippet: "Run native Android host commands via /system/bin/sh without Root or Shizuku",
+    promptGuidelines: [
+      "AndroidShell runs under ZhiCode's own app UID (untrusted_app), not uid 2000 or uid 0; use Bash for Ubuntu container tools (apt, git, node, python).",
+      "Subject to Android app sandbox/SELinux limits: privileged commands (pm install, settings put, global input, screencap) require Shizuku or Root.",
+    ],
+    parameters: Type.Object({
+      command: Type.String({ description: "Command to execute via Android /system/bin/sh" }),
+      cwd: Type.Optional(Type.String()),
+      timeout_ms: Type.Optional(Type.Number()),
+    }),
+    async execute(id, params, signal, _onUpdate, ctx) {
+      return callBridge(ctx, id, "AndroidShell", params as unknown as Record<string, unknown>, signal);
+    },
+  });
 
   pi.registerTool({
     name: "AndroidIntent",

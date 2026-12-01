@@ -106,6 +106,7 @@ public final class RiskClassifier {
             case "bash":
             case "shell":
             case "termux":
+            case "androidshell":
                 return isRiskyCommand(in.optString("command", ""));
             case "root":
             case "rootbash":

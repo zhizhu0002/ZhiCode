@@ -18,12 +18,16 @@ class AndroidHostBridgeTest {
     fun deviceCommandUsesTheCurrentPermissionMode() {
         assertTrue(AndroidHostBridge.requiresConfirmation(config, "Shizuku", command))
         assertNull(AndroidHostBridge.denialReason(config, "Shizuku", command))
+        assertTrue(AndroidHostBridge.requiresConfirmation(config, "AndroidShell", command))
+        assertNull(AndroidHostBridge.denialReason(config, "AndroidShell", command))
 
         config.permissionMode = "bypassPermissions"
         assertEquals(false, AndroidHostBridge.requiresConfirmation(config, "Shizuku", command))
+        assertEquals(false, AndroidHostBridge.requiresConfirmation(config, "AndroidShell", command))
 
         config.planWorkflowState = PlanWorkflowState.planning(config.permissionMode)
         assertNotNull(AndroidHostBridge.denialReason(config, "Shizuku", command))
+        assertNotNull(AndroidHostBridge.denialReason(config, "AndroidShell", command))
         assertNull(AndroidHostBridge.denialReason(config, "Sandbox", JSONObject().put("action", "status")))
     }
 
@@ -37,6 +41,7 @@ class AndroidHostBridgeTest {
         assertNotNull(AndroidHostBridge.denialReason(config, "WebFetch", JSONObject()))
         assertNotNull(AndroidHostBridge.denialReason(config, "bash", command))
         assertNull(AndroidHostBridge.denialReason(config, "AndroidIntent", JSONObject()))
+        assertNull(AndroidHostBridge.denialReason(config, "AndroidShell", command))
     }
 
     @Test

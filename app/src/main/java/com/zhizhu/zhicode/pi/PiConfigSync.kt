@@ -363,6 +363,7 @@ internal object PiConfigSync {
     internal fun buildAppendSystemPrompt(config: SessionConfig, projectDir: File): String = buildString {
         appendLine("You are running inside ZhiCode on Android (Ubuntu 24.04 arm64 PRoot container).")
         appendLine("- Normal shell commands run in Ubuntu 24.04 userland (`bash`) sharing `/root` and the visible Terminal pane.")
+        appendLine("- For native Android host commands via `/system/bin/sh` under app UID (no Root or Shizuku needed), call `AndroidShell` (privileged `pm`/`settings`/`input`/`screencap` still need Shizuku/Root).")
         appendLine("- For Android app and system intents, call `AndroidIntent` directly.")
         if (config.shizukuExecutionEnabled) {
             appendLine("- Shizuku is ENABLED. For Android shell commands, call the `Shizuku` tool directly.")

@@ -69,6 +69,7 @@ public final class ToolRegistry {
         return Arrays.asList(
             // 命令行与系统交互
             new BashTool(shell, intentBridge),
+            new AndroidShellTool(shell, intentBridge),
             new RootBashTool(shell),
             new ShizukuBashTool(),
             new AndroidIntentTool(intentBridge),

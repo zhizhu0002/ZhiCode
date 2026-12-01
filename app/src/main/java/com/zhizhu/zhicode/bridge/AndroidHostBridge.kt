@@ -93,7 +93,7 @@ internal class AndroidHostBridge(
 
     companion object {
         val allowedTools = setOf(
-            "Root", "Shizuku", "AndroidIntent", "Debug", "Sandbox", "ui_canvas", "WebSearch", "WebFetch",
+            "AndroidShell", "Root", "Shizuku", "AndroidIntent", "Debug", "Sandbox", "ui_canvas", "WebSearch", "WebFetch",
         )
         private val sandboxReadActions = setOf(
             "status", "list", "inspect", "screenshot", "dump_ui", "find_node", "debug_snapshot",
@@ -142,7 +142,7 @@ internal class AndroidHostBridge(
         private fun action(input: JSONObject): String = input.optString("action").trim().lowercase(Locale.ROOT)
 
         private fun summary(tool: String, input: JSONObject): String = when (tool) {
-            "Root", "Shizuku" -> buildString {
+            "AndroidShell", "Root", "Shizuku" -> buildString {
                 append(input.optString("command"))
                 val cwd = input.optString("cwd")
                 if (cwd.isNotBlank()) append("\n工作目录 ").append(cwd)

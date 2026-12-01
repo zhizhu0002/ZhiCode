@@ -73,6 +73,8 @@ public final class SystemPromptBuilder {
             + "Write, Edit, MultiEdit, Copy, Mkdir, Move, Delete.\n"
             + "- Run real commands in the Ubuntu 24.04 PRoot userland: Bash (same /root & filesystem "
             + "as the visible Terminal tab).\n"
+            + "- Run native Android host commands via /system/bin/sh under app UID (no Root or Shizuku "
+            + "needed): AndroidShell (subject to app sandbox; privileged pm/settings/input/screencap need Shizuku or Root).\n"
             + "- Inspect repository state: GitStatus (overview); Bash for git mutations, tests and builds.\n"
             + "- Open a URL, another app or an Android system screen: AndroidIntent.\n"
             + "- Inspect a real-phone process: Debug (scope=host, needs Agent Root).\n"

@@ -95,6 +95,7 @@ class PiConfigSyncTest {
         }
 
         val prompt = PiConfigSync.buildAppendSystemPrompt(cfg, dir)
+        assertTrue(prompt.contains("AndroidShell"))
         assertTrue(prompt.contains("Agent Root is ENABLED"))
         assertTrue(prompt.contains("Shizuku is DISABLED"))
         assertTrue(prompt.contains("call the `Root` tool directly"))

@@ -59,6 +59,16 @@ public final class TermuxShellExecutor {
         void onOutput(String chunk, boolean stderr, long elapsedMs);
     }
 
+    public interface ContainerPathMapper {
+        File guestToHost(String guestPath);
+    }
+
+    private enum ExecutionMode {
+        CONTAINER,
+        ROOT,
+        HOST
+    }
+
     /** 一次执行的结果。 */
     public static final class Result {
         public final int exitCode;
@@ -66,7 +76,7 @@ public final class TermuxShellExecutor {
         public final String stderr;
         public final boolean timedOut;
 
-        Result(int exitCode, String stdout, String stderr, boolean timedOut) {
+        public Result(int exitCode, String stdout, String stderr, boolean timedOut) {
             this.exitCode = exitCode;
             this.stdout = stdout;
             this.stderr = stderr;
@@ -113,7 +123,7 @@ public final class TermuxShellExecutor {
 
     public Result execute(String command, String cwd, int timeoutMs, OutputListener listener)
             throws Exception {
-        return run(command, cwd, timeoutMs, listener, false);
+        return run(command, cwd, null, timeoutMs, listener, ExecutionMode.CONTAINER);
     }
 
     /** 经 Magisk/KernelSU 的 su 执行。调用方必须先取得用户的显式授权。 */
@@ -123,22 +133,47 @@ public final class TermuxShellExecutor {
 
     public Result executeAsRoot(String command, String cwd, int timeoutMs, OutputListener listener)
             throws Exception {
-        return run(command, cwd, timeoutMs, listener, true);
+        return run(command, cwd, null, timeoutMs, listener, ExecutionMode.ROOT);
+    }
+
+    /** 直接在宿主 Android 环境以应用自身 UID 执行 /system/bin/sh，无需 Root/Shizuku/PRoot。 */
+    public Result executeOnHost(String command, String cwd, int timeoutMs) throws Exception {
+        return executeOnHost(command, cwd, null, timeoutMs, null);
+    }
+
+    public Result executeOnHost(String command, String cwd, int timeoutMs, OutputListener listener)
+            throws Exception {
+        return executeOnHost(command, cwd, null, timeoutMs, listener);
+    }
+
+    public Result executeOnHost(String command, String cwd, String projectDirectory, int timeoutMs,
+                                OutputListener listener) throws Exception {
+        return run(command, cwd, projectDirectory, timeoutMs, listener, ExecutionMode.HOST);
     }
 
     // ================================================================== 主体
 
-    private Result run(String command, String cwd, int timeoutMs, OutputListener listener, boolean asRoot)
-            throws Exception {
-        if (!asRoot) requireRuntimeInstalled(context);
-        String requestedWorking = resolveRequestedWorking(cwd, asRoot);
-        File working = ContainerPaths.rootfsDir();
-        if (!working.isDirectory()) working = context.getFilesDir();
+    private Result run(String command, String cwd, String projectDirectory, int timeoutMs,
+                       OutputListener listener, ExecutionMode mode) throws Exception {
+        if (mode == ExecutionMode.CONTAINER) requireRuntimeInstalled(context);
+        File working;
+        String requestedWorking;
+        if (mode == ExecutionMode.HOST) {
+            working = resolveHostWorkingDir(cwd, projectDirectory, context.getFilesDir(),
+                ContainerPaths::guestToHost);
+            requestedWorking = working.getAbsolutePath();
+        } else {
+            boolean asRoot = mode == ExecutionMode.ROOT;
+            requestedWorking = resolveRequestedWorking(cwd, asRoot);
+            working = ContainerPaths.rootfsDir();
+            if (!working.isDirectory()) working = context.getFilesDir();
+        }
 
         String rawCommand = command == null ? "" : command;
-        boolean packageCommand = !asRoot && isPackageCommand(rawCommand.toLowerCase(Locale.US));
+        boolean packageCommand = mode == ExecutionMode.CONTAINER
+            && isPackageCommand(rawCommand.toLowerCase(Locale.US));
         return runLocked(rawCommand, requestedWorking, working, timeoutMs, listener,
-            asRoot, packageCommand);
+            mode, packageCommand);
     }
 
     /**
@@ -146,12 +181,14 @@ public final class TermuxShellExecutor {
      * cleanup —— 取消、超时、异常都不得留下活着的子进程。
      */
     private Result runLocked(String rawCommand, String requestedWorking, File working, int timeoutMs,
-                             OutputListener listener, boolean asRoot, boolean packageCommand)
+                             OutputListener listener, ExecutionMode mode, boolean packageCommand)
             throws Exception {
+        boolean asRoot = mode == ExecutionMode.ROOT;
+        boolean inContainer = mode == ExecutionMode.CONTAINER;
         File rootfs = ContainerPaths.rootfsDir();
-        String hostTmpRoot = asRoot ? context.getFilesDir().getAbsolutePath() : rootfs.getAbsolutePath();
-        File pidFile = temporaryFile(hostTmpRoot, (asRoot ? "root" : "exec") + "-"
-            + android.os.Process.myPid() + "-" + System.nanoTime() + "-" + UUID.randomUUID() + ".pid");
+        String hostTmpRoot = inContainer ? rootfs.getAbsolutePath() : context.getFilesDir().getAbsolutePath();
+        File pidFile = temporaryFile(hostTmpRoot, (asRoot ? "root" : (mode == ExecutionMode.HOST ? "host" : "exec"))
+            + "-" + android.os.Process.myPid() + "-" + System.nanoTime() + "-" + UUID.randomUUID() + ".pid");
         File controlFile = temporaryFile(hostTmpRoot, "complete-"
             + android.os.Process.myPid() + "-" + System.nanoTime() + "-" + UUID.randomUUID() + ".status");
         String controlToken = UUID.randomUUID().toString().replace("-", "");
@@ -180,13 +217,13 @@ public final class TermuxShellExecutor {
             createPrivateControlFile(pidFile);
             createPrivateControlFile(controlFile);
 
-            String shellPath = asRoot ? "/system/bin/sh" : "/bin/bash";
-            File setsid = asRoot ? null : new File(rootfs, "usr/bin/setsid");
+            String shellPath = inContainer ? "/bin/bash" : "/system/bin/sh";
+            File setsid = inContainer ? new File(rootfs, "usr/bin/setsid") : null;
             isolateProcessGroup = setsid != null && setsid.exists();
 
             ProcessBuilder builder = buildProcess(
                 rawCommand, requestedWorking, shellPath, isolateProcessGroup,
-                working, asRoot, pidFile, controlFile, controlToken, packageCommand);
+                working, mode, pidFile, controlFile, controlToken, packageCommand);
             process = builder.start();
 
             stdout = new Capture(process.getInputStream(), false, listener, startedAt);
@@ -313,13 +350,16 @@ public final class TermuxShellExecutor {
      * shell 命令里，因为 su 之后的进程不在我们的目录上下文里。
      */
     private ProcessBuilder buildProcess(String rawCommand, String requestedWorking, String shellPath,
-                                        boolean isolateProcessGroup, File working, boolean asRoot,
+                                        boolean isolateProcessGroup, File working, ExecutionMode mode,
                                         File pidFile, File controlFile, String controlToken,
                                         boolean packageCommand) {
-        String guestPidPath = asRoot ? pidFile.getAbsolutePath() : "/tmp/" + pidFile.getName();
-        String guestControlPath = asRoot ? controlFile.getAbsolutePath() : "/tmp/" + controlFile.getName();
+        boolean asRoot = mode == ExecutionMode.ROOT;
+        boolean inContainer = mode == ExecutionMode.CONTAINER;
+        String guestPidPath = inContainer ? "/tmp/" + pidFile.getName() : pidFile.getAbsolutePath();
+        String guestControlPath = inContainer ? "/tmp/" + controlFile.getName() : controlFile.getAbsolutePath();
 
-        String commandShell = quote(shellPath) + " -lc " + quote(rawCommand);
+        String shellFlag = mode == ExecutionMode.HOST ? " -c " : " -lc ";
+        String commandShell = quote(shellPath) + shellFlag + quote(rawCommand);
         String wrapped = "umask 077;"
             + " printf '%s\\n' $$ > " + quote(guestPidPath) + ";"
             + " " + commandShell + ";"
@@ -338,6 +378,12 @@ public final class TermuxShellExecutor {
                 + rootEnvironmentExports() + launcher;
             builder = new ProcessBuilder(findSuBinary(), "-c", rootWrapped);
             builder.directory(working);
+        } else if (mode == ExecutionMode.HOST) {
+            builder = new ProcessBuilder(shellPath, "-c", wrapped);
+            builder.directory(working);
+            File homeDir = ContainerPaths.homeDir();
+            if (!homeDir.isDirectory()) homeDir = context.getFilesDir();
+            configureHostEnvironment(builder.environment(), pidFile.getParentFile(), homeDir);
         } else {
             List<String> inner = isolateProcessGroup
                 ? Arrays.asList("/usr/bin/setsid", "--wait", shellPath, "-lc", wrapped)
@@ -356,6 +402,84 @@ public final class TermuxShellExecutor {
             ProotCommand.applyHostEnv(context, builder.environment());
         }
         return builder;
+    }
+
+    static File resolveHostWorkingDir(String cwd, String projectDirectory, File fallbackDir,
+                                      ContainerPathMapper mapper) {
+        File projectDir = resolveExistingHostOrGuestDir(projectDirectory, mapper);
+        File base = projectDir != null ? projectDir : fallbackDir;
+        String raw = cwd == null ? "" : cwd.trim();
+        if (raw.isEmpty()) {
+            if (base == null || !base.isDirectory()) {
+                throw new IllegalArgumentException("Working directory does not exist");
+            }
+            return base;
+        }
+        boolean absolute = raw.startsWith("/") || new File(raw).isAbsolute();
+        if (absolute) {
+            File direct = new File(raw);
+            if (direct.isDirectory()) return direct;
+            if (mapper != null && isContainerMappedPrefix(raw)) {
+                File mapped = mapper.guestToHost(raw);
+                if (mapped != null && mapped.isDirectory()) return mapped;
+            }
+            throw new IllegalArgumentException("Working directory does not exist: " + raw);
+        }
+        if (base == null || !base.isDirectory()) {
+            throw new IllegalArgumentException("Working directory does not exist: " + raw);
+        }
+        File resolved = new File(base, raw);
+        if (!resolved.isDirectory()) {
+            throw new IllegalArgumentException("Working directory does not exist: " + raw);
+        }
+        return resolved;
+    }
+
+    private static File resolveExistingHostOrGuestDir(String path, ContainerPathMapper mapper) {
+        String raw = path == null ? "" : path.trim();
+        if (raw.isEmpty()) return null;
+        File direct = new File(raw);
+        if (direct.isDirectory()) return direct;
+        if (mapper != null && isContainerMappedPrefix(raw)) {
+            File mapped = mapper.guestToHost(raw);
+            if (mapped != null && mapped.isDirectory()) return mapped;
+        }
+        return null;
+    }
+
+    private static boolean isContainerMappedPrefix(String path) {
+        return path.equals("/root") || path.startsWith("/root/")
+            || path.equals("/home") || path.startsWith("/home/")
+            || path.equals("/tmp") || path.startsWith("/tmp/")
+            || path.equals("/etc") || path.startsWith("/etc/")
+            || path.equals("/usr") || path.startsWith("/usr/")
+            || path.equals("/var") || path.startsWith("/var/");
+    }
+
+    static void configureHostEnvironment(Map<String, String> env, File tmpDir, File homeDir) {
+        if (env == null) return;
+        String ld = env.get("LD_LIBRARY_PATH");
+        if (ld != null && (ld.contains("/ubuntu/") || ld.contains("/com.termux")
+                || ld.contains(TermuxConstants.DEBIAN_ROOTFS_DIR_PATH))) {
+            env.remove("LD_LIBRARY_PATH");
+        }
+        String path = env.get("PATH");
+        String basePath = "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin"
+            + ":/system_ext/bin:/system/bin:/system/xbin:/vendor/bin";
+        if (path == null || path.trim().isEmpty()) {
+            env.put("PATH", basePath);
+        } else if (!path.contains("/system/bin")) {
+            env.put("PATH", path + ":/system/bin:/vendor/bin");
+        }
+        if (tmpDir != null) env.put("TMPDIR", tmpDir.getAbsolutePath());
+        String existingHome = env.get("HOME");
+        if (homeDir != null && (existingHome == null || existingHome.trim().isEmpty() || "/".equals(existingHome))) {
+            env.put("HOME", homeDir.getAbsolutePath());
+        }
+        env.putIfAbsent("TERM", "xterm-256color");
+        env.put("ZHICODE_APP", "1");
+        env.put("ZHICODE_TOOL_EXECUTOR", "1");
+        env.put("ZHICODE_HOST_SHELL", "1");
     }
 
     private static String rootEnvironmentExports() {
