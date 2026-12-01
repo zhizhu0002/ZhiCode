@@ -70,8 +70,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -99,7 +97,6 @@ import com.zhizhu.zhicode.compose.ui.PageFeedback
 import com.zhizhu.zhicode.compose.ui.WideWorkspace
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiOverlayHost
-import com.zhizhu.zhicode.compose.ui.brandSignatureMarquee
 import com.zhizhu.zhicode.compose.ui.iconForTab
 
 import com.zhizhu.zhicode.compose.ui.core.navBarHideOnVerticalDrag
@@ -214,13 +211,11 @@ internal fun M3eWorkspacePage(
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 CenterAlignedTopAppBar(
                                     title = {
-                                        Text(
-                                            text = themeSettings.resolvedTopBrand,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.brandSignatureMarquee(),
+                                        M3eWorkspaceTitle(
+                                            brand = themeSettings.resolvedTopBrand,
+                                            sessionTitle = state.activeSession?.title,
+                                            brandStyle = MaterialTheme.typography.titleLarge,
+                                            alignment = Alignment.CenterHorizontally,
                                         )
                                     },
                                     navigationIcon = {

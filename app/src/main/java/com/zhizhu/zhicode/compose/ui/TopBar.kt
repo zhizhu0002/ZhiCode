@@ -47,6 +47,7 @@ data class TopBarState(
     val modelLabel: String,
     val deviceStatus: String,
     val tab: WorkspaceTab,
+    val sessionTitle: String? = null,
 ) {
     companion object {
         /** 从整份 UiState 里取出顶栏要用的那几项。 */
@@ -55,6 +56,7 @@ data class TopBarState(
             modelLabel = state.modelLabel,
             deviceStatus = state.deviceStatus,
             tab = state.tab,
+            sessionTitle = state.activeSession?.title?.takeIf { it.isNotBlank() },
         )
     }
 }
@@ -121,16 +123,11 @@ fun ZhiTopBar(
                         onClick = onOpenSidebar,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
-                    Text(
-                        text = brandTitle,
-                        color = scheme.onSurface,
-                        fontSize = MiuixTheme.textStyles.title3.fontSize,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .brandSignatureMarquee(),
+                    WorkspaceTitle(
+                        brand = brandTitle,
+                        sessionTitle = state.sessionTitle,
+                        modifier = Modifier.align(Alignment.Center),
+                        alignment = Alignment.CenterHorizontally,
                     )
                     TooltipBox(
                         text = "打开设置",
@@ -149,15 +146,7 @@ fun ZhiTopBar(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = brandTitle,
-                            color = scheme.onSurface,
-                            fontSize = MiuixTheme.textStyles.title3.fontSize,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.brandSignatureMarquee(),
-                        )
+                        WorkspaceTitle(brandTitle, state.sessionTitle)
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = if (state.composerBusy) "工作中 · ${state.modelLabel}" else state.modelLabel,
@@ -195,6 +184,37 @@ fun ZhiTopBar(
                 )
             }
             if (state.composerBusy) ZhiIndeterminateBar() else ZhiHorizontalDivider(color = scheme.dividerLine)
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceTitle(
+    brand: String,
+    sessionTitle: String?,
+    modifier: Modifier = Modifier,
+    alignment: Alignment.Horizontal = Alignment.Start,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Column(modifier = modifier, horizontalAlignment = alignment) {
+        Text(
+            text = brand,
+            color = scheme.onSurface,
+            fontSize = MiuixTheme.textStyles.title3.fontSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.brandSignatureMarquee(),
+        )
+        if (!sessionTitle.isNullOrBlank()) {
+            Text(
+                text = sessionTitle,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.brandSignatureMarquee(),
+            )
         }
     }
 }
