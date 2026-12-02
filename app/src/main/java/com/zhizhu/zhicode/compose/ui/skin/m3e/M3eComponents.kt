@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.lerp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -88,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** 为 M3E 页面内的 Miuix 浮层提供透明 popupHost，使两套 UI 共存于同一窗口。 */
 @Composable
@@ -201,8 +204,14 @@ internal fun M3eSubPageScaffold(
         bottomBar = bottomBar,
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = glass.capture(Modifier.fillMaxSize()).background(scheme.surface)) {
-                content(innerPadding, scrollBehavior)
+            Box(
+                modifier = glass.capture(Modifier.fillMaxSize())
+                    .background(scheme.surface)
+                    .overScrollVertical(),
+            ) {
+                CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                    content(innerPadding, scrollBehavior)
+                }
             }
             PageFeedbackSlot(
                 modifier = Modifier

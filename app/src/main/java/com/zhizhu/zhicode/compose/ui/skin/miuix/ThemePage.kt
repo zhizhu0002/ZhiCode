@@ -131,6 +131,7 @@ fun ThemePage(
                     state = listState,
                     modifier = Modifier.fillMaxHeight().overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding() + 16.dp),
+                    overscrollEffect = null,
                 ) {
                     miuixThemeSettingsItems(theme, onChange)
                     item(key = "bottomSpace") { Spacer(Modifier.height(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)) }

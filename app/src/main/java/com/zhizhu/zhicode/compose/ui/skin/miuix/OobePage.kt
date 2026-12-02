@@ -305,6 +305,7 @@ fun OobePage(
                             top = 4.dp,
                             bottom = padding.calculateBottomPadding() + 16.dp,
                         ),
+                        overscrollEffect = null,
                     ) {
                         when (activeStep) {
                             OobeStep.PERMISSIONS -> {

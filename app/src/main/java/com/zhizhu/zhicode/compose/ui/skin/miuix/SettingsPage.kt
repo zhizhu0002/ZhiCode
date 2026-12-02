@@ -136,6 +136,7 @@ fun SettingsPage(
                     top = padding.calculateTopPadding(),
                     bottom = padding.calculateBottomPadding() + 16.dp,
                 ),
+                overscrollEffect = null,
             ) {
                 // ---- 每个分组各自一个 item，而不是全部塞进一个 item 
                 item(key = "general", contentType = "settings-group") {
