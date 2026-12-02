@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +96,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ProviderPopupMenu
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.formatContextPercentLabel
 import com.zhizhu.zhicode.compose.ui.expandIn
 import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.rememberDialogOpenAfterIme
 import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.pi.PiModelConfig
 import kotlinx.coroutines.flow.debounce
@@ -481,6 +483,7 @@ internal fun M3eComposer(
 
                     PermissionModePicker(mode = state.permissionMode, onSelect = onPermissionSelected)
                     val keyboard = LocalSoftwareKeyboardController.current
+                    val focusManager = LocalFocusManager.current
                     val efforts = remember(state.availableEfforts) {
                         state.availableEfforts.ifEmpty { EffortLevel.DEFAULT_AVAILABLE }
                     }
@@ -532,7 +535,11 @@ internal fun M3eComposer(
                     M3eContextUsageRingBadge(
                         tokens = state.contextTokens,
                         window = state.contextWindow,
-                        onClick = { contextDetailOpen = true },
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                            contextDetailOpen = true
+                        },
                     )
                 } // 底排 Row
             } // 内容 Column
@@ -540,7 +547,7 @@ internal fun M3eComposer(
     }
 
     M3eContextDetailsDialog(
-        show = contextDetailOpen,
+        show = rememberDialogOpenAfterIme(contextDetailOpen),
         state = state,
         onCompact = {
             contextDetailOpen = false

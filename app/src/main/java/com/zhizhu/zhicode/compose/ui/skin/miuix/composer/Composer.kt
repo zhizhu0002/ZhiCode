@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +87,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiSmallPill
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
 import com.zhizhu.zhicode.compose.ui.expandIn
 import com.zhizhu.zhicode.compose.ui.expandOut
+import com.zhizhu.zhicode.compose.ui.rememberDialogOpenAfterIme
 import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
@@ -468,6 +470,7 @@ fun Composer(
 
                 PermissionModePicker(mode = state.permissionMode, onSelect = onPermissionSelected)
                 val keyboard = LocalSoftwareKeyboardController.current
+                val focusManager = LocalFocusManager.current
                 val efforts = remember(state.availableEfforts) {
                     state.availableEfforts.ifEmpty { EffortLevel.DEFAULT_AVAILABLE }
                 }
@@ -522,13 +525,17 @@ fun Composer(
                 ContextUsageRingBadge(
                     tokens = state.contextTokens,
                     window = state.contextWindow,
-                    onClick = { contextDetailOpen = true },
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                        contextDetailOpen = true
+                    },
                 )
             } // 底排 Row
         } // FloatingBottomShell
     }
     ContextDetailsDialog(
-        show = contextDetailOpen,
+        show = rememberDialogOpenAfterIme(contextDetailOpen),
         state = state,
         onCompact = {
             contextDetailOpen = false
