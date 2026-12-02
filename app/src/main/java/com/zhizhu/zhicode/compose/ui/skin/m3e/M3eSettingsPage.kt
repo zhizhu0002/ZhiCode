@@ -232,7 +232,7 @@ fun M3eSettingsPage(
 
             item(key = "extensions") {
                 M3eSectionHeader("扩展")
-                val totalCount = if (BuildConfig.DEBUG) 5 else 4
+                val totalCount = if (BuildConfig.DEBUG) 6 else 5
                 M3eSegmentedColumn {
                     M3eNavigationRow(
                         index = 0,
@@ -254,6 +254,18 @@ fun M3eSettingsPage(
                     M3eNavigationRow(
                         index = 1,
                         count = totalCount,
+                        title = "Pi 插件",
+                        summary = when {
+                            !extensions.loaded -> "正在统计…"
+                            extensions.piPluginTotal == 0 -> "还没有插件 · 支持 npm / Git / 本地导入"
+                            else -> "${extensions.piPluginTotal} 个插件 · ${extensions.piPluginEnabled} 个已启用"
+                        },
+                        icon = ZhiIcons.skill,
+                        onClick = { onNavigate("piPlugins") },
+                    )
+                    M3eNavigationRow(
+                        index = 2,
+                        count = totalCount,
                         title = "Skill 管理器",
                         summary = if (!extensions.loaded) {
                             "正在统计…"
@@ -266,7 +278,7 @@ fun M3eSettingsPage(
                         onClick = { onNavigate("skills") },
                     )
                     M3eNavigationRow(
-                        index = 2,
+                        index = 3,
                         count = totalCount,
                         title = "自定义角色卡",
                         summary = when {
@@ -278,7 +290,7 @@ fun M3eSettingsPage(
                         onClick = { onNavigate("roleCards") },
                     )
                     M3eNavigationRow(
-                        index = 3,
+                        index = 4,
                         count = totalCount,
                         title = "记忆文件 · ZhiCode.md",
                         summary = "项目级与用户级说明文件",
@@ -287,7 +299,7 @@ fun M3eSettingsPage(
                     )
                     if (BuildConfig.DEBUG) {
                         M3eNavigationRow(
-                            index = 4,
+                            index = 5,
                             count = totalCount,
                             title = "UI 调试",
                             summary = "铺开全部组件与状态（仅 debug 构建）",

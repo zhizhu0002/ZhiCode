@@ -35,6 +35,7 @@ import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SkillsState
+import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
@@ -139,6 +140,7 @@ private fun ZhiCodeScreen(
     var lastMcpConfig by remember { mutableStateOf<McpConfigState?>(null) }
     var lastSearchServices by remember { mutableStateOf<SearchServicesState?>(null) }
     var lastSkills by remember { mutableStateOf<SkillsState?>(null) }
+    var lastPiPlugins by remember { mutableStateOf<PiPluginsState?>(null) }
     var lastRoleCards by remember { mutableStateOf<RoleCardsState?>(null) }
     var lastMemory by remember { mutableStateOf<MemoryState?>(null) }
 
@@ -173,6 +175,8 @@ private fun ZhiCodeScreen(
     lastSearchServices = searchServicesUi
     val skillsUi = state.skills ?: lastSkills
     lastSkills = skillsUi
+    val piPluginsUi = state.piPlugins ?: lastPiPlugins
+    lastPiPlugins = piPluginsUi
     val roleCardsUi = state.roleCards ?: lastRoleCards
     lastRoleCards = roleCardsUi
     val memoryUi = state.memory ?: lastMemory
@@ -266,6 +270,7 @@ private fun ZhiCodeScreen(
                 live.promptsOpen -> viewModel.closePrompts()
                 live.apiConfig != null -> viewModel.closeApiConfig()
                 live.mcpConfig != null -> viewModel.closeMcpConfig()
+                live.piPlugins != null -> viewModel.closePiPlugins()
                 live.searchServices != null -> viewModel.closeSearchServices()
                 live.skills != null -> viewModel.closeSkills()
                 live.roleCards != null -> viewModel.closeRoleCards()
@@ -312,6 +317,9 @@ private fun ZhiCodeScreen(
         }
         entry<SettingsKey.Mcp>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.McpConfig(config = mcpUi, viewModel = viewModel)
+        }
+        entry<SettingsKey.PiPlugins>(swipeDismiss = swipeBack) {
+            LocalZhiPageSet.current.PiPlugins(state = piPluginsUi, viewModel = viewModel)
         }
         entry<SettingsKey.Skills>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.Skills(state = skillsUi, viewModel = viewModel)
@@ -381,6 +389,7 @@ internal fun buildAppBackStack(
         when {
             state.apiConfig != null -> add(SettingsKey.Api)
             state.mcpConfig != null -> add(SettingsKey.Mcp)
+            state.piPlugins != null -> add(SettingsKey.PiPlugins)
             state.searchServices != null -> add(SettingsKey.Search)
             state.skills != null -> add(SettingsKey.Skills)
             state.roleCards != null -> add(SettingsKey.RoleCards)
@@ -449,6 +458,7 @@ internal sealed interface SettingsKey : NavKey {
     data object Hub : SettingsKey
     data object Api : SettingsKey
     data object Mcp : SettingsKey
+    data object PiPlugins : SettingsKey
     data object Search : SettingsKey
     data object Skills : SettingsKey
     data object RoleCards : SettingsKey

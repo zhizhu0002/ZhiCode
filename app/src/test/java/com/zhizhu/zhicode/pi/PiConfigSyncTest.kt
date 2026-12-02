@@ -120,4 +120,25 @@ class PiConfigSyncTest {
         PiConfigSync.cleanInaccessibleFiles(dir, "auth.json", "models-store.json")
         assertFalse(readOnly.canWrite() && readOnly.exists())
     }
+
+    @Test
+    fun mutateSettingsJson_preservesPackagesWhenUpdatingCompaction() {
+        val dir = tempFolder.newFolder("pi-agent-settings")
+        val settingsFile = File(dir, "settings.json")
+        PiConfigSync.mutateSettingsJson(settingsFile) {
+            it.put("packages", org.json.JSONArray().put("npm:@acme/pi-ext"))
+        }
+        PiConfigSync.mutateSettingsJson(settingsFile) { existing ->
+            val updated = PiConfigSync.buildSettingsJson(SessionConfig().apply { autoCompact = false }, existing, 4096)
+            val keys = updated.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                existing.put(k, updated.get(k))
+            }
+        }
+        val reread = PiConfigSync.readSettingsJson(settingsFile)
+        assertEquals(1, reread.getJSONArray("packages").length())
+        assertEquals("npm:@acme/pi-ext", reread.getJSONArray("packages").getString(0))
+        assertFalse(reread.getJSONObject("compaction").getBoolean("enabled"))
+    }
 }

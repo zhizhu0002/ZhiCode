@@ -1023,6 +1023,119 @@ data class ExtensionSummary(
     val projectSkills: Int = 0,
     val userSkills: Int = 0,
     val roleCardTotal: Int = 0,
+    val piPluginTotal: Int = 0,
+    val piPluginEnabled: Int = 0,
     /** 是否已经统计过一次（false 时界面显示"正在统计"而不是 0）。 */
     val loaded: Boolean = false,
 )
+
+enum class PiPluginScope(val label: String) {
+    USER("用户级（全局）"),
+    PROJECT("项目级"),
+}
+
+enum class PiPluginSourceKind(val label: String) {
+    NPM("npm"),
+    GIT("Git"),
+    LOCAL("本地"),
+}
+
+enum class PiPluginResourceType(val jsonKey: String, val label: String) {
+    EXTENSIONS("extensions", "扩展"),
+    SKILLS("skills", "Skill"),
+    PROMPTS("prompts", "Prompt"),
+    THEMES("themes", "主题"),
+}
+
+data class PiPluginResources(
+    val extensions: List<String> = emptyList(),
+    val skills: List<String> = emptyList(),
+    val prompts: List<String> = emptyList(),
+    val themes: List<String> = emptyList(),
+) {
+    val totalCount: Int get() = extensions.size + skills.size + prompts.size + themes.size
+
+    fun itemsOf(type: PiPluginResourceType): List<String> = when (type) {
+        PiPluginResourceType.EXTENSIONS -> extensions
+        PiPluginResourceType.SKILLS -> skills
+        PiPluginResourceType.PROMPTS -> prompts
+        PiPluginResourceType.THEMES -> themes
+    }
+}
+
+data class PiPluginEntry(
+    val source: String,
+    val displayName: String,
+    val version: String = "",
+    val description: String = "",
+    val scope: PiPluginScope = PiPluginScope.USER,
+    val sourceKind: PiPluginSourceKind = PiPluginSourceKind.LOCAL,
+    val installedPath: String = "",
+    val installed: Boolean = false,
+    val enabled: Boolean = true,
+    val filtered: Boolean = false,
+    val disabledTypes: Set<PiPluginResourceType> = emptySet(),
+    val resources: PiPluginResources = PiPluginResources(),
+    val managedLocalImport: Boolean = false,
+)
+
+data class PiStandaloneExtension(
+    val relativePath: String,
+    val hostPath: String,
+    val displayName: String,
+    val scope: PiPluginScope,
+    val enabled: Boolean,
+)
+
+data class PiPluginInstallDraft(
+    val source: String = "",
+    val scope: PiPluginScope = PiPluginScope.USER,
+    val error: String? = null,
+) {
+    val trimmedSource: String get() = source.trim()
+    val ready: Boolean get() = trimmedSource.isNotEmpty()
+}
+
+sealed interface PiGitPendingAction {
+    data class Install(val source: String, val scope: PiPluginScope) : PiGitPendingAction
+    data class Update(val source: String?) : PiGitPendingAction
+}
+
+data class PiGitInstallPrompt(
+    val message: String,
+    val pendingAction: PiGitPendingAction,
+)
+
+data class PiPluginsState(
+    val plugins: List<PiPluginEntry> = emptyList(),
+    val standaloneExtensions: List<PiStandaloneExtension> = emptyList(),
+    val userSettingsPath: String = "",
+    val projectSettingsPath: String = "",
+    val projectPath: String = "",
+    val projectTrusted: Boolean = false,
+    val runtimeReady: Boolean = false,
+    val gitAvailable: Boolean = false,
+    val loading: Boolean = false,
+    val busyAction: String? = null,
+    val query: String = "",
+    val detailKey: String? = null,
+    val installDraft: PiPluginInstallDraft? = null,
+    val gitPrompt: PiGitInstallPrompt? = null,
+) {
+    val enabledCount: Int get() = plugins.count { it.enabled } + standaloneExtensions.count { it.enabled }
+
+    val detail: PiPluginEntry?
+        get() = detailKey?.let { key -> plugins.firstOrNull { it.key == key } }
+
+    val visiblePlugins: List<PiPluginEntry>
+        get() {
+            if (query.isBlank()) return plugins
+            return plugins.filter {
+                it.displayName.contains(query, ignoreCase = true) ||
+                    it.source.contains(query, ignoreCase = true) ||
+                    it.description.contains(query, ignoreCase = true)
+            }
+        }
+}
+
+val PiPluginEntry.key: String get() = "${scope.name}:$source"

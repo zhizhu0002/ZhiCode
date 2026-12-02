@@ -41,9 +41,46 @@ internal object PiConfigSync {
         val compactionEnabled: Boolean,
         val compactionReserveTokens: Int,
         val modelsJsonHash: String,
+        val pluginFingerprint: String = "",
         val activeModelConfig: PiModelConfig?,
         val env: Map<String, String>,
     )
+
+    internal val settingsFileLock = Any()
+
+    internal fun mutateSettingsJson(settingsFile: File, mutator: (JSONObject) -> Unit): JSONObject =
+        synchronized(settingsFileLock) {
+            awaitProperLockReleased(settingsFile)
+            val root = runCatching {
+                if (settingsFile.isFile) JSONObject(settingsFile.readText(StandardCharsets.UTF_8)) else JSONObject()
+            }.getOrElse { JSONObject() }
+            mutator(root)
+            writeAtomic(settingsFile, root.toString(2) + "\n")
+            root
+        }
+
+    internal fun readSettingsJson(settingsFile: File): JSONObject =
+        synchronized(settingsFileLock) {
+            runCatching {
+                if (settingsFile.isFile) JSONObject(settingsFile.readText(StandardCharsets.UTF_8)) else JSONObject()
+            }.getOrElse { JSONObject() }
+        }
+
+    internal fun writeTextAtomicLocked(target: File, content: String) {
+        synchronized(settingsFileLock) {
+            awaitProperLockReleased(target)
+            writeAtomic(target, content)
+        }
+    }
+
+    private fun awaitProperLockReleased(target: File) {
+        val lockDir = File(target.parentFile, "${target.name}.lock")
+        if (!lockDir.exists()) return
+        val deadline = System.currentTimeMillis() + 600L
+        while (lockDir.exists() && System.currentTimeMillis() < deadline) {
+            runCatching { Thread.sleep(25L) }
+        }
+    }
 
     @Synchronized
     fun syncToContainer(context: Context, config: SessionConfig): SyncedConfig {
@@ -72,12 +109,15 @@ internal object PiConfigSync {
         writeAtomic(File(piAgentDir, "mcp.json"), mcpJson.toString(2))
 
         val settingsFile = File(piAgentDir, "settings.json")
-        val existingSettings = runCatching {
-            if (settingsFile.isFile) JSONObject(settingsFile.readText(StandardCharsets.UTF_8)) else null
-        }.getOrNull()
         val compactionReserveTokens = computeCompactionReserveTokens(config)
-        val settingsJson = buildSettingsJson(config, existingSettings, compactionReserveTokens)
-        writeAtomic(settingsFile, settingsJson.toString(2))
+        mutateSettingsJson(settingsFile) { existing ->
+            val updated = buildSettingsJson(config, existing, compactionReserveTokens)
+            val keys = updated.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                existing.put(k, updated.get(k))
+            }
+        }
 
         val effectiveMode = PermissionModePolicy.effective(config.permissionMode, config.planWorkflowState)
         val runtimeState = JSONObject()
@@ -98,6 +138,10 @@ internal object PiConfigSync {
         val activeModelCfg = activeSnapshot?.models?.firstOrNull { it.id == activeModelId }
             ?: activeSnapshot?.models?.firstOrNull()
 
+        val pluginFingerprint = runCatching {
+            PiPluginStore.pluginStateFingerprint(rootfs, config.projectDirectory)
+        }.getOrDefault("")
+
         return SyncedConfig(
             providerId = activeKey,
             modelId = activeModelId,
@@ -107,6 +151,7 @@ internal object PiConfigSync {
             compactionEnabled = config.autoCompact,
             compactionReserveTokens = compactionReserveTokens,
             modelsJsonHash = modelsText.hashCode().toString(),
+            pluginFingerprint = pluginFingerprint,
             activeModelConfig = activeModelCfg,
             env = buildProcessEnv(config, effectiveMode, snapshots),
         )

@@ -399,6 +399,17 @@ private fun ExtensionsPage(onNavigate: (String) -> Unit, extensions: ExtensionSu
         onClick = { onNavigate("mcp") },
     )
     SettingsIconEntry(
+        title = "Pi 插件",
+        summary = when {
+            !extensions.loaded -> "正在统计…"
+            extensions.piPluginTotal == 0 -> "还没有插件 · 支持 npm / Git / 本地导入"
+            else -> "${extensions.piPluginTotal} 个插件 · ${extensions.piPluginEnabled} 个已启用"
+        },
+        icon = ZhiIcons.skill,
+        plate = SettingsPlateColors.blue,
+        onClick = { onNavigate("piPlugins") },
+    )
+    SettingsIconEntry(
         title = "Skill 管理器",
         summary = if (!extensions.loaded) {
             "正在统计…"

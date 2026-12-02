@@ -31,6 +31,12 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+internal data class PiSlashCommandMeta(
+    val name: String,
+    val description: String = "",
+    val source: String = "",
+)
+
 /** 通过 PRoot 启动与驱动 Pi coding agent (`pi --mode rpc`)，并把流式事件、工具卡片与权限确认适配给界面。 */
 internal data class PiSessionHistory(
     val contextTokens: Int = 0,
@@ -71,6 +77,7 @@ internal class PiRpcBackend(
         fun onStatus(status: String)
         fun onTurnComplete(stopReason: String)
         fun onError(message: String, error: Throwable?)
+        fun onCommandsChanged(commands: List<PiSlashCommandMeta>) {}
     }
 
     private val appContext = context.applicationContext
@@ -681,7 +688,33 @@ internal class PiRpcBackend(
                     recordPiSessionFile(sessionFile, sessionStore)
                 }
             }
+            refreshCommandsBestEffort()
         }
+    }
+
+    private fun refreshCommandsBestEffort() {
+        val list = runCatching {
+            val resp = sendCommandBlocking(JSONObject().put("type", "get_commands"), CMD_TIMEOUT_MS)
+            if (!resp.optBoolean("success", false)) return@runCatching emptyList()
+            val arr = resp.optJSONObject("data")?.optJSONArray("commands") ?: return@runCatching emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val name = obj.optString("name", "").trim()
+                    val source = obj.optString("source", "").trim()
+                    if (name.isNotEmpty() && (source == "extension" || source == "prompt")) {
+                        add(
+                            PiSlashCommandMeta(
+                                name = name,
+                                description = obj.optString("description", "").trim(),
+                                source = source,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+        sink.onCommandsChanged(list)
     }
 
     private fun stopProcessQuietly() {
@@ -838,6 +871,10 @@ internal class PiRpcBackend(
             "tool_execution_update" -> handleToolUpdate(event)
             "tool_execution_end" -> handleToolEnd(event)
             "extension_ui_request" -> handleExtensionUiRequest(event, source)
+            "extension_error" -> {
+                val errMsg = event.optString("error", "").ifBlank { event.optString("message", "") }
+                if (errMsg.isNotBlank()) sink.onStatus("Pi 扩展提示：$errMsg")
+            }
             "auto_retry_start" -> sink.onResponseRetry()
             "compaction_start" -> sink.onStatus("正在压缩上下文…")
             "compaction_end" -> {
@@ -985,6 +1022,9 @@ internal class PiRpcBackend(
             val message = event.optString("message", "")
             val (toolName, highRisk) = parseExtensionConfirmTitle(title)
             sink.onPermissionRequest(reqId, toolName, message, highRisk)
+        } else if (method == "notify") {
+            val message = event.optString("message", "").trim()
+            if (message.isNotEmpty()) sink.onStatus(message)
         } else if ((method == "select" || method == "input" || method == "editor") && reqId.isNotEmpty()) {
             ioExecutor.execute {
                 runCatching {
@@ -1212,6 +1252,7 @@ internal class PiRpcBackend(
             synced.compactionEnabled.toString(),
             synced.compactionReserveTokens.toString(),
             synced.modelsJsonHash,
+            synced.pluginFingerprint,
             envPairs,
         ).joinToString("\u0000")
     }
