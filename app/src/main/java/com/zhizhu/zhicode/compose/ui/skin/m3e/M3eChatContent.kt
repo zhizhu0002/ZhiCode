@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -40,10 +39,7 @@ import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
-import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
-import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion
-import com.zhizhu.zhicode.compose.ui.LocalNavBarProgress
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
@@ -94,17 +90,9 @@ internal fun M3eChatContent(
         val density = LocalDensity.current
         val liftByFullScreenOverlay = state.sidebarOpen || state.settingsOpen ||
             state.uiDebugOpen || state.environmentOpen
-        val settleBar = LocalFloatingNavInset.current
-        // 胶囊完全可见时的让位量：位移要用它算连续值，不能用会突变的 settleBar。
-        val settleBarShown = LocalFloatingNavInsetShown.current
-        val navBarProgressState = LocalNavBarProgress.current
-
-        val bottomBarPx = with(density) { LocalBottomBarInset.current.roundToPx() }
-        val floatingBarPx = with(density) { settleBar.roundToPx() }
-        val occupiedBottomPx = maxOf(bottomBarPx, floatingBarPx)
-
+        val occupiedBottomPx = with(density) { LocalBottomBarInset.current.roundToPx() }
         val bottomInset = with(density) {
-            (floatingContentHeightPx.toDp() + settleBar + M3eFloatingBottomGap)
+            (floatingContentHeightPx.toDp() + M3eFloatingBottomGap)
                 .coerceAtLeast(M3eMinFloatingInset)
         }
 
@@ -139,12 +127,6 @@ internal fun M3eChatContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .graphicsLayer {
-                    // 视觉偏移恒为 `-settleBarShown * (1 - progress)`：
-                    // settleBar 在收起门限上会从全量跳到 0，直接乘它会整块瞬移。
-                    translationY = settleBar.toPx() - settleBarShown.toPx() * (1f - navBarProgressState.value)
-                }
-                .padding(bottom = settleBar)
                 .offset {
                     val imeBottom = if (liftByFullScreenOverlay) 0 else imeMotion.imeBottomPx
                     IntOffset(0, -maxOf(0, imeBottom - occupiedBottomPx))

@@ -71,7 +71,6 @@ import com.zhizhu.zhicode.compose.model.FileSortKey
 import com.zhizhu.zhicode.compose.model.fileRangeSelection
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
-import com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.animatedItem
 import com.zhizhu.zhicode.compose.ui.skinMotion
@@ -152,7 +151,6 @@ private fun M3eFileBrowser(
     val scheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val floatingNavInset = LocalFloatingNavInset.current
 
     val entries = state.fileEntries
     val selection = state.fileSelection
@@ -289,7 +287,7 @@ private fun M3eFileBrowser(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    bottom = (if (selectionMode) 96.dp else 16.dp) + floatingNavInset,
+                    bottom = (if (selectionMode) 96.dp else 16.dp),
                 ),
                 modifier = Modifier
                     .fillMaxSize()

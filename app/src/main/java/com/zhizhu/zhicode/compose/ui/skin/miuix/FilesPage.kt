@@ -281,12 +281,9 @@ private fun FileBrowserList(
 ) {
     Column(Modifier.fillMaxSize()) {
         val listState = rememberLazyListState()
-        // 底部悬浮导航跟着文件列表滚动一起走（与对话页同一份实现）。
-        com.zhizhu.zhicode.compose.ui.reportNavBarScroll(listState)
         val scope = rememberCoroutineScope()
         // 悬浮胶囊遮住的高度：列表要用**滚动内边距**让开它（而不是布局让位），
         // 否则最底下一行永远滑不出胶囊之外。
-        val floatingNavInset = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset.current
     val currentEntries by rememberUpdatedState(entries)
     val currentSelection by rememberUpdatedState(selection)
     val currentMode by rememberUpdatedState(selectionMode)
@@ -363,7 +360,7 @@ private fun FileBrowserList(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(bottom = (if (selectionMode) 96.dp else 16.dp) + floatingNavInset),
+            contentPadding = PaddingValues(bottom = (if (selectionMode) 96.dp else 16.dp)),
             modifier = Modifier.fillMaxSize().pointerInput(filePath) {
                 fun indexAt(y: Float): Int = listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index ?: -1
                 awaitEachGesture {

@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -54,7 +53,6 @@ import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
 import com.zhizhu.zhicode.compose.ui.ZhiIconButton
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
-import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import androidx.compose.ui.unit.IntOffset
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
@@ -161,25 +159,12 @@ internal fun TerminalExtraKeys(
 ) {
     if (state.extraKeys.isEmpty()) return
     val palette = chrome()
-    val imeMotion = LocalImeMotion.current
-    val navInset = if (imeMotion.imeVisible) {
-        0.dp
-    } else {
-        com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset.current
-    }
-    // 胶囊完全可见时的让位量：位移要用它算连续值，不能用会突变的 navInset。
-    val navInsetShown = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown.current
     val landscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val navBarProgressState = com.zhizhu.zhicode.compose.ui.LocalNavBarProgress.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                // 与聊天页输入器同一套算式：navInset 会在收起门限上二元跳变。
-                translationY = navInset.toPx() - navInsetShown.toPx() * (1f - navBarProgressState.value)
-            }
-            .height((if (landscape) 68.dp else 82.dp) + navInset)
+            .height(if (landscape) 68.dp else 82.dp)
             .background(palette.bar)
             // V3：bar 与终端内容区同为纯黑贴在一起边界感弱，加一条顶部
             // 分隔线（与 drawer 同用的 divider 色）划清两块区域。
@@ -189,9 +174,7 @@ internal fun TerminalExtraKeys(
                     size = Size(size.width, 1.dp.toPx()),
                 )
             }
-            // 底部那段让位必须落在**内边距**上：两行键是 weight(1f) 平分的，
-            // 要是只加高度不加内边距，让出来的空间会被两行键直接吃掉（键变得巨高）。
-            .padding(start = 3.dp, end = 3.dp, top = 2.dp, bottom = 2.dp + navInset),
+            .padding(start = 3.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
     ) {
         state.extraKeys.forEach { keys ->
             Row(

@@ -5,11 +5,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -188,14 +183,8 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     item(key = "navigation") {
         val scheme = MaterialTheme.colorScheme
         M3eSectionHeader("导航栏")
-        val bottomMode = theme.tabBarPositionValue == TabBarPosition.BOTTOM
-        val navCount = when {
-            !bottomMode -> 1
-            theme.tabBarFloating -> 3
-            else -> 2
-        }
         M3eSegmentedColumn {
-            M3eSegmentedItem(index = 0, count = navCount) {
+            M3eSegmentedItem(index = 0, count = 1) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -217,37 +206,6 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                                 label = { Text(pos.label) },
                             )
                         }
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = bottomMode,
-                enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                    expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                    shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    M3eSwitchRow(
-                        index = 1,
-                        count = navCount,
-                        title = "悬浮导航栏",
-                        summary = "开：MD3 Expressive 悬浮工具胶囊；关：底部导航栏",
-                        checked = theme.tabBarFloating,
-                        onCheckedChange = { on -> onChange { it.copy(tabBarFloating = on) } },
-                        icon = ZhiIcons.chat,
-                    )
-                    if (theme.tabBarFloating) {
-                        M3eSwitchRow(
-                            index = 2,
-                            count = navCount,
-                            title = "悬浮栏背景模糊",
-                            summary = "关闭后保留胶囊形态，改用 tonal 纯色底",
-                            checked = theme.floatingNavBlur,
-                            onCheckedChange = { on -> onChange { it.copy(floatingNavBlur = on) } },
-                            enabled = isRuntimeShaderSupported(),
-                            icon = ZhiIcons.layers,
-                        )
                     }
                 }
             }
@@ -301,7 +259,7 @@ private fun LazyListScope.pageSetItem(
                 val selected = pageSet.id == theme.pageSetId
                 val desc = when (pageSet.id) {
                     "miuix" -> "HyperOS / 小米风格 Miuix 组件与模糊效果"
-                    "m3_expressive" -> "Google Material 3 Expressive 弹性动效、胶囊浮栏与分段圆角卡片"
+                    "m3_expressive" -> "Google Material 3 Expressive 弹性动效与分段圆角卡片"
                     else -> ""
                 }
                 M3eSegmentedItem(

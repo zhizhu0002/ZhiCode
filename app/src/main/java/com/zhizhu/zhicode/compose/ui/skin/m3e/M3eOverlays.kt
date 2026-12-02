@@ -51,7 +51,6 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
-import com.zhizhu.zhicode.compose.ui.floatingNavSheetInset
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,7 +71,7 @@ internal fun M3eCopyOverlay(sheet: CopySheetState?, onDismiss: () -> Unit, onCop
     val latestDismiss by rememberUpdatedState(onDismiss)
     if (!visible) return
     ModalBottomSheet(onDismissRequest = latestDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp + floatingNavSheetInset())) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(shown.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = onCopyAll) { Text("复制全部") }
@@ -197,7 +196,7 @@ internal fun M3eSheetHost(
 internal fun M3eTaskOverlay(tasks: List<AgentTask>, open: Boolean, onDismiss: () -> Unit) {
     val complete = tasks.count { it.state == TaskState.DONE }
     M3eSheetHost(open = open, onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 560.dp).padding(bottom = 12.dp + floatingNavSheetInset())) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 560.dp).padding(bottom = 12.dp)) {
             Text("$complete / ${tasks.size} 已完成", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(tasks) { task ->
@@ -307,7 +306,7 @@ internal fun M3eAttachOverlay(
     onDismiss: () -> Unit,
 ) {
     M3eSheetHost(open = open, onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 600.dp).padding(bottom = 8.dp + floatingNavSheetInset())) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(max = 600.dp).padding(bottom = 8.dp)) {
             Text("附加项目文件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FileRoot.entries.forEach { root ->

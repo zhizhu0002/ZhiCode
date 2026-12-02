@@ -213,22 +213,6 @@ internal fun LazyListScope.miuixThemeSettingsItems(
                     modifier = Modifier.width(160.dp), matchWidth = true,
                 )
             }
-            ColoredCascade(visible = theme.tabBarPositionValue == TabBarPosition.BOTTOM) {
-                SettingsToggle(
-                    title = "悬浮 NavigationBar", checked = theme.tabBarFloating,
-                    onCheckedChange = { on -> onChange { it.copy(tabBarFloating = on) } },
-                    summary = "开：液态玻璃悬浮胶囊；关：Miuix 固定 NavigationBar",
-                    icon = ZhiIcons.chat, plate = SettingsPlateColors.blue,
-                )
-                ColoredCascade(visible = theme.tabBarFloating) {
-                    SettingsToggle(
-                        title = "悬浮栏背景模糊", checked = theme.floatingNavBlur,
-                        onCheckedChange = { on -> onChange { it.copy(floatingNavBlur = on) } },
-                        summary = "关闭后保留胶囊形态，改用纯色底",
-                        enabled = isRuntimeShaderSupported(), icon = ZhiIcons.layers, plate = SettingsPlateColors.purple,
-                    )
-                }
-            }
         }
     }
     item(key = "effects") {
@@ -333,7 +317,7 @@ private object PreviewType {
     /** 示意图里的正文（终端行、文件行、标签文字）。 */
     val body = 7.sp
 
-    /** 悬浮胶囊里的标签（比 [body] 再小一号，因为胶囊内部还有 8dp 横向内边距）。 */
+    /** 预览中的导航标签。 */
     val micro = 6.sp
 }
 
@@ -365,7 +349,7 @@ internal fun ThemePreviewPhone(theme: ThemeSettings, modifier: Modifier = Modifi
         Text(
             "${if (theme.dynamicColor) "Monet · ${theme.paletteStyle}" else "固定色板"} · " +
                 if (theme.tabBarPositionValue == TabBarPosition.BOTTOM) {
-                    if (theme.tabBarFloating) "悬浮导航" else "NavigationBar"
+                    "底部导航"
                 } else {
                     "顶部标签"
                 },
@@ -417,7 +401,7 @@ private fun PreviewDevice(
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp)) {
                     PreviewScreenBody(page, scheme)
                 }
-                if (theme.tabBarPositionValue == TabBarPosition.BOTTOM && !theme.tabBarFloating) {
+                if (theme.tabBarPositionValue == TabBarPosition.BOTTOM) {
                     Row(
                         Modifier.fillMaxWidth().background(scheme.surfaceContainer),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -442,25 +426,6 @@ private fun PreviewDevice(
                 ) {
                     Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = 0.12f)))
                     Box(Modifier.padding(start = 4.dp).size(6.dp).clip(CircleShape).background(scheme.primary))
-                }
-            }
-            if (theme.tabBarPositionValue == TabBarPosition.BOTTOM && theme.tabBarFloating) {
-                Row(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 13.dp)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceContainer.copy(alpha = if (theme.floatingNavBlur && theme.blurEnabled) 0.56f else 1f))
-                        .border(0.5.dp, scheme.onSurface.copy(alpha = 0.12f), CircleShape)
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("对话", "终端", "文件").forEachIndexed { index, text ->
-                        Text(
-                            text,
-                            color = if (index == page) scheme.primary else scheme.onSurfaceVariantSummary,
-                            fontSize = PreviewType.micro,
-                            maxLines = 1,
-                        )
-                    }
                 }
             }
         }
