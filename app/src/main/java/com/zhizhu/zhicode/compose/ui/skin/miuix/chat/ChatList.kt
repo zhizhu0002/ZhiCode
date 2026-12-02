@@ -17,7 +17,6 @@ import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -56,9 +55,7 @@ fun ChatList(
         onLoadOlder = onLoadOlder,
         onLoadLatest = onLoadLatest,
         modifier = modifier,
-        listModifier = Modifier
-            .overScrollVertical()
-            .scrollEndHaptic(),
+        listModifier = Modifier.scrollEndHaptic(),
         bottomInset = bottomInset,
         occupiedBottomPx = occupiedBottomPx,
         suppressImeResize = suppressImeResize,
