@@ -90,9 +90,10 @@ internal fun M3eChatContent(
         val density = LocalDensity.current
         val liftByFullScreenOverlay = state.sidebarOpen || state.settingsOpen ||
             state.uiDebugOpen || state.environmentOpen
-        val occupiedBottomPx = with(density) { LocalBottomBarInset.current.roundToPx() }
+        val bottomBarInset = LocalBottomBarInset.current
+        val occupiedBottomPx = with(density) { bottomBarInset.roundToPx() }
         val bottomInset = with(density) {
-            (floatingContentHeightPx.toDp() + M3eFloatingBottomGap)
+            bottomBarInset + (floatingContentHeightPx.toDp() + M3eFloatingBottomGap)
                 .coerceAtLeast(M3eMinFloatingInset)
         }
 
@@ -131,6 +132,7 @@ internal fun M3eChatContent(
                     val imeBottom = if (liftByFullScreenOverlay) 0 else imeMotion.imeBottomPx
                     IntOffset(0, -maxOf(0, imeBottom - occupiedBottomPx))
                 }
+                .padding(bottom = bottomBarInset)
                 .onSizeChanged { floatingContentHeightPx = it.height },
         ) {
             val shellMotion = MaterialTheme.motionScheme

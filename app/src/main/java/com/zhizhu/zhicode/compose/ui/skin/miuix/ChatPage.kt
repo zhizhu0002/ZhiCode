@@ -95,9 +95,10 @@ internal fun ChatPage(
         val liftByFullScreenOverlay = state.sidebarOpen || state.settingsOpen ||
             state.uiDebugOpen || state.environmentOpen
 
-        val occupiedBottomPx = with(density) { LocalBottomBarInset.current.roundToPx() }
+        val bottomBarInset = LocalBottomBarInset.current
+        val occupiedBottomPx = with(density) { bottomBarInset.roundToPx() }
         val bottomInset = with(density) {
-            (floatingContentHeightPx.toDp() + FloatingBottomGap)
+            bottomBarInset + (floatingContentHeightPx.toDp() + FloatingBottomGap)
                 .coerceAtLeast(MinFloatingInset)
         }
 
@@ -144,6 +145,7 @@ internal fun ChatPage(
                     val imeBottom = if (liftByFullScreenOverlay) 0 else imeMotion.imeBottomPx
                     IntOffset(0, -maxOf(0, imeBottom - occupiedBottomPx))
                 }
+                .padding(bottom = bottomBarInset)
                 .onSizeChanged {
                     // 曾在 DEBUG 下顺带写 `nav-probe chat-floating` 日志，用来核对
                     floatingContentHeightPx = it.height

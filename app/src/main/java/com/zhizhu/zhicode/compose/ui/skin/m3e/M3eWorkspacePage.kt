@@ -240,7 +240,7 @@ internal fun M3eWorkspacePage(
             ) { padding ->
                 val bottomInset = padding.calculateBottomPadding()
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(bottom = bottomInset),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     CompositionLocalProvider(
                         LocalCompactTopInsetOverride provides padding.calculateTopPadding(),
@@ -280,7 +280,7 @@ internal fun M3eWorkspacePage(
                             onDismiss = viewModel::clearMessage,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp),
+                                .padding(bottom = bottomInset + 8.dp),
                         )
                     }
 

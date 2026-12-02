@@ -110,17 +110,19 @@ internal fun WorkspacePage(
                     ) { selecting -> if (selecting) 0f else 1f }
 
                     if (navAlpha > 0f) {
-                        PageBlurBar(backdrop = pageNavigationBackdrop) {
+                        PageBlurBar(
+                            backdrop = pageNavigationBackdrop,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .graphicsLayer {
+                                    alpha = navAlpha
+                                    val shrink = 1f - 0.04f * navSink
+                                    scaleX = shrink
+                                    scaleY = shrink
+                                    translationY = 10.dp.toPx() * navSink
+                                },
+                        ) {
                             NavigationBar(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .graphicsLayer {
-                                        alpha = navAlpha
-                                        val shrink = 1f - 0.04f * navSink
-                                        scaleX = shrink
-                                        scaleY = shrink
-                                        translationY = 10.dp.toPx() * navSink
-                                    },
                                 // KSU 的做法：有可采样的背板时底栏底色必须是**透明**的
                                 color = if (pageNavigationBackdrop != null) {
                                     Color.Transparent
@@ -217,7 +219,7 @@ internal fun WorkspacePage(
         val bottomInset = padding.calculateBottomPadding()
         Box(
             modifier = glassMain.capture(Modifier.fillMaxSize())
-                .padding(bottom = bottomInset),
+                .background(ZhiColors.backdrop()),
         ) {
             CompositionLocalProvider(LocalBottomBarInset provides bottomInset) {
                 if (wide) {
@@ -248,7 +250,7 @@ internal fun WorkspacePage(
                     onDismiss = viewModel::clearMessage,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
+                        .padding(bottom = bottomInset + 8.dp),
                 )
             }
 

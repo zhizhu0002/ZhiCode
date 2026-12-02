@@ -172,19 +172,22 @@ private fun RealTerminalPane(
         com.zhizhu.zhicode.compose.ui.LocalBottomBarInset.current.roundToPx()
     }
     Surface(
-        modifier = modifier
-            .fillMaxSize()
-            .layout { measurable, constraints ->
-                val imePadPx = (imeMotion.imeBottomPx - bottomBarPx).coerceAtLeast(0)
-                val maxH = (constraints.maxHeight - imePadPx).coerceAtLeast(0)
-                val minH = minOf(constraints.minHeight, maxH)
-                val placeable = measurable.measure(constraints.copy(minHeight = minH, maxHeight = maxH))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place(0, 0)
-                }
-            },
+        modifier = modifier.fillMaxSize(),
         color = ZhiColors.panelSurface(),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val reserveBottomPx = maxOf(bottomBarPx, imeMotion.imeBottomPx)
+                    val maxH = (constraints.maxHeight - reserveBottomPx).coerceAtLeast(0)
+                    val minH = minOf(constraints.minHeight, maxH)
+                    val placeable = measurable.measure(constraints.copy(minHeight = minH, maxHeight = maxH))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(0, 0)
+                    }
+                },
+        ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 只留一条头。
             PaneHeader(
@@ -299,6 +302,7 @@ private fun RealTerminalPane(
                 )
             }
         }
+        }
     }
 
     TerminalQuickActionsDialog(
@@ -361,8 +365,9 @@ private fun TerminalPlaceholder(
         if (autoFollow && lines.isNotEmpty()) listState.requestScrollToItem(lines.size - 1)
     }
 
+    val bottomBarInset = com.zhizhu.zhicode.compose.ui.LocalBottomBarInset.current
     Surface(modifier = modifier.fillMaxSize(), color = ZhiColors.panelSurface()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(bottom = bottomBarInset)) {
             PaneHeader(
                 title = "终端",
                 actionIcon = ZhiIcons.clear,
