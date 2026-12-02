@@ -101,6 +101,14 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        val root = findViewById<View>(android.R.id.content) ?: return
+        ViewCompat.getRootWindowInsets(root)?.let(imeMotion::syncInsets)
+        ViewCompat.requestApplyInsets(root)
+    }
+
     override fun onResume() {
         super.onResume()
         // 主题可能在别处被改过（设置页 / 顶栏的循环按钮），回到前台时对齐一次。
