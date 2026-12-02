@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
@@ -10,6 +11,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import com.zhizhu.zhicode.background.AgentLiveActivityService
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModelFactory
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
@@ -116,6 +119,8 @@ class MainActivity : ComponentActivity() {
         window.decorView.post {
             /* 保活恢复。 */
             val vm = viewModel.also { viewModelCreated = true }
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) vm.setAgentActivityForeground(true)
+            openAgentActivity(intent, vm)
             vm.refreshAgentShizukuPermission()
             vm.resumeKeepAliveIfEnabled()
             // APK 安装权限被拒绝时，AndroidIntentBridge 会把安装 Intent 暂存起来并跳去系统设置页。
@@ -131,10 +136,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (viewModelCreated) openAgentActivity(intent, viewModel)
+    }
+
+    private fun openAgentActivity(intent: Intent, vm: WorkspaceViewModel) {
+        val data = intent.data ?: return
+        if (data.scheme != AgentLiveActivityService.LINK_SCHEME || data.host != AgentLiveActivityService.LINK_HOST) return
+        val sessionId = when (intent.action) {
+            AgentLiveActivityService.ACTION_OPEN -> intent.getStringExtra(AgentLiveActivityService.EXTRA_SESSION)
+            Intent.ACTION_VIEW -> null
+            else -> return
+        }
+        setIntent(Intent(this, MainActivity::class.java))
+        vm.openAgentActivity(data.pathSegments.singleOrNull(), sessionId)
+    }
+
     /** 退到后台时把去抖窗口里那次设置改动兑现。 */
     override fun onStop() {
         super.onStop()
-        if (viewModelCreated) viewModel.flushSettings()
+        if (viewModelCreated) {
+            viewModel.setAgentActivityForeground(false)
+            viewModel.flushSettings()
+        }
     }
 
     private fun applyStatusBarAppearance() {
