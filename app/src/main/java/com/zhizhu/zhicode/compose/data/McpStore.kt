@@ -1,113 +1,215 @@
 package com.zhizhu.zhicode.compose.data
 
+import com.termux.app.zhicode.storage.McpConfigStore
+import com.zhizhu.zhicode.ContainerPaths
 import com.zhizhu.zhicode.compose.model.McpConfigState
+import com.zhizhu.zhicode.compose.model.McpExposure
 import com.zhizhu.zhicode.compose.model.McpImportResult
 import com.zhizhu.zhicode.compose.model.McpScope
 import com.zhizhu.zhicode.compose.model.McpServer
 import com.zhizhu.zhicode.compose.model.McpServerDraft
 import com.zhizhu.zhicode.compose.model.McpType
-import com.termux.app.zhicode.storage.McpConfigStore as EngineStore
+import com.zhizhu.zhicode.pi.PiConfigSync
+import com.zhizhu.zhicode.pi.PiPluginStore
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
-/** MCP 配置的读写适配层。 */
+/** 基于 Pi 原生 `~/.pi/agent/mcp.json` 与 `<project>/.pi/mcp.json` 的配置读写层。 */
 internal object McpStore {
 
-    fun read(): McpConfigState {
-        val store = EngineStore()
-        val servers = runCatching { store.load() }.getOrDefault(emptyList())
+    private val OVERRIDE_KEYS = setOf("enabled", "exposure", "toolExposure")
+
+    fun defaultRootfs(): File = ContainerPaths.rootfsDir()
+
+    fun defaultLegacyFile(): File? = runCatching { McpConfigStore().file }.getOrNull()
+
+    fun userFile(rootfsDir: File = defaultRootfs()): File =
+        File(PiPluginStore.agentDir(rootfsDir), "mcp.json")
+
+    fun projectFile(projectPath: String): File? =
+        projectPath.trim().takeIf { it.isNotEmpty() }?.let { File(it, ".pi/mcp.json") }
+
+    fun read(
+        projectPath: String = "",
+        rootfsDir: File = defaultRootfs(),
+        legacyFile: File? = defaultLegacyFile(),
+    ): McpConfigState {
+        migrateLegacyIfNeeded(projectPath, rootfsDir, legacyFile)
+
+        val uFile = userFile(rootfsDir)
+        val pFile = projectFile(projectPath)
+        val trimmedProject = projectPath.trim()
+        val projectTrusted = if (trimmedProject.isNotEmpty()) {
+            PiPluginStore.readProjectTrusted(rootfsDir, guestPathFor(trimmedProject, rootfsDir)) ?: false
+        } else {
+            true
+        }
+
+        val errors = mutableListOf<String>()
+        val merged = linkedMapOf<String, McpServer>()
+
+        readFileInto(uFile, McpScope.USER, merged, errors)
+        if (pFile != null) {
+            readFileInto(pFile, McpScope.PROJECT, merged, errors)
+        }
+
         return McpConfigState(
-            servers = servers.map { it.toUi() },
-            filePath = runCatching { store.file.absolutePath }.getOrDefault(""),
+            servers = merged.values.toList(),
+            filePath = uFile.absolutePath,
+            projectFilePath = pFile?.absolutePath.orEmpty(),
+            projectTrusted = projectTrusted,
+            parseErrors = errors,
         )
     }
 
-    /** 保存（新增或按 [McpServerDraft.originalName] 覆盖）。 */
-    fun save(draft: McpServerDraft): Result<Unit> = runCatching {
-        val store = EngineStore()
+    /** 保存（新增、编辑或跨作用域移动）。 */
+    fun save(
+        projectPath: String = "",
+        draft: McpServerDraft,
+        rootfsDir: File = defaultRootfs(),
+    ): Result<Unit> = runCatching {
         val name = draft.name.trim()
         require(name.isNotEmpty()) { "服务器名称不能为空" }
+        require(McpServerDraft.SERVER_NAME_PATTERN.matches(name)) { "名称只能包含字母、数字、_ 和 -" }
         if (draft.type.needsCommand) require(draft.command.isNotBlank()) { "stdio 服务器必须填写启动命令" }
-        else require(draft.url.isNotBlank()) { "HTTP/SSE 服务器必须填写 URL" }
-        require(draft.saveable) { draft.nameError ?: draft.commandError ?: draft.urlError ?: draft.envError ?: draft.headersError ?: "配置有误" }
+        else require(draft.url.isNotBlank()) { "HTTP 服务器必须填写 URL" }
+        require(draft.saveable) {
+            draft.nameError ?: draft.commandError ?: draft.urlError ?: draft.timeoutError
+                ?: draft.envError ?: draft.headersError ?: "配置有误"
+        }
 
-        val all = store.load()
-        val original = draft.originalName
-        if (all.any { it.name.equals(name, ignoreCase = true) && !it.name.equals(original, ignoreCase = true) }) {
-            throw IllegalArgumentException("已存在同名 MCP 服务器：$name")
+        val current = read(projectPath, rootfsDir, legacyFile = null).servers
+        val targetNs = mcpNamespace(name)
+        val conflict = current.firstOrNull { existing ->
+            val isSameOriginal = existing.name.equals(draft.originalName, ignoreCase = false) &&
+                existing.scope == (draft.originalScope ?: draft.scope)
+            if (isSameOriginal) return@firstOrNull false
+            // 同作用域内不允许重名或 -/_ 命名空间冲突
+            existing.scope == draft.scope &&
+                (existing.name.equals(name, ignoreCase = false) || mcpNamespace(existing.name) == targetNs)
         }
-        val out = EngineStore.Server().also {
-            it.name = name
-            it.type = draft.type.value
-            it.command = draft.command.trim()
-            it.url = draft.url.trim()
-            // 引擎侧 args 是可变 List，所以先清掉再逐条加，避免原地追加。
-            it.args.clear()
-            it.args.addAll(draft.args)
-            it.env = parse(draft.envText)
-            it.headers = parse(draft.headersText)
-            it.scope = draft.scope.value
-            it.enabled = draft.enabled
+        if (conflict != null) {
+            throw IllegalArgumentException("同范围已存在同名或命名空间冲突的服务器：${conflict.name}")
         }
-        val index = original?.let { old -> all.indexOfFirst { it.name.equals(old, ignoreCase = true) } } ?: -1
-        if (index >= 0) all[index] = out else all.add(out)
-        store.save(all)
+
+        val targetFile = targetFileFor(projectPath, draft.scope, rootfsDir)
+        val oldScope = draft.originalScope ?: draft.scope
+        val oldName = draft.originalName
+        var preservedExtras: JSONObject? = null
+        if (oldName != null) {
+            val oldFile = targetFileFor(projectPath, oldScope, rootfsDir)
+            preservedExtras = readServerRawObject(oldFile, oldName)
+            if (oldScope != draft.scope || oldName != name) {
+                removeServerFromFile(oldFile, oldName)
+            }
+        }
+
+        val entry = buildServerJson(draft, preservedExtras)
+        upsertServerInFile(targetFile, name, entry)
+
+        if (draft.scope == McpScope.PROJECT && projectPath.isNotBlank()) {
+            PiPluginStore.setProjectTrusted(rootfsDir, guestPathFor(projectPath, rootfsDir), true)
+        }
+        PiPluginStore.bumpRevision()
         Unit
     }
 
-    fun setEnabled(name: String, enabled: Boolean): Result<Unit> = runCatching {
-        val store = EngineStore()
-        val all = store.load()
-        val target = all.firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?: throw IllegalArgumentException("找不到 MCP 服务器：$name")
-        target.enabled = enabled
-        store.save(all)
-        Unit
-    }
-
-    fun delete(name: String): Result<Unit> = runCatching {
-        val store = EngineStore()
-        val all = store.load()
-        val remaining = all.filterNot { it.name.equals(name, ignoreCase = true) }
-        if (remaining.size == all.size) throw IllegalArgumentException("找不到 MCP 服务器：$name")
-        store.save(remaining)
-        Unit
-    }
-
-    fun setToolOptions(name: String, toolName: String, enabled: Boolean, approval: Boolean): Result<Unit> =
-        runCatching {
-            val store = EngineStore()
-            val all = store.load()
-            val server = all.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                ?: throw IllegalArgumentException("找不到 MCP 服务器：$name")
-            server.setToolOptions(toolName, enabled, approval)
-            store.save(all)
-            Unit
+    fun setEnabled(
+        projectPath: String = "",
+        server: McpServer,
+        enabled: Boolean,
+        rootfsDir: File = defaultRootfs(),
+    ): Result<Unit> = runCatching {
+        val targetFile = resolveTargetFileForMutation(projectPath, server, rootfsDir)
+        PiConfigSync.mutateSettingsJson(targetFile) { root ->
+            val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
+            val existing = servers.optJSONObject(server.name) ?: JSONObject().also { servers.put(server.name, it) }
+            val isOverrideOnly = existing.length() == 0 || isOverrideObject(existing)
+            if (enabled && !isOverrideOnly) {
+                existing.remove("enabled")
+            } else {
+                existing.put("enabled", enabled)
+            }
         }
+        PiPluginStore.bumpRevision()
+        Unit
+    }
 
-    fun importJson(text: String): Result<McpImportResult> = runCatching {
-        val store = EngineStore()
-        val all = store.load()
-        val parsed = parseImport(text, all.map { it.name })
+    fun setToolExposure(
+        projectPath: String = "",
+        server: McpServer,
+        toolName: String,
+        exposureOrNull: McpExposure?,
+        rootfsDir: File = defaultRootfs(),
+    ): Result<Unit> = runCatching {
+        val cleanTool = toolName.trim()
+        require(cleanTool.isNotEmpty()) { "工具名不能为空" }
+        val targetFile = resolveTargetFileForMutation(projectPath, server, rootfsDir)
+        PiConfigSync.mutateSettingsJson(targetFile) { root ->
+            val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
+            val existing = servers.optJSONObject(server.name) ?: JSONObject().also { servers.put(server.name, it) }
+            val map = existing.optJSONObject("toolExposure") ?: JSONObject()
+            if (exposureOrNull == null || exposureOrNull == server.exposure) {
+                map.remove(cleanTool)
+            } else {
+                map.put(cleanTool, exposureOrNull.value)
+            }
+            if (map.length() == 0) existing.remove("toolExposure") else existing.put("toolExposure", map)
+        }
+        PiPluginStore.bumpRevision()
+        Unit
+    }
+
+    fun delete(
+        projectPath: String = "",
+        server: McpServer,
+        rootfsDir: File = defaultRootfs(),
+    ): Result<Unit> = runCatching {
+        val file = targetFileFor(projectPath, server.scope, rootfsDir)
+        val removed = removeServerFromFile(file, server.name)
+        if (!removed) throw IllegalArgumentException("在配置中找不到服务器：${server.name}")
+        PiPluginStore.bumpRevision()
+        Unit
+    }
+
+    fun importJson(
+        projectPath: String = "",
+        text: String,
+        scope: McpScope = McpScope.USER,
+        rootfsDir: File = defaultRootfs(),
+    ): Result<McpImportResult> = runCatching {
+        val existingInScope = readFileServers(targetFileFor(projectPath, scope, rootfsDir), scope).map { it.name }
+        val parsed = parseImport(text, existingInScope)
         if (parsed.added.isNotEmpty()) {
-            all.addAll(parsed.added)
-            store.save(all)
+            val targetFile = targetFileFor(projectPath, scope, rootfsDir)
+            PiConfigSync.mutateSettingsJson(targetFile) { root ->
+                val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
+                for ((name, jsonObj) in parsed.added) {
+                    servers.put(name, jsonObj)
+                }
+            }
+            if (scope == McpScope.PROJECT && projectPath.isNotBlank()) {
+                PiPluginStore.setProjectTrusted(rootfsDir, guestPathFor(projectPath, rootfsDir), true)
+            }
+            PiPluginStore.bumpRevision()
         }
         McpImportResult(
-            added = parsed.added.map { it.name },
+            added = parsed.added.map { it.first },
             skipped = parsed.skipped,
             invalid = parsed.invalid,
         )
     }
 
-    /** [parseImport] 的结果。 */
     data class ParsedImport(
-        val added: List<EngineStore.Server>,
+        val added: List<Pair<String, JSONObject>>,
         val skipped: List<String>,
         val invalid: List<String>,
     )
 
-    /** 解析导入用的 JSON，**不碰磁盘**。 */
+    /** 解析导入用的 `{"mcpServers": ...}` JSON（纯函数，不碰磁盘）。 */
     fun parseImport(text: String, existingNames: List<String>): ParsedImport {
         val trimmed = text.trim()
         require(trimmed.isNotEmpty()) { "请粘贴 JSON 配置" }
@@ -117,8 +219,9 @@ internal object McpStore {
             ?: throw IllegalArgumentException("找不到 mcpServers 字段")
         if (servers.length() == 0) throw IllegalArgumentException("mcpServers 里没有任何服务器")
 
-        val seen = existingNames.map { it.lowercase(Locale.US) }.toMutableSet()
-        val added = mutableListOf<EngineStore.Server>()
+        val seenExact = existingNames.map { it.lowercase(Locale.US) }.toMutableSet()
+        val seenNs = existingNames.map { mcpNamespace(it) }.toMutableSet()
+        val added = mutableListOf<Pair<String, JSONObject>>()
         val skipped = mutableListOf<String>()
         val invalid = mutableListOf<String>()
 
@@ -126,76 +229,321 @@ internal object McpStore {
             val entry = servers.optJSONObject(name)
             val url = entry?.optString("url", "").orEmpty().trim()
             val command = entry?.optString("command", "").orEmpty().trim()
+            val rawType = entry?.optString("type", "").orEmpty().trim().lowercase(Locale.US)
+            val ns = mcpNamespace(name)
             when {
                 name.isBlank() -> invalid += "(空名字)"
-                !seen.add(name.lowercase(Locale.US)) -> skipped += name
-                // 两者都没有 = 导入了也跑不起来。宁可现在报出来，不要留给运行时。
+                !McpServerDraft.SERVER_NAME_PATTERN.matches(name) -> invalid += "$name（名称只允许字母/数字/_/-）"
+                rawType == "sse" -> invalid += "$name（Pi 不支持 sse 传输）"
+                rawType.isNotEmpty() && rawType !in setOf("stdio", "http", "streamable-http") -> invalid += "$name（未知 type：$rawType）"
                 url.isEmpty() && command.isEmpty() -> invalid += name
+                !seenExact.add(name.lowercase(Locale.US)) -> skipped += name
+                !seenNs.add(ns) -> invalid += "$name（与已有服务器命名空间冲突）"
                 else -> {
-                    val server = EngineStore.Server().also {
-                        it.name = name
-                        it.type = if (url.isNotEmpty()) {
-                            entry.optString("type", "http").trim().ifEmpty { "http" }
-                        } else {
-                            "stdio"
-                        }
-                        it.url = url
-                        it.command = command
-                        it.args.clear()
-                        entry.optJSONArray("args")?.let { args ->
-                            for (i in 0 until args.length()) it.args.add(args.optString(i, ""))
-                        }
-                        it.env = entry.optJSONObject("env") ?: JSONObject()
-                        it.headers = entry.optJSONObject("headers") ?: JSONObject()
-                        it.scope = entry.optString("scope", "user").trim().ifEmpty { "user" }
-                        it.enabled = entry.optBoolean("enabled", true)
-                    }
-                    added += server
+                    val out = JSONObject(requireNotNull(entry).toString())
+                    if (url.isNotEmpty() && rawType == "streamable-http") out.put("type", "http")
+                    added += name to out
                 }
             }
         }
         return ParsedImport(added = added, skipped = skipped, invalid = invalid)
     }
 
-/** 从列表条目生成编辑草稿。参数重新拼成每行一个，与环境变量/请求头一样都是原始文本。 */
-fun draftOf(server: McpServer, args: List<String>, env: String, headers: String): McpServerDraft = McpServerDraft(
-    originalName = server.name,
-    name = server.name,
-    type = server.type,
-    command = server.command,
-    argsText = args.joinToString("\n"),
-    url = server.url,
-    envText = env,
-    headersText = headers,
-    scope = server.scope,
-    enabled = server.enabled,
-)
+    fun draftOf(
+        server: McpServer,
+        args: List<String>,
+        env: String,
+        headers: String,
+    ): McpServerDraft = McpServerDraft(
+        originalName = server.name,
+        originalScope = server.scope,
+        name = server.name,
+        type = server.type,
+        command = server.command,
+        argsText = args.joinToString("\n"),
+        cwd = server.cwd,
+        url = server.url,
+        envText = env,
+        headersText = headers,
+        scope = server.scope,
+        enabled = server.enabled,
+        exposure = server.exposure,
+        description = server.description,
+        timeoutText = server.timeoutSec?.toString().orEmpty(),
+        isProjectOverride = server.isProjectOverride,
+    )
 
-/** 列表条目不带 args/env/headers 的原文（那些体积可能很大），编辑时需要回读。 */
-fun rawOf(name: String): Triple<List<String>, String, String>? {
-    val server = runCatching { EngineStore().find(name) }.getOrNull() ?: return null
-    return Triple(server.args.toList(), pretty(server.env), pretty(server.headers))
-}
+    fun rawOf(
+        projectPath: String,
+        server: McpServer,
+        rootfsDir: File = defaultRootfs(),
+    ): Triple<List<String>, String, String>? {
+        val file = targetFileFor(projectPath, server.scope, rootfsDir)
+        val obj = readServerRawObject(file, server.name) ?: return null
+        val targetObj = if (server.isProjectOverride && isOverrideObject(obj)) {
+            readServerRawObject(userFile(rootfsDir), server.name) ?: obj
+        } else {
+            obj
+        }
+        val argsArr = targetObj.optJSONArray("args")
+        val argsList = buildList {
+            if (argsArr != null) {
+                for (i in 0 until argsArr.length()) add(argsArr.optString(i, ""))
+            }
+        }
+        return Triple(
+            argsList,
+            pretty(targetObj.optJSONObject("env")),
+            pretty(targetObj.optJSONObject("headers")),
+        )
+    }
 
-// ------------------------------------------------------------------
+    /** 检查是否从旧版 `~/.zhicode/mcp.json` 迁移（幂等：迁移后把旧文件改名留档）。 */
+    internal fun migrateLegacyIfNeeded(
+        projectPath: String,
+        rootfsDir: File,
+        legacyFile: File?,
+    ) {
+        if (legacyFile == null || !legacyFile.isFile) return
+        val legacyServers = runCatching {
+            val text = legacyFile.readText(StandardCharsets.UTF_8)
+            val arr = JSONObject(text).optJSONArray("servers") ?: return@runCatching emptyList<McpConfigStore.Server>()
+            val list = mutableListOf<McpConfigStore.Server>()
+            for (i in 0 until arr.length()) {
+                val entry = arr.optJSONObject(i) ?: continue
+                val s = McpConfigStore.Server()
+                s.name = entry.optString("name", "")
+                s.type = entry.optString("type", "stdio")
+                s.command = entry.optString("command", "")
+                s.url = entry.optString("url", "")
+                val argsArr = entry.optJSONArray("args")
+                if (argsArr != null) for (j in 0 until argsArr.length()) s.args.add(argsArr.optString(j, ""))
+                entry.optJSONObject("env")?.let { s.env = it }
+                entry.optJSONObject("headers")?.let { s.headers = it }
+                s.scope = entry.optString("scope", "user")
+                s.enabled = entry.optBoolean("enabled", true)
+                entry.optJSONObject("tools")?.let { s.tools = it }
+                if (s.name.isNotBlank()) list += s
+            }
+            list
+        }.getOrNull() ?: return
 
-private fun parse(text: String): JSONObject {
-    val trimmed = text.trim()
-    // 空文本表示"不设置"。
-    if (trimmed.isEmpty()) return JSONObject()
-    return JSONObject(trimmed)
-}
+        if (legacyServers.isEmpty()) {
+            legacyFile.renameTo(File(legacyFile.parentFile, "${legacyFile.name}.migrated-${System.currentTimeMillis()}"))
+            return
+        }
 
-private fun pretty(value: JSONObject?): String =
-    if (value == null || value.length() == 0) "" else value.toString(2)
+        val uFile = userFile(rootfsDir)
+        val pFile = projectFile(projectPath)
+        for (legacy in legacyServers) {
+            if ("sse".equals(legacy.type, ignoreCase = true)) continue
+            if (!McpServerDraft.SERVER_NAME_PATTERN.matches(legacy.name.trim())) continue
+            val targetScope = if ("project".equals(legacy.scope, ignoreCase = true) && pFile != null) {
+                McpScope.PROJECT
+            } else {
+                McpScope.USER
+            }
+            val dest = if (targetScope == McpScope.PROJECT && pFile != null) pFile else uFile
+            PiConfigSync.mutateSettingsJson(dest) { root ->
+                val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
+                if (servers.has(legacy.name)) return@mutateSettingsJson
+                val obj = JSONObject()
+                if (!legacy.enabled) obj.put("enabled", false)
+                if ("http".equals(legacy.type, ignoreCase = true) || legacy.url.isNotBlank()) {
+                    if (legacy.url.isBlank()) return@mutateSettingsJson
+                    obj.put("url", legacy.url.trim())
+                    if (legacy.headers != null && legacy.headers.length() > 0) obj.put("headers", legacy.headers)
+                } else {
+                    if (legacy.command.isBlank()) return@mutateSettingsJson
+                    obj.put("command", legacy.command.trim())
+                    if (legacy.args.isNotEmpty()) {
+                        obj.put("args", JSONArray().apply { legacy.args.forEach { put(it) } })
+                    }
+                    if (legacy.env != null && legacy.env.length() > 0) obj.put("env", legacy.env)
+                }
+                // 迁移旧版被停用的工具为 Pi 的 toolExposure = hidden
+                val toolExposure = JSONObject()
+                legacy.tools?.keys()?.forEach { toolName ->
+                    val opts = legacy.tools.optJSONObject(toolName)
+                    if (opts != null && !opts.optBoolean("enabled", true)) {
+                        toolExposure.put(toolName, McpExposure.HIDDEN.value)
+                    }
+                }
+                if (toolExposure.length() > 0) obj.put("toolExposure", toolExposure)
+                servers.put(legacy.name, obj)
+            }
+        }
+        legacyFile.renameTo(File(legacyFile.parentFile, "${legacyFile.name}.migrated-${System.currentTimeMillis()}"))
+        PiPluginStore.bumpRevision()
+    }
 
-private fun EngineStore.Server.toUi(): McpServer = McpServer(
-    name = name,
-    type = McpType.entries.firstOrNull { it.value == type } ?: McpType.STDIO,
-    command = command,
-    url = url,
-    argCount = args.size,
-    scope = McpScope.entries.firstOrNull { it.value == scope } ?: McpScope.USER,
-    enabled = enabled,
-)
+    // ------------------------------------------------------------------ 内部读写工具
+
+    private fun readFileInto(
+        file: File,
+        scope: McpScope,
+        merged: MutableMap<String, McpServer>,
+        errors: MutableList<String>,
+    ) {
+        if (!file.isFile) return
+        val rawText = runCatching { file.readText(StandardCharsets.UTF_8).removePrefix("\uFEFF") }.getOrElse { err ->
+            errors += "${file.name}: ${err.message ?: "读取失败"}"
+            return
+        }
+        if (rawText.isBlank()) return
+        val root = runCatching { JSONObject(rawText) }.getOrElse { err ->
+            errors += "${file.name}: JSON 解析失败（${err.message ?: "格式错误"}）"
+            return
+        }
+        val servers = root.optJSONObject("mcpServers") ?: return
+        servers.keys().asSequence().sorted().forEach { name ->
+            val obj = servers.optJSONObject(name) ?: return@forEach
+            if (scope == McpScope.PROJECT && isOverrideObject(obj)) {
+                val base = merged[name]
+                if (base == null) {
+                    errors += "${file.name}: \"$name\" 仅有覆盖字段，未找到全局定义"
+                } else {
+                    merged[name] = base.copy(
+                        scope = McpScope.PROJECT,
+                        enabled = if (obj.has("enabled")) obj.optBoolean("enabled", base.enabled) else base.enabled,
+                        exposure = if (obj.has("exposure")) McpExposure.fromRaw(obj.optString("exposure")) else base.exposure,
+                        toolExposure = mergeToolExposure(base.toolExposure, parseToolExposure(obj.optJSONObject("toolExposure"))),
+                        isProjectOverride = true,
+                        sourcePath = file.absolutePath,
+                    )
+                }
+                return@forEach
+            }
+
+            val url = obj.optString("url", "").trim()
+            val command = obj.optString("command", "").trim()
+            val rawType = obj.optString("type", "").trim().lowercase(Locale.US)
+            if (rawType == "sse") {
+                errors += "${file.name}: \"$name\" 使用了 Pi 已不支持的 sse 类型"
+                return@forEach
+            }
+            val type = if (url.isNotEmpty() || rawType == "http" || rawType == "streamable-http") McpType.HTTP else McpType.STDIO
+            val argsArr = obj.optJSONArray("args")
+            merged[name] = McpServer(
+                name = name,
+                type = type,
+                command = command,
+                url = url,
+                argCount = argsArr?.length() ?: 0,
+                scope = scope,
+                enabled = obj.optBoolean("enabled", true),
+                exposure = McpExposure.fromRaw(obj.optString("exposure", "")),
+                description = obj.optString("description", "").trim(),
+                cwd = obj.optString("cwd", "").trim(),
+                timeoutSec = obj.optInt("timeout", -1).takeIf { it > 0 },
+                toolExposure = parseToolExposure(obj.optJSONObject("toolExposure")),
+                isProjectOverride = false,
+                sourcePath = file.absolutePath,
+            )
+        }
+    }
+
+    private fun readFileServers(file: File, scope: McpScope): List<McpServer> {
+        val out = linkedMapOf<String, McpServer>()
+        readFileInto(file, scope, out, mutableListOf())
+        return out.values.toList()
+    }
+
+    private fun targetFileFor(projectPath: String, scope: McpScope, rootfsDir: File): File = when (scope) {
+        McpScope.USER -> userFile(rootfsDir)
+        McpScope.PROJECT -> projectFile(projectPath) ?: throw IllegalStateException("未选择当前项目目录")
+    }
+
+    private fun resolveTargetFileForMutation(projectPath: String, server: McpServer, rootfsDir: File): File {
+        if (server.sourcePath.isNotBlank()) return File(server.sourcePath)
+        return targetFileFor(projectPath, server.scope, rootfsDir)
+    }
+
+    private fun readServerRawObject(file: File, name: String): JSONObject? {
+        if (!file.isFile) return null
+        return PiConfigSync.readSettingsJson(file).optJSONObject("mcpServers")?.optJSONObject(name)
+    }
+
+    private fun upsertServerInFile(file: File, name: String, entry: JSONObject) {
+        PiConfigSync.mutateSettingsJson(file) { root ->
+            val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
+            servers.put(name, entry)
+        }
+    }
+
+    private fun removeServerFromFile(file: File, name: String): Boolean {
+        if (!file.isFile) return false
+        var removed = false
+        PiConfigSync.mutateSettingsJson(file) { root ->
+            val servers = root.optJSONObject("mcpServers") ?: return@mutateSettingsJson
+            if (servers.has(name)) {
+                servers.remove(name)
+                removed = true
+            }
+        }
+        return removed
+    }
+
+    private fun buildServerJson(draft: McpServerDraft, preservedExtras: JSONObject?): JSONObject {
+        val out = if (preservedExtras != null) JSONObject(preservedExtras.toString()) else JSONObject()
+        listOf("type", "command", "args", "cwd", "env", "url", "headers", "enabled", "exposure", "description", "timeout")
+            .forEach { out.remove(it) }
+
+        if (!draft.enabled) out.put("enabled", false)
+        if (draft.exposure != McpExposure.CODEMODE) out.put("exposure", draft.exposure.value)
+        draft.description.trim().takeIf { it.isNotEmpty() }?.let { out.put("description", it) }
+        draft.timeoutSec?.let { out.put("timeout", it) }
+
+        if (draft.type.needsCommand) {
+            out.put("command", draft.command.trim())
+            if (draft.args.isNotEmpty()) {
+                out.put("args", JSONArray().apply { draft.args.forEach { put(it) } })
+            }
+            draft.cwd.trim().takeIf { it.isNotEmpty() }?.let { out.put("cwd", it) }
+            val envObj = parseObject(draft.envText)
+            if (envObj.length() > 0) out.put("env", envObj)
+        } else {
+            out.put("url", draft.url.trim())
+            val headersObj = parseObject(draft.headersText)
+            if (headersObj.length() > 0) out.put("headers", headersObj)
+        }
+        return out
+    }
+
+    private fun isOverrideObject(obj: JSONObject): Boolean =
+        !obj.has("command") && !obj.has("url") && !obj.has("type") &&
+            obj.keys().asSequence().all { it in OVERRIDE_KEYS }
+
+    private fun parseToolExposure(obj: JSONObject?): Map<String, McpExposure> {
+        if (obj == null) return emptyMap()
+        val out = linkedMapOf<String, McpExposure>()
+        obj.keys().forEach { k ->
+            val v = obj.optString(k, "").trim()
+            if (v.isNotEmpty()) out[k] = McpExposure.fromRaw(v)
+        }
+        return out
+    }
+
+    private fun mergeToolExposure(base: Map<String, McpExposure>, override: Map<String, McpExposure>): Map<String, McpExposure> =
+        if (override.isEmpty()) base else (base + override)
+
+    private fun parseObject(text: String): JSONObject {
+        val trimmed = text.trim()
+        return if (trimmed.isEmpty()) JSONObject() else JSONObject(trimmed)
+    }
+
+    private fun pretty(value: JSONObject?): String =
+        if (value == null || value.length() == 0) "" else value.toString(2)
+
+    private fun mcpNamespace(name: String): String =
+        name.trim().replace(Regex("[^A-Za-z0-9_]"), "_").lowercase(Locale.US)
+
+    private fun guestPathFor(hostPath: String, rootfsDir: File): String {
+        val normalizedHost = hostPath.replace('\\', '/')
+        val rootPrefix = rootfsDir.absolutePath.replace('\\', '/').trimEnd('/')
+        if (normalizedHost.startsWith("$rootPrefix/")) {
+            return "/" + normalizedHost.removePrefix("$rootPrefix/")
+        }
+        return if (rootfsDir == defaultRootfs()) ContainerPaths.hostToGuest(hostPath) else normalizedHost
+    }
 }

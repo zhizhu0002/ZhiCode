@@ -34,6 +34,7 @@ fun MemoryPage(
     state: MemoryState?,
     onDismiss: () -> Unit,
     onEdit: (MemoryFile) -> Unit,
+    onMigrateLegacy: (MemoryFile) -> Unit = {},
     onRunInit: () -> Unit,
     onBodyChange: (String) -> Unit,
     onSave: () -> Unit,
@@ -64,13 +65,14 @@ fun MemoryPage(
         val open = if (key.id == "memory.editor") shownEditing else null
         if (open == null) {
             SettingsSubPage(
-                title = "记忆文件 · ZhiCode.md",
+                title = "指令文件 · AGENTS.md",
                 onBack = onDismiss,
                 action = "完善" to onRunInit,
             ) {
                 MemoryFileList(
                     state = state,
                     onEdit = onEdit,
+                    onMigrateLegacy = onMigrateLegacy,
                 )
             }
         } else {
@@ -102,22 +104,18 @@ fun MemoryPage(
 private fun MemoryFileList(
     state: MemoryState,
     onEdit: (MemoryFile) -> Unit,
+    onMigrateLegacy: (MemoryFile) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     Column {
         Text(
-            text = "项目级与用户级两份说明文件。写入后**不会**自动注入模型——" +
-                "「让 ZhiCode 完善」会让 Agent 读取现有说明与构建清单后直接整理 ZhiCode.md；" +
-                "平时的任务里 Agent 也可以自己用 Read 打开它。",
+            text = "全局与项目级 AGENTS.md 会由 Pi 在启动或重载后自动注入上下文。",
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         )
 
-        // 与设置主页同形态：一张分组卡里若干行，每行不再各套一张卡。
-        SettingsGroup("说明文件") {
-            // 载荷在 IO 上读（见 openMemory）：这段窗口里 files 是空的，
-            // 而空列表在这页上不是合法状态（两个作用域恒定存在），所以要显式说明是「在读」。
+        SettingsGroup("AGENTS.md") {
             if (state.files.isEmpty()) {
                 SettingsLoadingHint()
             } else state.files.forEach { file ->
@@ -129,8 +127,6 @@ private fun MemoryFileList(
                     summary = "${file.sizeLabel} · ${file.path}",
                     summaryColor = BasicComponentDefaults.summaryColor(color = scheme.onSurfaceVariantSummary),
                     endActions = {
-                        // 未创建的文件也给编辑按钮：点进去就是一份空编辑器（新建）。
-                        // 只画图标不给文字的话，用户不容易看出"这里可以创建"。
                         Text(
                             text = if (file.exists) "编辑" else "创建",
                             color = scheme.primary,
@@ -142,6 +138,52 @@ private fun MemoryFileList(
                     onClick = { onEdit(file) },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 )
+            }
+        }
+
+        val legacyFiles = state.files.filter { !it.exists && it.legacyPath != null }
+        if (legacyFiles.isNotEmpty()) {
+            SettingsGroup("旧版兼容迁移") {
+                legacyFiles.forEach { file ->
+                    BasicComponent(
+                        title = "从 ${file.scope.label.substringBefore(' ')} ZhiCode.md 迁移",
+                        summary = file.legacyPath.orEmpty(),
+                        summaryColor = BasicComponentDefaults.summaryColor(color = scheme.onSurfaceVariantSummary),
+                        endActions = {
+                            Text(
+                                text = "迁移",
+                                color = scheme.primary,
+                                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        },
+                        onClick = { onMigrateLegacy(file) },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+
+        val extraContext = state.contextFiles.filter { path -> state.files.none { it.path == path } }
+        if (extraContext.isNotEmpty()) {
+            SettingsGroup("Pi 额外发现的上下文文件") {
+                extraContext.forEach { path ->
+                    BasicComponent(
+                        title = path.substringAfterLast('/'),
+                        summary = path,
+                        summaryColor = BasicComponentDefaults.summaryColor(color = scheme.onSurfaceVariantSummary),
+                        endActions = {
+                            Text(
+                                text = "自动加载",
+                                color = scheme.onSurfaceVariantSummary,
+                                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
             }
         }
     }
@@ -166,7 +208,7 @@ private fun MemoryEditorBody(
             ZhiTextField(
                 value = editing.body,
                 onValueChange = onBodyChange,
-                label = "ZhiCode.md",
+                label = "AGENTS.md",
                 useLabelAsPlaceholder = false,
                 singleLine = false,
                 minLines = 12,

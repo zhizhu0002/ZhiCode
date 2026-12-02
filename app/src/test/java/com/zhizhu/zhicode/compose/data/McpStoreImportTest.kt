@@ -23,34 +23,64 @@ class McpStoreImportTest {
         McpStore.parseImport(json, existing)
 
     @Test
-    fun `基本导入_url 型按 HTTP`() {
+    fun `基本导入_url 型保留配置`() {
         val parsed = parse(
             """
             |{"mcpServers":{"web":{"url":"https://example.com/mcp"}}}
             """.trimMargin()
         )
-        assertEquals(listOf("web"), parsed.added.map { it.name })
-        assertEquals("http", parsed.added.first().type)
-        assertEquals("https://example.com/mcp", parsed.added.first().url)
+        assertEquals(listOf("web"), parsed.added.map { it.first })
+        assertEquals("https://example.com/mcp", parsed.added.first().second.optString("url"))
         assertTrue(parsed.skipped.isEmpty() && parsed.invalid.isEmpty())
     }
 
     @Test
-    fun `显式 type 为 sse 时用 SSE`() {
+    fun `显式 type 为 sse 时被拒绝`() {
         val parsed = parse(
             """{"mcpServers":{"a":{"url":"https://x/sse","type":"sse"}}}"""
         )
-        assertEquals("sse", parsed.added.first().type)
+        assertTrue(parsed.added.isEmpty())
+        assertTrue(parsed.invalid.single().contains("sse"))
     }
 
     @Test
-    fun `只有 command 的判成 stdio`() {
-        // 判反的话配好之后永远连不上 —— 而配置文件看起来完全正常。
+    fun `streamable-http 归一化为 http`() {
+        val parsed = parse(
+            """{"mcpServers":{"remote":{"url":"https://x/mcp","type":"streamable-http"}}}"""
+        )
+        assertEquals("http", parsed.added.first().second.optString("type"))
+    }
+
+    @Test
+    fun `只有 command 的按 stdio 保留参数`() {
         val parsed = parse(
             """{"mcpServers":{"local":{"command":"npx","args":["-y","some-server"]}}}"""
         )
-        assertEquals("stdio", parsed.added.first().type)
-        assertEquals(listOf("-y", "some-server"), parsed.added.first().args)
+        val entry = parsed.added.first().second
+        assertEquals("npx", entry.optString("command"))
+        assertEquals(listOf("-y", "some-server"), listOf(
+            entry.getJSONArray("args").getString(0),
+            entry.getJSONArray("args").getString(1),
+        ))
+    }
+
+    @Test
+    fun `- 与 _ 命名空间冲突的服务器被拒绝`() {
+        val parsed = parse(
+            """{"mcpServers":{"my_srv":{"url":"https://x/mcp"}}}""",
+            existing = listOf("my-srv"),
+        )
+        assertTrue(parsed.added.isEmpty())
+        assertTrue(parsed.invalid.single().contains("命名空间冲突"))
+    }
+
+    @Test
+    fun `非法服务器名称被拒绝`() {
+        val parsed = parse(
+            """{"mcpServers":{"bad.name":{"url":"https://x/mcp"}}}"""
+        )
+        assertTrue(parsed.added.isEmpty())
+        assertTrue(parsed.invalid.single().contains("bad.name"))
     }
 
     @Test
@@ -78,7 +108,7 @@ class McpStoreImportTest {
         val parsed = parse(
             """{"mcpServers":{"broken":{"name":"看起来正常"},"ok":{"url":"https://x"}}}"""
         )
-        assertEquals(listOf("ok"), parsed.added.map { it.name })
+        assertEquals(listOf("ok"), parsed.added.map { it.first })
         assertEquals(listOf("broken"), parsed.invalid)
     }
 
@@ -134,19 +164,15 @@ class McpStoreImportTest {
         val parsed = parse(
             """{"mcpServers":{"a":{"url":"https://x","headers":{"Authorization":"Bearer t"}}}}"""
         )
-        assertEquals("Bearer t", parsed.added.first().headers.optString("Authorization"))
+        assertEquals("Bearer t", parsed.added.first().second.getJSONObject("headers").optString("Authorization"))
     }
 
     @Test
-    fun `enabled 缺省为 true`() {
-        val parsed = parse("""{"mcpServers":{"a":{"url":"https://x"}}}""")
-        assertTrue("导入的条目默认启用（用户写下它就是要用它）", parsed.added.first().enabled)
-    }
-
-    @Test
-    fun `显式停用的条目保持停用`() {
-        val parsed = parse("""{"mcpServers":{"a":{"url":"https://x","enabled":false}}}""")
+    fun `enabled 与 exposure 等 Pi 字段原样带过去`() {
+        val parsed = parse("""{"mcpServers":{"a":{"url":"https://x","enabled":false,"exposure":"deferred"}}}""")
+        val entry = parsed.added.first().second
         assertTrue(parsed.added.isNotEmpty())
-        assertTrue(!parsed.added.first().enabled)
+        assertTrue(!entry.optBoolean("enabled", true))
+        assertEquals("deferred", entry.optString("exposure"))
     }
 }

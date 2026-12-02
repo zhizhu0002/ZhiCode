@@ -447,8 +447,8 @@ private fun ExtensionsPage(onNavigate: (String) -> Unit, extensions: ExtensionSu
     )
     /* 「记忆文件」放在这一组里。 */
     SettingsIconEntry(
-        title = "记忆文件 · ZhiCode.md",
-        summary = "项目级与用户级说明文件",
+        title = "指令文件 · AGENTS.md",
+        summary = "全局与项目级 AGENTS.md，由 Pi 自动注入",
         icon = ZhiIcons.file,
         plate = SettingsPlateColors.orange,
         onClick = { onNavigate("memory") },

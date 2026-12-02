@@ -294,8 +294,8 @@ fun M3eSettingsPage(
                     M3eNavigationRow(
                         index = 4,
                         count = totalCount,
-                        title = "记忆文件 · ZhiCode.md",
-                        summary = "项目级与用户级说明文件",
+                        title = "指令文件 · AGENTS.md",
+                        summary = "全局与项目级 AGENTS.md，由 Pi 自动注入",
                         icon = ZhiIcons.file,
                         onClick = { onNavigate("memory") },
                     )

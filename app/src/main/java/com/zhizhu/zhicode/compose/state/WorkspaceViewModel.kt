@@ -97,6 +97,7 @@ import com.zhizhu.zhicode.compose.model.FileListOptions
 import com.zhizhu.zhicode.compose.model.FileSortKey
 import com.zhizhu.zhicode.compose.model.LiveOutput
 import com.zhizhu.zhicode.compose.model.McpConfigState
+import com.zhizhu.zhicode.compose.model.McpExposure
 import com.zhizhu.zhicode.compose.model.McpScope
 import com.zhizhu.zhicode.compose.model.ModelOption
 import com.zhizhu.zhicode.compose.model.ModelThinkingPickerState
@@ -825,7 +826,6 @@ class WorkspaceViewModel(
     private val SKILL_IMPORT_LIMIT_BYTES = 256 * 1024
 
     fun openSkills() {
-        // 见 hideSidebarForNavigation：侧栏里点进来的行必须先收起侧栏。
         hideSidebarForNavigation()
         ZhiFrameTrace.begin("page:skills")
         _state.update {
@@ -837,18 +837,24 @@ class WorkspaceViewModel(
         }
         viewModelScope.launch(Dispatchers.IO) {
             val path = _state.value.projectPath
-            val loaded = runCatching { SkillStore.list(path) }.getOrDefault(emptyList())
+            val snap = runCatching { SkillStore.readSnapshot(path) }.getOrNull()
             _state.update { s ->
-                // 读盘期间用户可能已经返回：那时载荷已置空，结果直接丢弃。
                 val current = s.skills ?: return@update s
-                s.copy(skills = current.copy(skills = loaded, loading = false))
+                s.copy(
+                    skills = current.copy(
+                        skills = snap?.skills.orEmpty(),
+                        projectTrusted = snap?.projectTrusted ?: true,
+                        projectHasPiSkills = snap?.projectHasPiSkills ?: false,
+                        legacySkills = snap?.legacySkills.orEmpty(),
+                        loading = false,
+                    ),
+                )
             }
         }
     }
 
     fun closeSkills() {
         _state.update { it.copy(skills = null) }
-        // 回到设置主页时刷新「扩展」组的数量：刚从技能页增删过，不刷会显示旧数字。
         refreshExtensions()
     }
 
@@ -859,8 +865,6 @@ class WorkspaceViewModel(
 
     /** 打开技能详情。 */
     fun openSkillDetail(entry: SkillEntry) {
-        val s = _state.value
-        // 先推页、后读盘：`listTree` 要 walk 整个技能目录并逐文件取大小
         _state.update {
             it.copy(
                 skills = it.skills?.copy(
@@ -870,24 +874,21 @@ class WorkspaceViewModel(
                     urlDraft = null,
                     detail = SkillDetail(
                         entry = entry,
-                        tree = SkillStore.listTree(s.projectPath, entry.scope, entry.name),
+                        tree = SkillStore.listTree(entry.dirPath),
                     ),
                 ),
             )
         }
-        // 详情页的只读预览：`SKILL.md` 的正文。
-        // 之前只有文件树，想知道这个技能教 Agent 做什么得先点进编辑器。
         viewModelScope.launch(Dispatchers.IO) {
-            val body = SkillStore.read(s.projectPath, entry.scope, entry.name).getOrDefault("")
+            val body = SkillStore.read(entry.dirPath).getOrDefault("")
             _state.update { state ->
                 val current = state.skills?.detail ?: return@update state
-                // 期间用户可能已经关页或换了另一条技能：只更新同一条。
-                if (current.entry.name != entry.name || current.entry.scope != entry.scope) return@update state
+                if (current.entry.dirPath != entry.dirPath) return@update state
                 state.copy(
                     skills = state.skills.copy(
                         detail = current.copy(
                             body = body,
-                            tree = SkillStore.listTree(state.projectPath, entry.scope, entry.name),
+                            tree = SkillStore.listTree(entry.dirPath),
                         ),
                     ),
                 )
@@ -916,34 +917,33 @@ class WorkspaceViewModel(
 
     /** 在技能目录里新建一个附加文件。 */
     fun saveSkillFile() {
-        val s = _state.value
-        val skills = s.skills ?: return
+        val skills = _state.value.skills ?: return
         val draft = skills.fileDraft ?: return
         val detail = skills.detail ?: return
         val name = draft.fileName.trim()
         if (!draft.saveable) return
         viewModelScope.launch(Dispatchers.IO) {
-            if (SkillStore.fileExists(s.projectPath, detail.entry.scope, detail.entry.name, name)) {
+            if (SkillStore.fileExists(detail.entry.dirPath, name)) {
                 _state.update { it.copy(message = "文件 $name 已存在", messageIsError = true) }
                 return@launch
             }
             val result = SkillStore.writeFile(
-                s.projectPath, detail.entry.scope, detail.entry.name, name, draft.content,
+                detail.entry.dirPath, detail.entry.name, name, draft.content,
             )
             _state.update { state ->
                 if (result.isFailure) {
                     state.copy(
                         message = "新建失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
                         messageIsError = true,
-                        skills = skills.copy(fileDraft = null),
+                        skills = state.skills?.copy(fileDraft = null),
                     )
                 } else {
                     state.copy(
                         message = "已创建 $name",
-                        skills = skills.copy(
+                        skills = state.skills?.copy(
                             fileDraft = null,
-                            detail = detail.copy(
-                                tree = SkillStore.listTree(state.projectPath, detail.entry.scope, detail.entry.name),
+                            detail = state.skills.detail?.copy(
+                                tree = SkillStore.listTree(detail.entry.dirPath),
                             ),
                         ),
                     )
@@ -954,21 +954,19 @@ class WorkspaceViewModel(
 
     /** 删除技能目录里的一个附加文件。 */
     fun deleteSkillFile(relativePath: String) {
-        val s = _state.value
-        val detail = s.skills?.detail ?: return
-        // 删除本身是元数据操作，但它后面**紧接着**要重列整棵文件树（walk 目录 + 逐文件取大小），
-        // 那一步才是真花钱的地方 —— 所以两块一起放到 IO 线程，别只挪一半。
+        val detail = _state.value.skills?.detail ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val result = SkillStore.deleteFile(s.projectPath, detail.entry.scope, detail.entry.name, relativePath)
+            val result = SkillStore.deleteFile(detail.entry.dirPath, relativePath)
             _state.update { state ->
                 state.copy(
                     skills = state.skills?.copy(
-                        detail = detail.copy(
-                            tree = SkillStore.listTree(state.projectPath, detail.entry.scope, detail.entry.name),
+                        detail = state.skills.detail?.copy(
+                            tree = SkillStore.listTree(detail.entry.dirPath),
                         ),
                     ),
                     message = if (result.isSuccess) "已删除 $relativePath"
                     else "删除失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
+                    messageIsError = result.isFailure,
                 )
             }
         }
@@ -978,7 +976,7 @@ class WorkspaceViewModel(
         _state.update {
             it.copy(
                 skills = it.skills?.copy(
-                    createForm = SkillCreateDraft(content = "", name = ""),
+                    createForm = SkillCreateDraft(content = "", name = "", description = ""),
                     detail = null,
                     editing = null,
                 ),
@@ -990,11 +988,12 @@ class WorkspaceViewModel(
         val skills = it.skills ?: return@update it
         val form = skills.createForm ?: return@update it
         val next = transform(form)
-        // 名字始终由内容**重新解析**，不单独存一份用户输入：
-        // 两份来源会在用户改内容时不一致，而目录名只看这一份。
         it.copy(
             skills = skills.copy(
-                createForm = next.copy(name = SkillStore.nameFromContent(next.content).orEmpty()),
+                createForm = next.copy(
+                    name = SkillStore.nameFromContent(next.content).orEmpty(),
+                    description = SkillStore.descriptionFromContent(next.content).orEmpty(),
+                ),
             ),
         )
     }
@@ -1011,28 +1010,33 @@ class WorkspaceViewModel(
         val result = SkillStore.create(s.projectPath, form.scope, name, form.content)
         result.fold(
             onSuccess = { created ->
+                val snap = SkillStore.readSnapshot(_state.value.projectPath)
                 _state.update { state ->
-                    val entry = SkillStore.list(state.projectPath)
+                    val entry = snap.skills
                         .firstOrNull { it.name == name && it.scope == form.scope }
                         ?: SkillEntry(
                             name = name,
                             scope = form.scope,
                             path = SkillStore.fileOf(state.projectPath, form.scope, name).absolutePath,
-                            summary = "未写说明",
+                            summary = form.description.ifBlank { "未写 description" },
                             sizeLabel = "",
                         )
                     state.copy(
                         skills = SkillsState(
-                            skills = SkillStore.list(state.projectPath),
+                            skills = snap.skills,
+                            projectTrusted = snap.projectTrusted,
+                            projectHasPiSkills = snap.projectHasPiSkills,
+                            legacySkills = snap.legacySkills,
                             detail = SkillDetail(
                                 entry = entry,
-                                tree = SkillStore.listTree(state.projectPath, form.scope, name),
+                                tree = SkillStore.listTree(entry.dirPath),
+                                body = form.content,
                             ),
-                            // 刻意不设 editing：见函数开头那条警告。
                         ),
                         message = if (created) "已创建技能 $name" else "技能 $name 已存在，已为你打开",
                     )
                 }
+                if (created) notifyPiPluginsChanged()
             },
             onFailure = { error ->
                 _state.update { it.copy(message = "创建失败：${error.message ?: "未知原因"}", messageIsError = true) }
@@ -1061,21 +1065,20 @@ class WorkspaceViewModel(
             }
             result.fold(
                 onSuccess = { text ->
-                    // 读进来直接进「手动添加」对话框，名字照常由内容解析（不另外预填字段）：
-                    // 表单只有一个内容框，与参考实现一致。
                     val name = SkillStore.nameFromContent(text).orEmpty()
+                    val desc = SkillStore.descriptionFromContent(text).orEmpty()
                     _state.update {
                         it.copy(
                             skills = it.skills?.copy(
                                 detail = null,
                                 editing = null,
                                 urlDraft = null,
-                                createForm = SkillCreateDraft(content = text, name = name),
+                                createForm = SkillCreateDraft(content = text, name = name, description = desc),
                             ),
-                            message = if (name.isBlank()) {
-                                "已读取文件，但 frontmatter 里没有 name 字段"
-                            } else {
-                                "已读取文件，确认后点「保存」"
+                            message = when {
+                                name.isBlank() -> "已读取文件，但 frontmatter 里没有 name 字段"
+                                desc.isBlank() -> "已读取文件，但缺少 description 字段（请补充后再保存）"
+                                else -> "已读取文件，确认后点「保存」"
                             },
                         )
                     }
@@ -1124,9 +1127,9 @@ class WorkspaceViewModel(
                         }
 
                         SkillImport.looksLikeText(bytes) -> {
-                            // 文本：进「手动添加」让用户看一眼名字与作用域再落盘。
                             val text = bytes.toString(Charsets.UTF_8)
                             val name = SkillStore.nameFromContent(text).orEmpty()
+                            val desc = SkillStore.descriptionFromContent(text).orEmpty()
                             _state.update { state ->
                                 state.copy(
                                     skills = state.skills?.copy(
@@ -1135,12 +1138,13 @@ class WorkspaceViewModel(
                                             content = text,
                                             scope = draft.scope,
                                             name = name,
+                                            description = desc,
                                         ),
                                     ),
-                                    message = if (name.isBlank()) {
-                                        "已下载，但 frontmatter 里没有 name 字段"
-                                    } else {
-                                        "已下载，确认后点「保存」"
+                                    message = when {
+                                        name.isBlank() -> "已下载，但 frontmatter 里没有 name 字段"
+                                        desc.isBlank() -> "已下载，但缺少 description 字段（请补充后再保存）"
+                                        else -> "已下载，确认后点「保存」"
                                     },
                                 )
                             }
@@ -1180,29 +1184,31 @@ class WorkspaceViewModel(
                 onFailure = { failed += skill.name },
             )
         }
+        val snap = SkillStore.readSnapshot(path)
         _state.update { state ->
             state.copy(
                 skills = state.skills?.copy(
                     urlDraft = null,
-                    skills = SkillStore.list(state.projectPath),
+                    skills = snap.skills,
+                    projectTrusted = snap.projectTrusted,
+                    projectHasPiSkills = snap.projectHasPiSkills,
+                    legacySkills = snap.legacySkills,
                 ),
                 message = buildString {
                     append("已导入 $created 个技能")
                     if (skipped.isNotEmpty()) append("，${skipped.size} 个已存在（未覆盖）")
-                    if (failed.isNotEmpty()) append("，${failed.size} 个失败：${failed.joinToString("、")}")
+                    if (failed.isNotEmpty()) append("，${failed.size} 个不符合 Pi 规范未导入：${failed.joinToString("、")}")
                 },
-                messageIsError = failed.isNotEmpty(),
+                messageIsError = failed.isNotEmpty() && created == 0,
             )
         }
+        if (created > 0) viewModelScope.launch(Dispatchers.IO) { notifyPiPluginsChanged() }
     }
 
     /** 打开某个技能文件的编辑器（对话框）。 */
     fun editSkill(entry: SkillEntry, relativePath: String = "SKILL.md") {
-        val s = _state.value
-        // 打开编辑器要**先把整个文件读进内存**（正文直接进 `SkillEditTarget.body`），
-        // 这几百 KB 的读 + 文件名一致性校验都不该压在点击那一帧上。
         viewModelScope.launch(Dispatchers.IO) {
-            val body = SkillStore.readFile(s.projectPath, entry.scope, entry.name, relativePath).getOrElse { error ->
+            val body = SkillStore.readFile(entry.dirPath, relativePath).getOrElse { error ->
                 _state.update { it.copy(message = "打开失败：${error.message ?: "未知原因"}", messageIsError = true) }
                 return@launch
             }
@@ -1213,11 +1219,12 @@ class WorkspaceViewModel(
                         urlDraft = null,
                         detail = it.skills.detail ?: SkillDetail(
                             entry = entry,
-                            tree = SkillStore.listTree(s.projectPath, entry.scope, entry.name),
+                            tree = SkillStore.listTree(entry.dirPath),
                         ),
                         editing = SkillEditTarget(
                             name = entry.name,
                             scope = entry.scope,
+                            dirPath = entry.dirPath,
                             relativePath = relativePath,
                             body = body,
                             nameError = nameErrorFor(relativePath, entry.name, body),
@@ -1228,7 +1235,7 @@ class WorkspaceViewModel(
         }
     }
 
-    /** 只有 `SKILL.md` 有名字一致性约束；附加文件与目录名无关。 */
+    /** 只有 `SKILL.md` 有元数据校验约束；附加文件与目录名无关。 */
     private fun nameErrorFor(relativePath: String, skillName: String, body: String): String? =
         if (relativePath == "SKILL.md") SkillStore.nameConflict(skillName, body) else null
 
@@ -1237,8 +1244,6 @@ class WorkspaceViewModel(
         val editing = skills.editing ?: return@update it
         it.copy(
             skills = skills.copy(
-                // 每次改动都重算名字冲突：对话框要能**实时**告诉用户"name 对不上"，
-                // 而不是等他点了保存再报错（那时内容可能已经写了几百行）。
                 editing = editing.copy(
                     body = body,
                     nameError = nameErrorFor(editing.relativePath, editing.name, body),
@@ -1252,67 +1257,152 @@ class WorkspaceViewModel(
     }
 
     fun saveSkill() = runBusy("skills.save") {
-        val s = _state.value
-        val editing = s.skills?.editing ?: return@runBusy
+        val editing = _state.value.skills?.editing ?: return@runBusy
         if (!editing.saveable) return@runBusy
-        // 与 saveSkillFile 同理：写的是一整份正文 + 写完重列文件树。
-        run {
-            val result = SkillStore.writeFile(
-                s.projectPath, editing.scope, editing.name, editing.relativePath, editing.body,
-            )
-            _state.update { state ->
-                val detail = state.skills?.detail
-                state.copy(
-                    skills = state.skills?.copy(
-                        editing = if (result.isSuccess) null else editing,
-                        detail = detail?.copy(
-                            tree = SkillStore.listTree(state.projectPath, detail.entry.scope, detail.entry.name),
-                        ),
+        val result = SkillStore.writeFile(
+            editing.dirPath, editing.name, editing.relativePath, editing.body,
+        )
+        val snap = SkillStore.readSnapshot(_state.value.projectPath)
+        _state.update { state ->
+            val detail = state.skills?.detail
+            val updatedEntry = detail?.let { d ->
+                snap.skills.firstOrNull { it.dirPath == d.entry.dirPath } ?: d.entry
+            }
+            state.copy(
+                skills = state.skills?.copy(
+                    skills = snap.skills,
+                    editing = if (result.isSuccess) null else editing,
+                    detail = detail?.copy(
+                        entry = updatedEntry ?: detail.entry,
+                        tree = SkillStore.listTree(editing.dirPath),
+                        body = if (result.isSuccess && editing.relativePath == "SKILL.md") editing.body else detail.body,
                     ),
-                    message = if (result.isSuccess) "${editing.relativePath} 已保存"
-                    else "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
-                    messageIsError = result.isFailure,
+                ),
+                message = if (result.isSuccess) "${editing.relativePath} 已保存"
+                else "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
+                messageIsError = result.isFailure,
+            )
+        }
+        if (result.isSuccess) notifyPiPluginsChanged()
+    }
+
+    fun toggleSkillEnabled(entry: SkillEntry) = runBusy("skills.toggle") {
+        val path = _state.value.projectPath
+        val nextEnabled = !entry.enabled
+        val result = SkillStore.setSkillEnabled(path, entry, nextEnabled)
+        val snap = SkillStore.readSnapshot(path)
+        _state.update { state ->
+            val currentDetail = state.skills?.detail
+            val updatedDetailEntry = currentDetail?.let { d ->
+                snap.skills.firstOrNull { it.dirPath == d.entry.dirPath }
+            }
+            state.copy(
+                skills = state.skills?.copy(
+                    skills = snap.skills,
+                    projectTrusted = snap.projectTrusted,
+                    projectHasPiSkills = snap.projectHasPiSkills,
+                    legacySkills = snap.legacySkills,
+                    detail = if (currentDetail != null && updatedDetailEntry != null) {
+                        currentDetail.copy(entry = updatedDetailEntry)
+                    } else {
+                        currentDetail
+                    },
+                ),
+                message = when {
+                    result.isFailure -> "切换失败：${result.exceptionOrNull()?.message ?: "未知原因"}"
+                    nextEnabled -> "已启用技能：${entry.name}"
+                    else -> "已停用技能：${entry.name}"
+                },
+                messageIsError = result.isFailure,
+            )
+        }
+        if (result.isSuccess) notifyPiPluginsChanged()
+    }
+
+    fun trustProjectForSkills() {
+        val path = _state.value.projectPath
+        if (path.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val guest = com.zhizhu.zhicode.ContainerPaths.hostToGuest(path)
+            PiPluginStore.setProjectTrusted(rootfs, guest, true)
+            val snap = SkillStore.readSnapshot(path)
+            _state.update { s ->
+                s.copy(
+                    skills = s.skills?.copy(
+                        skills = snap.skills,
+                        projectTrusted = snap.projectTrusted,
+                        projectHasPiSkills = snap.projectHasPiSkills,
+                        legacySkills = snap.legacySkills,
+                    ),
+                    message = "已信任当前项目目录，项目级 Skill 与 MCP 将随会话加载",
+                    messageIsError = false,
                 )
             }
+            notifyPiPluginsChanged()
         }
+    }
+
+    fun migrateLegacySkills() = runBusy("skills.migrate") {
+        val path = _state.value.projectPath
+        val result = SkillStore.migrateLegacy(path)
+        val snap = SkillStore.readSnapshot(path)
+        _state.update { state ->
+            state.copy(
+                skills = state.skills?.copy(
+                    skills = snap.skills,
+                    projectTrusted = snap.projectTrusted,
+                    projectHasPiSkills = snap.projectHasPiSkills,
+                    legacySkills = snap.legacySkills,
+                ),
+                message = result.fold(
+                    onSuccess = { count -> "已迁移 $count 个技能到 Pi 目录" },
+                    onFailure = { err -> "迁移失败：${err.message ?: "未知原因"}" },
+                ),
+                messageIsError = result.isFailure,
+            )
+        }
+        if (result.getOrDefault(0) > 0) notifyPiPluginsChanged()
     }
 
     fun deleteSkill(entry: SkillEntry) {
-        val result = SkillStore.delete(_state.value.projectPath, entry.scope, entry.name)
-        _state.update {
-            it.copy(
-                // 重新构造整个 SkillsState：正在浏览/编辑的若就是被删的那个
-                skills = SkillsState(
-                    skills = SkillStore.list(it.projectPath),
-                    query = it.skills?.query.orEmpty(),
-                ),
-                message = if (result.isSuccess) "已删除技能 ${entry.name}"
-                else "删除失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = SkillStore.delete(entry.dirPath)
+            val snap = SkillStore.readSnapshot(_state.value.projectPath)
+            _state.update {
+                it.copy(
+                    skills = SkillsState(
+                        skills = snap.skills,
+                        query = it.skills?.query.orEmpty(),
+                        projectTrusted = snap.projectTrusted,
+                        projectHasPiSkills = snap.projectHasPiSkills,
+                        legacySkills = snap.legacySkills,
+                    ),
+                    message = if (result.isSuccess) "已删除技能 ${entry.name}"
+                    else "删除失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
+                    messageIsError = result.isFailure,
+                )
+            }
+            if (result.isSuccess) notifyPiPluginsChanged()
         }
     }
 
-    /** 把技能附加到下一步任务。 */
+    /** 在对话中使用 Pi 原生 `/skill:<name>` 命令。 */
     fun attachSkill(entry: SkillEntry) {
-        val body = SkillStore.read(_state.value.projectPath, entry.scope, entry.name).getOrElse { error ->
-            _state.update { it.copy(message = "附加失败：${error.message ?: "未知原因"}", messageIsError = true) }
+        if (!entry.enabled) {
+            _state.update { it.copy(message = "技能「${entry.name}」当前已停用，请先启用", messageIsError = true) }
             return
         }
-        val id = nextId("skill")
-        _state.update { s ->
-            // 同名技能只留一条：连着点两次「附加」应该还是那一份，而不是叠两份进提示词。
-            val kept = s.attachments.filterNot { it.label == "skill:${entry.name}" }
-            s.copy(
-                attachments = kept + Attachment(
-                    id = id,
-                    label = "skill:${entry.name}",
-                    detail = "${entry.scope.label} · ${entry.sizeLabel}",
-                    isImage = false,
-                    textBody = body,
-                    // 技能也是"文件"，气泡里同样给一行体积。
-                    sizeLabel = entry.sizeLabel,
-                ),
-                message = "已附加技能：${entry.name}",
+        val cmdText = "/skill:${entry.name} "
+        _state.update {
+            it.copy(
+                skills = null,
+                settingsOpen = false,
+                composerText = cmdText,
+                composerTextEpoch = it.composerTextEpoch + 1,
+                slashQuery = null,
+                message = "已填入 $cmdText，补充需求后发送",
+                messageIsError = false,
             )
         }
     }
@@ -1456,13 +1546,11 @@ class WorkspaceViewModel(
         roleCardOverride = content
     }
 
-    // ---------- 记忆文件（ZhiCode.md） ----------
+    // ---------- 指令文件（AGENTS.md） ----------
 
     fun openMemory() {
-        // 见 hideSidebarForNavigation：侧栏里点进来的行必须先收起侧栏。
         hideSidebarForNavigation()
         ZhiFrameTrace.begin("page:memory")
-        // 同 openSkills：侧栏入口也把设置主页垫在底下。
         _state.update {
             it.copy(
                 memory = MemoryState(files = emptyList(), loading = true),
@@ -1473,9 +1561,10 @@ class WorkspaceViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val path = _state.value.projectPath
             val files = runCatching { MemoryStore.list(path) }.getOrDefault(emptyList())
+            val contextFiles = runCatching { MemoryStore.discoverContextFiles(path) }.getOrDefault(emptyList())
             _state.update { s ->
                 val current = s.memory ?: return@update s
-                s.copy(memory = current.copy(files = files, loading = false))
+                s.copy(memory = current.copy(files = files, contextFiles = contextFiles, loading = false))
             }
         }
     }
@@ -1533,15 +1622,36 @@ class WorkspaceViewModel(
         val result = MemoryStore.save(state.projectPath, editing.scope, editing.body)
         _state.update {
             it.copy(
-                memory = MemoryState(files = MemoryStore.list(it.projectPath)),
+                memory = MemoryState(
+                    files = MemoryStore.list(it.projectPath),
+                    contextFiles = MemoryStore.discoverContextFiles(it.projectPath),
+                ),
                 message = if (result.isSuccess) "${editing.scope.label} 已保存"
                 else "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
+                messageIsError = result.isFailure,
             )
         }
+        if (result.isSuccess) notifyPiPluginsChanged()
     }
 
-    /** `/init`：让 Agent 直接创建或完善项目 ZhiCode.md。 */
-    /** 界面入口：记忆面板里的「让 ZhiCode 完善」按钮（`ui/dialogs/MemoryOverlay.kt`）。 */
+    fun migrateLegacyMemory(file: MemoryFile) = runBusy("memory.migrate") {
+        val path = _state.value.projectPath
+        val result = MemoryStore.migrateLegacy(path, file.scope)
+        _state.update {
+            it.copy(
+                memory = MemoryState(
+                    files = MemoryStore.list(it.projectPath),
+                    contextFiles = MemoryStore.discoverContextFiles(it.projectPath),
+                ),
+                message = if (result.isSuccess) "已迁移到 ${file.scope.label}"
+                else "迁移失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
+                messageIsError = result.isFailure,
+            )
+        }
+        if (result.isSuccess) notifyPiPluginsChanged()
+    }
+
+    /** `/init`：让 Agent 直接创建或完善项目 AGENTS.md。 */
     fun runInitFromUi() = runInitPrompt()
 
     private fun runInitPrompt() {
@@ -3119,7 +3229,7 @@ class WorkspaceViewModel(
             )
 
             else -> {
-                if (piExtensionCommands.any { it.name.equals(command, ignoreCase = true) }) {
+                if (command.startsWith("/skill:") || piExtensionCommands.any { it.name.equals(command, ignoreCase = true) }) {
                     enqueueOrDispatchText(raw.trim(), waitForReply = true)
                     return
                 }
@@ -3991,12 +4101,11 @@ class WorkspaceViewModel(
         }
         val op = a.substringBefore(' ').lowercase(Locale.US)
         val name = a.substringAfter(' ', "").trim()
+        val projectPath = _state.value.projectPath
         when (op) {
             "list", "列表" -> showMcpSummary()
             "add", "添加" -> {
                 openMcpConfig()
-                // 数据是异步读的：表单的开合状态由 mcpConfig 承载，所以等它落地再开表单。
-                // 用 ready 标志而不是延时猜：读盘慢的机器上延时一定会错。
                 mcpOpenFormWhenReady = true
             }
             "enable", "disable" -> {
@@ -4005,7 +4114,7 @@ class WorkspaceViewModel(
                     return
                 }
                 val target = _state.value.mcpConfig?.servers?.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                    ?: runCatching { McpStore.read().servers.firstOrNull { it.name.equals(name, ignoreCase = true) } }.getOrNull()
+                    ?: runCatching { McpStore.read(projectPath).servers.firstOrNull { it.name.equals(name, ignoreCase = true) } }.getOrNull()
                 if (target == null) {
                     _state.update { it.copy(message = "未找到 MCP 服务器：$name", messageIsError = true) }
                     return
@@ -4015,7 +4124,7 @@ class WorkspaceViewModel(
                     _state.update { it.copy(message = "${target.name} 已经是${if (wantEnabled) "启用" else "停用"}状态") }
                     return
                 }
-                val result = McpStore.setEnabled(target.name, wantEnabled)
+                val result = McpStore.setEnabled(projectPath, target, wantEnabled)
                 _state.update {
                     it.copy(
                         message = if (result.isSuccess) {
@@ -4026,20 +4135,28 @@ class WorkspaceViewModel(
                         messageIsError = result.isFailure,
                     )
                 }
+                if (result.isSuccess) viewModelScope.launch(Dispatchers.IO) { notifyPiPluginsChanged() }
             }
             "remove", "delete", "删除" -> {
                 if (name.isEmpty()) {
                     _state.update { it.copy(message = "用法：/mcp $op <服务器名称>", messageIsError = true) }
                     return
                 }
-                val result = McpStore.delete(name)
+                val target = _state.value.mcpConfig?.servers?.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?: runCatching { McpStore.read(projectPath).servers.firstOrNull { it.name.equals(name, ignoreCase = true) } }.getOrNull()
+                if (target == null) {
+                    _state.update { it.copy(message = "未找到 MCP 服务器：$name", messageIsError = true) }
+                    return
+                }
+                val result = McpStore.delete(projectPath, target)
                 _state.update {
                     it.copy(
-                        message = if (result.isSuccess) "已删除 MCP 服务器：$name"
+                        message = if (result.isSuccess) "已删除 MCP 服务器：${target.name}"
                         else "删除失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
                         messageIsError = result.isFailure,
                     )
                 }
+                if (result.isSuccess) viewModelScope.launch(Dispatchers.IO) { notifyPiPluginsChanged() }
             }
             else -> _state.update {
                 it.copy(
@@ -4050,12 +4167,10 @@ class WorkspaceViewModel(
         }
     }
 
-    /** `/mcp add` 要等异步读盘结束后再打开表单（见 [handleMcpSlash]）。 */
     private var mcpOpenFormWhenReady = false
 
-    /** `/mcp list`：把服务器清单写进对话流（与 IQ Code 的 `showMcpSummary` 一样 */
     private fun showMcpSummary() {
-        val servers = runCatching { McpStore.read().servers }.getOrDefault(emptyList())
+        val servers = runCatching { McpStore.read(_state.value.projectPath).servers }.getOrDefault(emptyList())
         val body = buildString {
             if (servers.isEmpty()) {
                 append("当前没有配置 MCP 服务器。输入 `/mcp` 打开配置页。")
@@ -4063,7 +4178,8 @@ class WorkspaceViewModel(
                 servers.forEach { server ->
                     append(if (server.enabled) "● " else "○ ")
                     append("**").append(server.name).append("** · `").append(server.type.value).append("`")
-                    append(" · ").append(if (server.scope == com.zhizhu.zhicode.compose.model.McpScope.PROJECT) "项目" else "用户")
+                    append(" · `").append(server.exposure.value).append("`")
+                    append(" · ").append(if (server.scope == McpScope.PROJECT) "项目" else "全局")
                     append('\n')
                     append("  `").append(if (server.type.needsCommand) server.command else server.url).append("`")
                     append("\n\n")
@@ -4074,7 +4190,6 @@ class WorkspaceViewModel(
     }
 
     fun openMcpConfig() {
-        // 见 hideSidebarForNavigation：侧栏里点进来的行必须先收起侧栏。
         hideSidebarForNavigation()
         ZhiFrameTrace.begin("page:mcp")
         _state.update {
@@ -4085,15 +4200,12 @@ class WorkspaceViewModel(
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val loaded = runCatching { McpStore.read() }.getOrNull()
+            val loaded = runCatching { McpStore.read(_state.value.projectPath) }.getOrNull()
             _state.update { s ->
-                // 读盘期间用户可能已经返回：载荷已置空，结果丢弃。
                 val current = s.mcpConfig ?: return@update s
                 var next = loaded ?: current.copy(loading = false)
-                // `/mcp add`：读盘完成后直接进「添加」表单（见 handleMcpSlash）。
                 if (mcpOpenFormWhenReady) {
                     mcpOpenFormWhenReady = false
-                    // 新建表单：`originalName = null` 才表示"新增"（见 McpServerDraft.isEditing）。
                     next = next.copy(form = McpServerDraft(originalName = null))
                 }
                 s.copy(mcpConfig = next)
@@ -4540,9 +4652,8 @@ class WorkspaceViewModel(
         it.copy(mcpConfig = it.mcpConfig?.copy(form = McpServerDraft(originalName = null)))
     }
 
-    /** 编辑已有服务器：需要回读 `args` / `env` / `headers` 的原文 */
     fun editMcpServer(server: McpServer) {
-        val raw = McpStore.rawOf(server.name)
+        val raw = McpStore.rawOf(_state.value.projectPath, server)
         _state.update {
             val config = it.mcpConfig ?: return@update it
             val draft = if (raw != null) McpStore.draftOf(server, raw.first, raw.second, raw.third)
@@ -4566,30 +4677,37 @@ class WorkspaceViewModel(
     }
 
     fun saveMcpServer() = runBusy("mcp.save") {
+        val projectPath = _state.value.projectPath
         val form = _state.value.mcpConfig?.form ?: return@runBusy
         if (!form.saveable) return@runBusy
-        val result = McpStore.save(form)
+        val result = McpStore.save(projectPath, form)
         _state.update {
+            val cur = it.mcpConfig
+            val fresh = McpStore.read(projectPath)
             it.copy(
-                // 成功时表单要关掉，否则用户会停在"已保存"的表单上再点一次。
-                // 关闭动作在保存成功后做，失败时**保留表单**（内容不能丢）。
-                mcpConfig = McpStore.read().let { fresh ->
-                    if (result.isSuccess) fresh.copy(query = it.mcpConfig?.query.orEmpty()) else fresh
+                mcpConfig = if (result.isSuccess) {
+                    fresh.copy(query = cur?.query.orEmpty(), status = cur?.status.orEmpty())
+                } else {
+                    fresh.copy(query = cur?.query.orEmpty(), form = form, status = cur?.status.orEmpty())
                 },
                 message = if (result.isSuccess) "MCP 配置已保存"
                 else "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
                 messageIsError = result.isFailure,
             )
         }
-        refreshExtensions()
+        if (result.isSuccess) notifyPiPluginsChanged()
     }
 
-    /** 启用 / 停用：整行点击触发，等价于原版行尾的「启用/停用」按钮。 */
     fun toggleMcpServer(server: McpServer) = runBusy("mcp.toggle") {
-        val result = McpStore.setEnabled(server.name, !server.enabled)
+        val projectPath = _state.value.projectPath
+        val result = McpStore.setEnabled(projectPath, server, !server.enabled)
         _state.update {
+            val cur = it.mcpConfig
             it.copy(
-                mcpConfig = McpStore.read().copy(query = it.mcpConfig?.query.orEmpty()),
+                mcpConfig = McpStore.read(projectPath).copy(
+                    query = cur?.query.orEmpty(),
+                    status = cur?.status.orEmpty(),
+                ),
                 message = when {
                     result.isFailure -> "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}"
                     server.enabled -> "已停用：${server.name}"
@@ -4598,29 +4716,35 @@ class WorkspaceViewModel(
                 messageIsError = result.isFailure,
             )
         }
-        refreshExtensions()
+        if (result.isSuccess) notifyPiPluginsChanged()
     }
 
     fun deleteMcpServer(server: McpServer) = runBusy("mcp.delete") {
-        val result = McpStore.delete(server.name)
+        val projectPath = _state.value.projectPath
+        val result = McpStore.delete(projectPath, server)
         _state.update {
+            val cur = it.mcpConfig
             it.copy(
-                mcpConfig = McpStore.read().copy(query = it.mcpConfig?.query.orEmpty()),
+                mcpConfig = McpStore.read(projectPath).copy(
+                    query = cur?.query.orEmpty(),
+                    status = (cur?.status.orEmpty()) - server.name,
+                ),
                 message = if (result.isSuccess) "已删除 MCP 服务器：${server.name}"
                 else "删除失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
                 messageIsError = result.isFailure,
             )
         }
-        refreshExtensions()
+        if (result.isSuccess) notifyPiPluginsChanged()
     }
 
     fun testMcpServer(name: String) {
+        val projectPath = _state.value.projectPath
         viewModelScope.launch {
             _state.update { state ->
                 val config = state.mcpConfig ?: return@update state
                 state.copy(mcpConfig = config.copy(testing = config.testing + name))
             }
-            val result = withContext(Dispatchers.IO) { engine.mcpStatus() }
+            val result = withContext(Dispatchers.IO) { engine.mcpStatus(projectPath) }
             _state.update { state ->
                 val config = state.mcpConfig ?: return@update state
                 val testing = config.testing - name
@@ -4630,19 +4754,21 @@ class WorkspaceViewModel(
                         state.copy(
                             mcpConfig = config.copy(
                                 testing = testing,
-                                // 没在结果里出现 = 这台被停用了（引擎只列启用的）
                                 status = config.status + (name to (row ?: McpServerStatus(
                                     name = name,
                                     connected = false,
-                                    error = "该服务器已停用，未被测试",
+                                    stateLabel = "unloaded",
+                                    error = "当前项目未受信任或未在生效列表里",
                                 ))),
                             ),
                             message = when {
-                                row == null -> "已停用，跳过测试：$name"
+                                row == null -> "未在 Pi 生效列表里找到：$name"
                                 row.connected -> "$name 已连接，发现 ${row.tools.size} 个工具"
+                                row.needsAuth -> "$name 需要 OAuth 登录认证"
+                                row.stateLabel == "disabled" -> "$name 当前已停用"
                                 else -> "$name 连接失败"
                             },
-                            messageIsError = row?.connected == false,
+                            messageIsError = row?.connected == false && row.stateLabel != "disabled",
                         )
                     },
                     onFailure = { error ->
@@ -4657,7 +4783,6 @@ class WorkspaceViewModel(
         }
     }
 
-    /** 「全部测试」：一次把**所有启用的**服务器都连一遍。 */
     fun testAllMcpServers() {
         val config = _state.value.mcpConfig ?: return
         if (config.servers.none { it.enabled }) {
@@ -4665,25 +4790,27 @@ class WorkspaceViewModel(
             return
         }
         if (config.testing.isNotEmpty()) return
+        val projectPath = _state.value.projectPath
         val names = config.servers.filter { it.enabled }.map { it.name }
         viewModelScope.launch {
             _state.update { state ->
                 val current = state.mcpConfig ?: return@update state
                 state.copy(mcpConfig = current.copy(testing = names.toSet()))
             }
-            val result = withContext(Dispatchers.IO) { engine.mcpStatus() }
+            val result = withContext(Dispatchers.IO) { engine.mcpStatus(projectPath) }
             _state.update { state ->
                 val current = state.mcpConfig ?: return@update state
                 result.fold(
                     onSuccess = { rows ->
-                        val connected = rows.count { it.connected }
+                        val activeRows = rows.filter { it.stateLabel != "disabled" }
+                        val connected = activeRows.count { it.connected }
                         state.copy(
                             mcpConfig = current.copy(
                                 testing = emptySet(),
                                 status = rows.associateBy { it.name },
                             ),
-                            message = "测试完成：$connected / ${rows.size} 台已连接",
-                            messageIsError = connected < rows.size,
+                            message = "测试完成：$connected / ${activeRows.size} 台已连接",
+                            messageIsError = connected < activeRows.size,
                         )
                     },
                     onFailure = { error ->
@@ -4699,7 +4826,6 @@ class WorkspaceViewModel(
         }
     }
 
-    /** 打开「从 JSON 导入」对话框。 */
     fun openMcpImport() = _state.update {
         it.copy(
             mcpConfig = it.mcpConfig?.copy(importText = "", importError = null, form = null),
@@ -4710,26 +4836,34 @@ class WorkspaceViewModel(
         it.copy(mcpConfig = it.mcpConfig?.copy(importText = text, importError = null))
     }
 
+    fun updateMcpImportScope(scope: McpScope) = _state.update {
+        it.copy(mcpConfig = it.mcpConfig?.copy(importScope = scope, importError = null))
+    }
+
     fun cancelMcpImport() = _state.update {
         it.copy(mcpConfig = it.mcpConfig?.copy(importText = null, importError = null))
     }
 
-    /** 执行导入。 */
     fun importMcpJson() = runBusy("mcp.import") {
-        val text = _state.value.mcpConfig?.importText ?: return@runBusy
-        val result = McpStore.importJson(text)
+        val mcp = _state.value.mcpConfig ?: return@runBusy
+        val text = mcp.importText ?: return@runBusy
+        val projectPath = _state.value.projectPath
+        val result = McpStore.importJson(projectPath, text, mcp.importScope)
         result.fold(
             onSuccess = { imported ->
                 _state.update {
                     it.copy(
-                        mcpConfig = McpStore.read(),
+                        mcpConfig = McpStore.read(projectPath).copy(
+                            query = it.mcpConfig?.query.orEmpty(),
+                            status = it.mcpConfig?.status.orEmpty(),
+                        ),
                         message = buildString {
                             append("已导入 ${imported.added.size} 个服务器")
                             if (imported.skipped.isNotEmpty()) {
                                 append("，${imported.skipped.size} 个同名已跳过")
                             }
                             if (imported.invalid.isNotEmpty()) {
-                                append("，${imported.invalid.size} 个缺少 url/command 未导入")
+                                append("，${imported.invalid.size} 个不合规未导入")
                             }
                         },
                         messageIsError = imported.added.isEmpty(),
@@ -4746,31 +4880,97 @@ class WorkspaceViewModel(
                 }
             },
         )
-        if (result.isSuccess) refreshExtensions()
+        if (result.isSuccess) notifyPiPluginsChanged()
     }
 
-    fun setMcpToolOptions(serverName: String, toolName: String, enabled: Boolean, approval: Boolean) {
-        val result = McpStore.setToolOptions(serverName, toolName, enabled, approval)
+    fun setMcpToolExposure(server: McpServer, toolName: String, exposureOrNull: McpExposure?) {
+        val projectPath = _state.value.projectPath
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = McpStore.setToolExposure(projectPath, server, toolName, exposureOrNull)
+            val effective = exposureOrNull ?: server.exposure
+            val hasOverride = exposureOrNull != null && exposureOrNull != server.exposure
+            val fresh = McpStore.read(projectPath)
+            _state.update { state ->
+                val config = state.mcpConfig ?: return@update state
+                val prevStatus = config.status[server.name]
+                val nextStatus = prevStatus?.copy(
+                    tools = prevStatus.tools.map { tool ->
+                        if (tool.name == toolName) {
+                            tool.copy(effectiveExposure = effective, hasOverride = hasOverride)
+                        } else {
+                            tool
+                        }
+                    },
+                )
+                state.copy(
+                    mcpConfig = fresh.copy(
+                        query = config.query,
+                        form = config.form,
+                        status = if (nextStatus != null) config.status + (server.name to nextStatus) else config.status,
+                    ),
+                    message = if (result.isSuccess) "$toolName：已设为 ${effective.shortLabel}"
+                    else "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}",
+                    messageIsError = result.isFailure,
+                )
+            }
+            if (result.isSuccess) notifyPiPluginsChanged()
+        }
+    }
+
+    fun loginMcpServer(server: McpServer) = runBusy("mcp.auth") {
+        val projectPath = _state.value.projectPath
+        _state.update { it.copy(mcpConfig = it.mcpConfig?.copy(authBusyServer = server.name)) }
+        val res = engine.mcpLogin(projectPath, server.name, server.scope)
+        val statusRes = if (res.isSuccess) engine.mcpStatus(projectPath) else null
         _state.update { state ->
-            val config = state.mcpConfig ?: return@update state
-            val status = config.status[serverName] ?: return@update state
+            val cur = state.mcpConfig ?: return@update state
+            val nextStatus = statusRes?.getOrNull()?.associateBy { it.name } ?: cur.status
             state.copy(
-                mcpConfig = config.copy(
-                    status = config.status + (serverName to status.copy(
-                        tools = status.tools.map { tool ->
-                            if (tool.name == toolName) tool.copy(enabled = enabled, approval = approval) else tool
-                        },
-                    )),
-                ),
-                message = if (result.isSuccess) {
-                    val tool = status.tools.firstOrNull { it.name == toolName }
-                    val label = tool?.let { if (enabled) "已启用" else "已停用" } ?: "已更新"
-                    "$toolName：$label" + if (approval) "（调用前需要确认）" else ""
-                } else {
-                    "保存失败：${result.exceptionOrNull()?.message ?: "未知原因"}"
-                },
-                messageIsError = result.isFailure,
+                mcpConfig = cur.copy(authBusyServer = null, status = nextStatus),
+                message = res.getOrElse { it.message ?: "登录失败" },
+                messageIsError = res.isFailure,
             )
+        }
+        if (res.isSuccess) notifyPiPluginsChanged()
+    }
+
+    fun logoutMcpServer(server: McpServer) = runBusy("mcp.auth") {
+        val projectPath = _state.value.projectPath
+        _state.update { it.copy(mcpConfig = it.mcpConfig?.copy(authBusyServer = server.name)) }
+        val res = engine.mcpLogout(projectPath, server.name, server.scope)
+        val statusRes = if (res.isSuccess) engine.mcpStatus(projectPath) else null
+        _state.update { state ->
+            val cur = state.mcpConfig ?: return@update state
+            val nextStatus = statusRes?.getOrNull()?.associateBy { it.name } ?: cur.status
+            state.copy(
+                mcpConfig = cur.copy(authBusyServer = null, status = nextStatus),
+                message = res.getOrElse { it.message ?: "退出登录失败" },
+                messageIsError = res.isFailure,
+            )
+        }
+        if (res.isSuccess) notifyPiPluginsChanged()
+    }
+
+    fun trustProjectForMcp() {
+        val path = _state.value.projectPath
+        if (path.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val rootfs = com.zhizhu.zhicode.ContainerPaths.rootfsDir()
+            val guest = com.zhizhu.zhicode.ContainerPaths.hostToGuest(path)
+            PiPluginStore.setProjectTrusted(rootfs, guest, true)
+            val fresh = McpStore.read(path)
+            _state.update { s ->
+                val cur = s.mcpConfig
+                s.copy(
+                    mcpConfig = fresh.copy(
+                        query = cur?.query.orEmpty(),
+                        status = cur?.status.orEmpty(),
+                    ),
+                    message = "已信任当前项目，项目级 .pi/mcp.json 已启用",
+                    messageIsError = false,
+                )
+            }
+            notifyPiPluginsChanged()
         }
     }
 
@@ -6714,16 +6914,14 @@ class WorkspaceViewModel(
             val (piTotal, piEnabled) = runCatching {
                 PiPluginStore.countsSummary(projectPath)
             }.getOrDefault(0 to 0)
+            val mcpServers = runCatching { McpStore.read(projectPath).servers }.getOrDefault(emptyList())
+            val skills = runCatching { SkillStore.list(projectPath) }.getOrDefault(emptyList())
             val summary = ExtensionSummary(
-                mcpTotal = runCatching { McpStore.read().servers.size }.getOrDefault(0),
-                mcpEnabled = runCatching { McpStore.read().servers.count { it.enabled } }.getOrDefault(0),
-                skillTotal = runCatching { SkillStore.list(projectPath).size }.getOrDefault(0),
-                projectSkills = runCatching {
-                    SkillStore.list(projectPath).count { it.scope == com.zhizhu.zhicode.compose.model.SkillScope.PROJECT }
-                }.getOrDefault(0),
-                userSkills = runCatching {
-                    SkillStore.list(projectPath).count { it.scope == com.zhizhu.zhicode.compose.model.SkillScope.USER }
-                }.getOrDefault(0),
+                mcpTotal = mcpServers.size,
+                mcpEnabled = mcpServers.count { it.enabled },
+                skillTotal = skills.size,
+                projectSkills = skills.count { it.scope == com.zhizhu.zhicode.compose.model.SkillScope.PROJECT },
+                userSkills = skills.count { it.scope == com.zhizhu.zhicode.compose.model.SkillScope.USER },
                 roleCardTotal = runCatching {
                     RoleCardStore.list(getApplication()).size
                 }.getOrDefault(0),

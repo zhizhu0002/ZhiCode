@@ -2,7 +2,6 @@ package com.zhizhu.zhicode.pi
 
 import com.termux.app.zhicode.model.ApiProfile
 import com.termux.app.zhicode.model.SessionConfig
-import com.termux.app.zhicode.storage.McpConfigStore
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,35 +93,30 @@ class PiConfigSyncTest {
     }
 
     @Test
-    fun buildMcpJson_formatsStdioAndHttpDirectly() {
-        val stdio = McpConfigStore.Server().apply {
-            name = "fs"
-            type = "stdio"
-            command = "npx"
-            args.addAll(listOf("-y", "@modelcontextprotocol/server-filesystem", "."))
-            env = JSONObject().put("NODE_ENV", "production")
-            enabled = true
+    fun mutateSettingsJson_preservesSkillsArrayWhenUpdatingCompaction() {
+        val dir = tempFolder.newFolder("pi-agent-settings-skills")
+        val settingsFile = File(dir, "settings.json")
+        PiConfigSync.mutateSettingsJson(settingsFile) {
+            it.put("skills", org.json.JSONArray().put("-skills/demo-skill"))
         }
-        val http = McpConfigStore.Server().apply {
-            name = "docs"
-            type = "http"
-            url = "https://example.com/mcp"
-            headers = JSONObject().put("Authorization", "Bearer abc")
-            enabled = false
+        PiConfigSync.mutateSettingsJson(settingsFile) { existing ->
+            val updated = PiConfigSync.buildSettingsJson(SessionConfig().apply { autoCompact = true }, existing, 2048)
+            val keys = updated.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                existing.put(k, updated.get(k))
+            }
         }
-
-        val root = PiConfigSync.buildMcpJson(listOf(stdio, http))
-        val servers = root.getJSONObject("mcpServers")
-        assertEquals("direct", servers.getJSONObject("fs").getString("exposure"))
-        assertEquals("npx", servers.getJSONObject("fs").getString("command"))
-        assertFalse(servers.getJSONObject("docs").getBoolean("enabled"))
-        assertEquals("https://example.com/mcp", servers.getJSONObject("docs").getString("url"))
+        val reread = PiConfigSync.readSettingsJson(settingsFile)
+        assertEquals(1, reread.getJSONArray("skills").length())
+        assertEquals("-skills/demo-skill", reread.getJSONArray("skills").getString(0))
+        assertTrue(reread.getJSONObject("compaction").getBoolean("enabled"))
     }
 
     @Test
-    fun buildAppendSystemPrompt_includesPrivilegesRoleCardAndProjectDoc() {
+    fun buildAppendSystemPrompt_includesPrivilegesAndRoleCardWithoutDuplicatingAgentsDoc() {
         val dir = tempFolder.newFolder("proj")
-        File(dir, "ZhiCode.md").writeText("Build with ./gradlew test")
+        File(dir, "ZhiCode.md").writeText("Legacy doc should not inject")
         val cfg = SessionConfig().apply {
             rootExecutionEnabled = true
             shizukuExecutionEnabled = false
@@ -139,7 +133,7 @@ class PiConfigSyncTest {
         assertTrue(prompt.contains("Always answer in Chinese."))
         assertTrue(prompt.contains("<role_card>"))
         assertTrue(prompt.contains("Android systems engineer"))
-        assertTrue(prompt.contains("Build with ./gradlew test"))
+        assertFalse(prompt.contains("Legacy doc should not inject"))
     }
 
     @Test

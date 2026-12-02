@@ -70,6 +70,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
@@ -88,6 +89,9 @@ fun SkillsPage(
     onCloseDetail: () -> Unit,
     onEdit: (SkillEntry, String) -> Unit,
     onAttach: (SkillEntry) -> Unit,
+    onToggleEnabled: (SkillEntry) -> Unit = {},
+    onTrustProject: () -> Unit = {},
+    onMigrateLegacy: () -> Unit = {},
     onDelete: (SkillEntry) -> Unit,
     onCreateDraftChange: ((SkillCreateDraft) -> SkillCreateDraft) -> Unit,
     onCreate: () -> Unit,
@@ -256,6 +260,9 @@ fun SkillsPage(
                     onOpenDetail = onOpenDetail,
                     onEdit = onEdit,
                     onAttach = onAttach,
+                    onToggleEnabled = onToggleEnabled,
+                    onTrustProject = onTrustProject,
+                    onMigrateLegacy = onMigrateLegacy,
                     onDelete = onDelete,
                 )
             }
@@ -342,10 +349,43 @@ private fun SkillListBody(
     onOpenDetail: (SkillEntry) -> Unit,
     onEdit: (SkillEntry, String) -> Unit,
     onAttach: (SkillEntry) -> Unit,
+    onToggleEnabled: (SkillEntry) -> Unit = {},
+    onTrustProject: () -> Unit = {},
+    onMigrateLegacy: () -> Unit = {},
     onDelete: (SkillEntry) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     Column {
+        if (!state.projectTrusted && state.projectHasPiSkills) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                colors = CardDefaults.defaultColors(color = scheme.error.copy(alpha = 0.12f)),
+            ) {
+                BasicComponent(
+                    title = "当前项目未受信任",
+                    summary = "项目级 Skill 暂不随会话加载，点此信任当前项目目录",
+                    endActions = {
+                        TextButton(text = "信任", onClick = onTrustProject)
+                    },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
+        if (state.legacySkills.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                colors = CardDefaults.defaultColors(color = scheme.surfaceContainerHighest),
+            ) {
+                BasicComponent(
+                    title = "发现 ${state.legacySkills.size} 个旧版技能",
+                    summary = "位于 .zhicode/skills，迁移到 Pi 原生目录后自动生效",
+                    endActions = {
+                        TextButton(text = "迁移", onClick = onMigrateLegacy)
+                    },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
         when {
             // 载荷还在 IO 上读（见 openSkills）：必须先于「一条都没有」判断，
             // 否则空态会在读取期间闪一下（连同它那句「从哪开始」）。
@@ -385,7 +425,7 @@ private fun SkillListBody(
                     } else {
                         Column {
                             Text(
-                                text = "${state.visibleSkills.size} 个技能",
+                                text = "${state.visibleSkills.size} 个技能 · ${state.visibleSkills.count { it.enabled }} 个已启用",
                                 color = scheme.onSurfaceVariantSummary,
                                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                                 modifier = Modifier.fillMaxWidth()
@@ -402,14 +442,13 @@ private fun SkillListBody(
                                     modifier = Modifier.fillMaxWidth()
                                         .padding(start = 16.dp, top = 6.dp, bottom = 2.dp),
                                 )
-                                // 每张技能各一张卡（与参考实现一致）：整组塞在一张卡里时，
-                                // 长长的技能说明会把相邻的两条糊成一块。
                                 group.forEach { skill ->
                                     SkillRow(
                                         skill = skill,
                                         onOpen = { onOpenDetail(skill) },
                                         onEdit = { onEdit(skill, "SKILL.md") },
                                         onAttach = { onAttach(skill) },
+                                        onToggleEnabled = { onToggleEnabled(skill) },
                                         onDelete = { onDelete(skill) },
                                     )
                                 }
@@ -419,8 +458,8 @@ private fun SkillListBody(
                 }
 
                 Text(
-                    text = "技能按需加载：Agent 用 Skill 工具读取，你也可以把它附加到下一条消息。" +
-                        "SKILL.md 是技能本体，同目录的其它文件会跟着一起分发。",
+                    text = "新建写入 .pi/skills 与 /root/.pi/agent/skills；同时识别 .agents/skills。" +
+                        "对话中输入 /skill:<名称> 可显式调用。",
                     color = scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -467,10 +506,10 @@ private fun SkillRow(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onAttach: () -> Unit,
+    onToggleEnabled: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    // ⋮ 菜单挂在**这一行**上（MenuHost 读行内坐标），不是挂在整页上。
     var menuAt by remember { mutableStateOf<DpOffset?>(null) }
 
     Box {
@@ -482,13 +521,13 @@ private fun SkillRow(
             ),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painter = ZhiIcons.skill,
                     contentDescription = null,
-                    tint = scheme.primary,
+                    tint = if (skill.enabled) scheme.primary else scheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(20.dp),
                 )
                 Column(
@@ -497,7 +536,7 @@ private fun SkillRow(
                 ) {
                     Text(
                         text = skill.name,
-                        color = scheme.onBackground,
+                        color = if (skill.enabled) scheme.onBackground else scheme.onSurfaceVariantSummary,
                         fontSize = MiuixTheme.textStyles.main.fontSize,
                         fontWeight = FontWeight.Medium,
                     )
@@ -507,18 +546,36 @@ private fun SkillRow(
                         fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                         maxLines = 2,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ZhiSmallPill(label = skill.scope.label)
+                    skill.warning?.let { warn ->
+                        Text(
+                            text = warn,
+                            color = scheme.error,
+                            fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                            maxLines = 2,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ZhiSmallPill(label = skill.origin.label)
+                        if (skill.disableModelInvocation) {
+                            ZhiSmallPill(label = "仅 /skill:")
+                        }
                         if (skill.sizeLabel.isNotBlank()) {
                             Text(
                                 text = skill.sizeLabel,
                                 color = scheme.onSurfaceVariantSummary,
                                 fontSize = MiuixTheme.textStyles.footnote2.fontSize,
-                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
                     }
                 }
+                Switch(
+                    checked = skill.enabled,
+                    onCheckedChange = { onToggleEnabled() },
+                    modifier = Modifier.padding(end = 2.dp),
+                )
                 ZhiIconButton(
                     icon = ZhiIcons.more,
                     description = "更多操作",
@@ -528,10 +585,9 @@ private fun SkillRow(
             }
         }
 
-        // 不套 `if`：`open` 是布尔入参，浮层常驻才播得完退出动画（见 ZhiAnchoredActionMenu）。
         ZhiAnchoredActionMenu(
             open = menuAt != null,
-            labels = listOf("编辑 SKILL.md", "附加到下一步任务", "删除"),
+            labels = listOf("编辑 SKILL.md", "使用 /skill:${skill.name}", "删除"),
                 onSelect = { index ->
                     menuAt = null
                     when (index) {
@@ -541,7 +597,6 @@ private fun SkillRow(
                     }
                 },
                 onDismiss = { menuAt = null },
-                // 贴行锚定（不用手指坐标）：⋮ 是个小按钮，菜单从它下方长出来最稳。
                 fingerOffset = null,
             )
     }
@@ -641,8 +696,8 @@ private fun SkillDetailBody(
         }
 
         Text(
-            text = "SKILL.md 是技能本体，引擎的 Skill 工具按这个名字加载，所以它的 name 字段" +
-                "必须和技能名一致；同目录的其它文件（含子目录）会跟着技能一起分发。",
+            text = "SKILL.md 是技能本体，Pi 按 name 与 description 自动发现；" +
+                "同目录的脚本与参考文件可按相对路径读取。",
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -813,7 +868,7 @@ private fun SkillCreateDialog(
 ) {
     val scheme = MiuixTheme.colorScheme
     val empty = draft.content.isBlank()
-    val nameBroken = (draft.nameMissing || draft.nameInvalid) && !empty
+    val metaBroken = !empty && (draft.nameMissing || draft.nameInvalid || draft.descriptionMissing || draft.descriptionTooLong)
     OverlayDialog(
         show = show,
         onDismissRequest = onDismiss,
@@ -849,19 +904,17 @@ private fun SkillCreateDialog(
 
                 Text(
                     text = when {
-                        // 空内容 = 还没开始写。这里给的是"要写什么形状"的指引，
-                        // 不是错误提示（示例就在上面的灰字占位符里）。
-                        empty -> "把 name 里的 <技能名> 换成你自己的名字（只能用字母、数字、. _ -）"
-
+                        empty -> "frontmatter 需包含小写连字符 name 与一句 description"
                         draft.nameMissing -> "找不到名称：frontmatter 里必须有一行 name: <技能名>"
-                        draft.nameInvalid -> "名称有非法字符：只能包含字母、数字、. _ -（1–64 个字符）"
+                        draft.nameInvalid -> "名称不合 Agent Skills 规范：仅允许小写字母 a-z、数字和单个连字符 -"
+                        draft.descriptionMissing -> "缺少 description：Pi 不会加载没有 description 的技能"
+                        draft.descriptionTooLong -> "description 不能超过 1024 个字符"
                         draft.name.isNotBlank() -> "技能名称：${draft.name}"
                         else -> "粘贴完整的 SKILL.md 文件内容"
                     },
-                    // 空内容用次级色（指引），真写了还非法才飘红。
-                    color = if (nameBroken) scheme.error else scheme.onSurfaceVariantSummary,
+                    color = if (metaBroken) scheme.error else scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                    fontWeight = if (nameBroken) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (metaBroken) FontWeight.Medium else FontWeight.Normal,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
 

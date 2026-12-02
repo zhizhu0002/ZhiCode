@@ -846,9 +846,23 @@ internal object PiPluginStore {
             agentDir(rootfsDir),
             projectDir?.let { File(it, ".pi") },
         ).forEach { base ->
-            for (sub in listOf("npm", "git", MANAGED_PLUGINS_DIR, "extensions")) {
+            for (sub in listOf("npm", "git", MANAGED_PLUGINS_DIR, "extensions", "skills")) {
                 val dir = File(base, sub)
                 feed("$sub:${dir.exists()}:${dir.lastModified()}:${dir.list()?.size ?: 0}")
+            }
+            val mcpFile = File(base, "mcp.json")
+            feed("mcp:${mcpFile.exists()}:${mcpFile.lastModified()}:${mcpFile.length()}")
+        }
+        listOfNotNull(
+            agentDir(rootfsDir),
+            File(rootfsDir, "root"),
+            projectDir,
+        ).forEach { dir ->
+            val agentSkills = File(dir, ".agents/skills")
+            feed("agentsSkills:${agentSkills.exists()}:${agentSkills.lastModified()}:${agentSkills.list()?.size ?: 0}")
+            for (ctxName in listOf("AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD")) {
+                val ctx = File(dir, ctxName)
+                if (ctx.isFile) feed("ctx:${ctx.name}:${ctx.lastModified()}:${ctx.length()}")
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }.take(24)

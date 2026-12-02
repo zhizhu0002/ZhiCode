@@ -61,7 +61,7 @@ class PromptSlotsTest {
         // /init 的默认文案刻意限制调研范围：改宽之后 /init 会变成普通任务，耗时也长得多。
         val init = PromptSlot.INIT.defaultValue
         assertTrue(init.contains("Do not enter plan mode"))
-        assertTrue(init.contains("ZhiCode.md"))
+        assertTrue(init.contains("AGENTS.md"))
 
         // 摘要请求一旦真的调了工具，返回的就不是摘要而是一段工具调用，压缩会直接失败。
         assertTrue(
