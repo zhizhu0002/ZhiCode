@@ -2,13 +2,13 @@ package com.zhizhu.zhicode.compose.data
 
 import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.AgentTask
+import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
 import com.zhizhu.zhicode.compose.model.ImageOrigin
 import com.zhizhu.zhicode.compose.model.SessionSummary
 import com.zhizhu.zhicode.compose.model.TaskState
 import com.zhizhu.zhicode.compose.model.ToolActivity
-import com.zhizhu.zhicode.compose.model.ToolKind
 import com.zhizhu.zhicode.compose.model.readChatImageBlocks
 import com.termux.app.zhicode.storage.SessionStore
 import org.json.JSONArray
@@ -102,14 +102,51 @@ internal object SessionReader {
         return tasksOf(rows)
     }
 
-    private fun transcriptOf(sessionId: String, rows: List<JSONObject>): List<ChatItem> {
+    internal fun transcriptOf(sessionId: String, rows: List<JSONObject>): List<ChatItem> {
         val items = mutableListOf<ChatItem>()
         fun id(prefix: String, rowSeq: Long) = "session-$prefix-$rowSeq"
 
-        /** 工具 id → 它所在分组卡的下标。用于把结果/进度写回正确的卡。 */
-        val toolGroupIndex = mutableMapOf<String, Int>()
+        /** 工具 id → 它所在的 ChatItem 下标（用于挂载工具结果与回填乱序 diff）。 */
+        val toolLocation = mutableMapOf<String, Int>()
         /** tool_use_id → 这次改动的增删行数与 diff 正文（来自 `tool_diff` 事件）。 */
         val toolDiffs = mutableMapOf<String, ToolDiffInfo>()
+
+        fun updateTool(index: Int, toolId: String, transform: (ToolActivity) -> ToolActivity): ToolActivity? {
+            val item = items.getOrNull(index) ?: return null
+            var updatedTool: ToolActivity? = null
+            items[index] = when (item.kind) {
+                ChatKind.TOOL_GROUP -> item.copy(
+                    tools = item.tools.map { tool ->
+                        if (tool.id != toolId) tool else transform(tool).also { updatedTool = it }
+                    },
+                )
+                ChatKind.ASSISTANT -> item.copy(
+                    blocks = item.blocks.map { block ->
+                        if (block is ChatBlock.Tool && block.id == toolId) {
+                            block.copy(activity = transform(block.activity).also { updatedTool = it })
+                        } else block
+                    },
+                )
+                else -> item
+            }
+            return updatedTool
+        }
+
+        fun recordEditedFile(fromIndex: Int, tool: ToolActivity?) {
+            if (tool == null) return
+            if (tool.diff.isBlank() && tool.additions <= 0 && tool.deletions <= 0) return
+            val path = tool.summary.trim().substringAfterLast(' ').ifBlank { return }
+            for (i in minOf(fromIndex, items.lastIndex) downTo 0) {
+                val item = items[i]
+                if (item.kind == ChatKind.USER) break
+                if (item.kind == ChatKind.ASSISTANT) {
+                    if (path !in item.editedFiles) {
+                        items[i] = item.copy(editedFiles = (item.editedFiles + path).distinct())
+                    }
+                    break
+                }
+            }
+        }
 
         for (row in rows) {
             val rowSeq = row.optLong("seq", -1L)
@@ -118,58 +155,87 @@ internal object SessionReader {
                     val role = row.optString("role", "")
                     val content = row.optJSONArray("content") ?: continue
                     if (role == "assistant") {
+                        val rowId = id("a", rowSeq)
                         val body = StringBuilder()
                         val thinking = StringBuilder()
-                        val toolUses = mutableListOf<JSONObject>()
+                        val blocks = mutableListOf<ChatBlock>()
+                        val registeredToolIds = mutableListOf<String>()
                         for (i in 0 until content.length()) {
                             val block = content.optJSONObject(i) ?: continue
                             when (block.optString("type", "")) {
-                                "text" -> body.append(block.optString("text", ""))
-                                "thinking" -> thinking.append(block.optString("thinking", ""))
-                                "tool_use" -> toolUses.add(block)
+                                "thinking" -> {
+                                    val t = block.optString("thinking", "")
+                                    val redacted = block.optBoolean("redacted", false)
+                                    val elapsedMs = block.optLong("elapsed_ms", -1L)
+                                    if (t.isNotEmpty() || redacted) {
+                                        if (t.isNotEmpty()) thinking.append(t)
+                                        val last = blocks.lastOrNull()
+                                        if (last is ChatBlock.Thinking && last.redacted == redacted) {
+                                            blocks[blocks.lastIndex] = last.copy(
+                                                text = previewOf(last.text + t, THINKING_PREVIEW_CHARS),
+                                                elapsedMs = maxOf(last.elapsedMs, elapsedMs),
+                                            )
+                                        } else {
+                                            blocks.add(
+                                                ChatBlock.Thinking(
+                                                    id = "$rowId-think-$i",
+                                                    text = previewOf(t, THINKING_PREVIEW_CHARS),
+                                                    redacted = redacted,
+                                                    elapsedMs = elapsedMs,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                                "text" -> {
+                                    val t = block.optString("text", "")
+                                    if (t.isNotEmpty()) {
+                                        body.append(t)
+                                        val last = blocks.lastOrNull()
+                                        if (last is ChatBlock.Text) {
+                                            blocks[blocks.lastIndex] = last.copy(text = last.text + t)
+                                        } else {
+                                            blocks.add(ChatBlock.Text(id = "$rowId-text-$i", text = t))
+                                        }
+                                    }
+                                }
+                                "tool_use" -> {
+                                    val toolId = block.optString("id", "").ifEmpty { "$rowId-tool-$i" }
+                                    val name = block.optString("name", "")
+                                    val input = block.optJSONObject("input")
+                                    val (added, deleted) = ToolText.delta(name, input)
+                                    val preDiff = toolDiffs[toolId]
+                                    val activity = ToolActivity(
+                                        id = toolId,
+                                        toolName = name,
+                                        displayName = ToolText.userFacingName(name),
+                                        summary = ToolText.summary(name, input) ?: "",
+                                        additions = preDiff?.additions ?: added,
+                                        deletions = preDiff?.deletions ?: deleted,
+                                        diff = preDiff?.let { previewOf(it.text) } ?: "",
+                                        kind = ToolText.kindOf(name),
+                                        command = input?.optString("command", "") ?: "",
+                                        hint = ToolText.activityHint(name, input),
+                                        readRequests = ToolText.readRequestCount(name, input),
+                                    )
+                                    blocks.add(ChatBlock.Tool(id = toolId, activity = activity))
+                                    registeredToolIds.add(toolId)
+                                }
                             }
                         }
-                        // 一条 assistant 行可能同时有正文和工具调用：先出正文气泡，再出工具卡，
-                        // 与实时回合的渲染顺序一致。
-                        if (body.isNotBlank() || thinking.isNotBlank()) {
+                        if (blocks.isNotEmpty()) {
+                            val itemIndex = items.size
                             items.add(
                                 ChatItem(
-                                    id = id("a", rowSeq),
+                                    id = rowId,
                                     kind = ChatKind.ASSISTANT,
                                     title = "ZhiCode",
                                     body = body.toString(),
-                                    // 思考内容与实时流同一个上限：它**默认是折叠的**
                                     thinking = previewOf(thinking.toString(), THINKING_PREVIEW_CHARS),
+                                    blocks = blocks,
                                 ),
                             )
-                        }
-                        if (toolUses.isNotEmpty()) {
-                            val groupIndex = items.size
-                            items.add(ChatItem(id = id("g", rowSeq), kind = ChatKind.TOOL_GROUP))
-                            for (block in toolUses) {
-                                val toolId = block.optString("id", "")
-                                val name = block.optString("name", "")
-                                val input = block.optJSONObject("input")
-                                val (added, deleted) = ToolText.delta(name, input)
-                                val activity = ToolActivity(
-                                    id = toolId,
-                                    toolName = name,
-                                    displayName = ToolText.userFacingName(name),
-                                    summary = ToolText.summary(name, input) ?: "",
-                                    additions = added,
-                                    deletions = deleted,
-                                    kind = kindOf(name),
-                                    // 会话记录里存着原始入参，命令类工具的命令行就在里面。
-                                    command = input?.optString("command", "") ?: "",
-                                    // 折叠组副行/表头要用的两个字段。
-                                    hint = ToolText.activityHint(name, input),
-                                    readRequests = ToolText.readRequestCount(name, input),
-                                )
-                                if (toolId.isNotEmpty()) toolGroupIndex[toolId] = groupIndex
-                                val group = items[groupIndex]
-                                val tools = group.tools + activity
-                                items[groupIndex] = group.copy(tools = tools)
-                            }
+                            registeredToolIds.forEach { tid -> toolLocation[tid] = itemIndex }
                         }
                     } else {
                         // user 行：要么是人类发言，要么是工具结果，二者必须分开。
@@ -187,26 +253,28 @@ internal object SessionReader {
                             }
                         }
                         for ((toolId, block) in results) {
-                            val index = toolGroupIndex[toolId] ?: continue
-                            val group = items[index]
+                            val index = toolLocation[toolId] ?: continue
                             val diff = toolDiffs[toolId]
-                            // 只留一份有界预览：完整输出可能要几 MB，而一次会话里
                             val fullOutput = block.optString("content", "")
-                            items[index] = group.copy(
-                                tools = group.tools.map { tool ->
-                                    if (tool.id != toolId) tool
-                                    else tool.copy(
-                                        completed = true,
-                                        failed = block.optBoolean("is_error", false),
-                                        output = previewOf(fullOutput),
-                                        outputTruncated = fullOutput.length > OUTPUT_PREVIEW_CHARS,
-                                        additions = diff?.additions ?: tool.additions,
-                                        deletions = diff?.deletions ?: tool.deletions,
-                                        // diff 正文与增删行数同源（同一个 `tool_diff` 事件）。
-                                        diff = previewOf(diff?.text ?: tool.diff),
-                                    )
-                                },
-                            )
+                            val durationMs = block.optLong("duration_ms", -1L)
+                            val previews = block.optJSONArray("previews")?.let { arr ->
+                                readChatImageBlocks(arr)
+                            } ?: emptyList()
+                            val updated = updateTool(index, toolId) { tool ->
+                                tool.copy(
+                                    completed = true,
+                                    failed = block.optBoolean("is_error", false),
+                                    exitCode = block.optInt("exit_code", 0),
+                                    output = previewOf(fullOutput),
+                                    outputTruncated = fullOutput.length > OUTPUT_PREVIEW_CHARS,
+                                    elapsedMs = if (durationMs > 0L) durationMs else tool.elapsedMs,
+                                    additions = diff?.additions ?: tool.additions,
+                                    deletions = diff?.deletions ?: tool.deletions,
+                                    diff = previewOf(diff?.text ?: tool.diff),
+                                    previews = previews.ifEmpty { tool.previews },
+                                )
+                            }
+                            recordEditedFile(index, updated)
                         }
                         val images = readChatImageBlocks(content) { i ->
                             if (rowSeq < 0L) null else ImageOrigin(sessionId, rowSeq, i)
@@ -244,15 +312,26 @@ internal object SessionReader {
                     )
                 }
                 "tool_diff" -> {
-                    // 增删行数单独落在事件里，工具结果本身不带。先收集，等结果行到达时用。
                     val payload = row.optJSONObject("payload") ?: continue
                     val toolId = payload.optString("tool_use_id", "")
                     if (toolId.isNotEmpty()) {
-                        toolDiffs[toolId] = ToolDiffInfo(
+                        val info = ToolDiffInfo(
                             additions = payload.optInt("additions", 0),
                             deletions = payload.optInt("deletions", 0),
                             text = payload.optString("diff", ""),
                         )
+                        toolDiffs[toolId] = info
+                        val existingIndex = toolLocation[toolId]
+                        if (existingIndex != null) {
+                            val updated = updateTool(existingIndex, toolId) { tool ->
+                                tool.copy(
+                                    additions = if (info.additions > 0 || info.deletions > 0) info.additions else tool.additions,
+                                    deletions = if (info.additions > 0 || info.deletions > 0) info.deletions else tool.deletions,
+                                    diff = previewOf(info.text),
+                                )
+                            }
+                            recordEditedFile(existingIndex, updated)
+                        }
                     }
                 }
                 "turn_elapsed" -> {
@@ -275,26 +354,38 @@ internal object SessionReader {
 
     /** 给**没有结果的**工具收口，并标出整组是否都已完成。 */
     private fun closeUnfinished(items: List<ChatItem>): List<ChatItem> = items.map { item ->
-        if (item.kind != ChatKind.TOOL_GROUP) {
-            item
-        } else {
-            val closed = item.tools.map { tool ->
-                if (tool.completed) {
-                    tool
+        when (item.kind) {
+            ChatKind.TOOL_GROUP -> {
+                val closed = item.tools.map { closeTool(it) }
+                item.copy(
+                    tools = closed,
+                    groupCompleted = closed.isNotEmpty() && closed.all { it.completed },
+                )
+            }
+            ChatKind.ASSISTANT -> {
+                if (item.blocks.none { it is ChatBlock.Tool && !it.activity.completed }) {
+                    item
                 } else {
-                    tool.copy(
-                        completed = true,
-                        failed = true,
-                        output = tool.output.ifBlank { UNFINISHED_TOOL_NOTE },
+                    item.copy(
+                        blocks = item.blocks.map { block ->
+                            if (block is ChatBlock.Tool && !block.activity.completed) {
+                                block.copy(activity = closeTool(block.activity))
+                            } else block
+                        },
                     )
                 }
             }
-            item.copy(
-                tools = closed,
-                groupCompleted = closed.isNotEmpty() && closed.all { it.completed },
-            )
+            else -> item
         }
     }
+
+    private fun closeTool(tool: ToolActivity): ToolActivity =
+        if (tool.completed) tool
+        else tool.copy(
+            completed = true,
+            failed = true,
+            output = tool.output.ifBlank { UNFINISHED_TOOL_NOTE },
+        )
 
     /** 恢复历史时给"记录里没有结果的工具"补的说明（参考实现逐字）。 */
     private const val UNFINISHED_TOOL_NOTE = "会话记录未包含该工具的结果。"
@@ -306,7 +397,7 @@ internal object SessionReader {
     private const val OUTPUT_PREVIEW_MARKER = "\n…（输出过长，展开查看全文）"
 
     /** 历史里思考内容的字符上限。 */
-    private const val THINKING_PREVIEW_CHARS = 1200
+    private const val THINKING_PREVIEW_CHARS = 160_000
 
     /** 取输出的有界预览；没超限时原样返回，不做任何拷贝。 */
     private fun previewOf(output: String): String =
@@ -455,14 +546,6 @@ internal object SessionReader {
             else json.optString("description", ""),
             state = state,
         )
-    }
-
-    private fun kindOf(toolName: String): ToolKind = when (toolName) {
-        "Grep", "Glob", "Search" -> ToolKind.SEARCH
-        "Read", "ReadMany", "LS", "List", "Tree", "Stat" -> ToolKind.READ
-        "Edit", "MultiEdit", "Write", "Move", "Delete", "Mkdir", "Copy" -> ToolKind.EDIT
-        "Bash", "AndroidShell", "Root", "Shizuku", "BashTool" -> ToolKind.COMMAND
-        else -> ToolKind.OTHER
     }
 
     /** 紧凑相对时间（参考 DeepSeek Harness 侧栏：`刚刚` / `5分钟` / `11小时` / `3天` / `M月d日`）。 */

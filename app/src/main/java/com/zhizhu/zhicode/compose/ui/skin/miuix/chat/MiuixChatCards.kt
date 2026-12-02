@@ -1,10 +1,21 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.chat
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.data.SessionReader
+import com.zhizhu.zhicode.compose.model.ToolActions
+import com.zhizhu.zhicode.compose.ui.ZhiIconDropdownMenu
+import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.core.ChatCards
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 对话流的 Miuix 卡片集。
@@ -41,6 +52,28 @@ internal val MiuixChatCards: ChatCards = ChatCards(
     },
     errorCard = { item -> ErrorCard(item) },
     infoCard = { item -> InfoCard(item) },
+    toolActionMenu = { flags, onAction ->
+        val scheme = MiuixTheme.colorScheme
+        val menuItems = remember(flags, onAction) {
+            ToolActions.options(flags).map { label ->
+                ZhiMenuItem(text = label, onClick = { onAction(label) })
+            }
+        }
+        ZhiIconDropdownMenu(
+            items = menuItems,
+            minHeight = 25.dp,
+            minWidth = 25.dp,
+            cornerRadius = 12.5.dp,
+            backgroundColor = Color.Transparent,
+        ) {
+            Icon(
+                painter = ZhiIcons.more,
+                contentDescription = "工具操作",
+                tint = scheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    },
     pullToRefresh = { refreshing, onRefresh, topInset, content ->
         // 文案里带具体条数：只说"更早的消息"时用户不知道一次补多少。
         PullToRefresh(

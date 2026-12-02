@@ -597,8 +597,11 @@ public final class SessionStore {
             payload.put("summary", orEmpty(summary));
             payload.put("removed_messages", removedMessages);
             payload.put("retained_messages", retainedMessages);
+            if (retainedMessages > 0) payload.put("kept_messages", retainedMessages);
             payload.put("strategy", COMPACTION_STRATEGY);
-            payload.put("trigger", trigger == null ? "unknown" : trigger);
+            String resolvedTrigger = trigger == null ? "unknown" : trigger;
+            payload.put("trigger", resolvedTrigger);
+            payload.put("automatic", !"manual".equalsIgnoreCase(resolvedTrigger) && !"legacy".equalsIgnoreCase(resolvedTrigger));
             payload.put(Field.MODEL, orEmpty(model));
             if (beforeTokens >= 0) payload.put("before_tokens", beforeTokens);
             if (afterTokens >= 0) payload.put("after_tokens", afterTokens);
@@ -822,6 +825,12 @@ public final class SessionStore {
             JSONObject source = block.optJSONObject(Field.SOURCE);
             if (source != null) values.put(C_MEDIA_TYPE, source.optString(Field.MEDIA_TYPE, ""));
             values.put(C_TEXT_VALUE, block.optString(Field.NAME, ""));
+        } else if (Block.TOOL_USE.equals(type)) {
+            values.put(C_TOOL_USE_ID, block.optString(Field.ID, ""));
+            values.put(C_TOOL_NAME, block.optString(Field.NAME, ""));
+        } else if (Block.TOOL_RESULT.equals(type)) {
+            values.put(C_TOOL_USE_ID, block.optString(Field.TOOL_USE_ID, ""));
+            values.put(C_IS_ERROR, block.optBoolean(Field.IS_ERROR, false) ? 1 : 0);
         }
 
         byte[] encoded = BinaryValueCodec.encodeObject(block);
@@ -837,12 +846,7 @@ public final class SessionStore {
         if (Block.TEXT.equals(type)) values.put(C_TEXT_VALUE, block.optString(Field.TEXT, ""));
         else if (Block.THINKING.equals(type) || Block.REASONING.equals(type)) {
             values.put(C_TEXT_VALUE, block.optString(Field.THINKING, ""));
-        } else if (Block.TOOL_USE.equals(type)) {
-            values.put(C_TOOL_USE_ID, block.optString(Field.ID, ""));
-            values.put(C_TOOL_NAME, block.optString(Field.NAME, ""));
         } else if (Block.TOOL_RESULT.equals(type)) {
-            values.put(C_TOOL_USE_ID, block.optString(Field.TOOL_USE_ID, ""));
-            values.put(C_IS_ERROR, block.optBoolean(Field.IS_ERROR, false) ? 1 : 0);
             Object content = block.opt(Field.CONTENT);
             if (content instanceof String) values.put(C_TEXT_VALUE, (String) content);
         }
@@ -1636,28 +1640,65 @@ public final class SessionStore {
                     C_SESSION_ID + " = ? AND " + C_TOOL_USE_ID + " = ? AND " + C_KIND + " = ?",
                     new String[]{sessionId, toolUseId, String.valueOf(BLOCK_TOOL_RESULT)},
                     null, null, C_MESSAGE_SEQ + " DESC", "1");
-            if (!cursor.moveToFirst()) return "";
-            JSONObject block = decodeBlock(cursor.getBlob(0), cursor.getString(1));
-            if (block == null) return "";
-            // 工具结果的负载有两种写法：字符串（绝大多数）与内容块数组（带图片的那种）。
-            Object content = block.opt(Field.CONTENT);
-            if (content instanceof String) return (String) content;
-            if (content instanceof JSONArray) {
-                StringBuilder out = new StringBuilder();
-                JSONArray blocks = (JSONArray) content;
-                for (int i = 0; i < blocks.length(); i++) {
-                    JSONObject part = blocks.optJSONObject(i);
-                    if (part == null) continue;
-                    if ("text".equals(part.optString(Field.TYPE, ""))) out.append(part.optString(Field.TEXT, ""));
-                }
-                return out.toString();
+            if (cursor.moveToFirst()) {
+                JSONObject block = decodeBlock(cursor.getBlob(0), cursor.getString(1));
+                String text = extractToolResultText(block);
+                if (!text.isEmpty() || block != null) return text;
             }
-            return "";
         } catch (Exception unreadable) {
             return "";
         } finally {
             if (cursor != null) cursor.close();
         }
+        // 兼容早期 >8KB 外置块未写入 tool_use_id 索引列的历史行。
+        Cursor fallback = null;
+        try {
+            fallback = SessionDatabase.get().db().query(SessionDatabase.TABLE_BLOCKS,
+                    new String[]{C_DATA, C_BLOB_REF},
+                    C_SESSION_ID + " = ? AND " + C_KIND + " = ? AND (" + C_TOOL_USE_ID + " IS NULL OR " + C_TOOL_USE_ID + " = '')",
+                    new String[]{sessionId, String.valueOf(BLOCK_TOOL_RESULT)},
+                    null, null, C_MESSAGE_SEQ + " DESC", null);
+            while (fallback.moveToNext()) {
+                JSONObject block = decodeBlock(fallback.getBlob(0), fallback.getString(1));
+                if (block != null && toolUseId.equals(block.optString(Field.TOOL_USE_ID, ""))) {
+                    return extractToolResultText(block);
+                }
+            }
+            return "";
+        } catch (Exception unreadable) {
+            return "";
+        } finally {
+            if (fallback != null) fallback.close();
+        }
+    }
+
+    private static String extractToolResultText(JSONObject block) {
+        if (block == null) return "";
+        Object content = block.opt(Field.CONTENT);
+        if (content instanceof String) return (String) content;
+        if (content instanceof JSONArray) {
+            StringBuilder out = new StringBuilder();
+            JSONArray blocks = (JSONArray) content;
+            for (int i = 0; i < blocks.length(); i++) {
+                JSONObject part = blocks.optJSONObject(i);
+                if (part == null) continue;
+                if ("text".equals(part.optString(Field.TYPE, ""))) out.append(part.optString(Field.TEXT, ""));
+            }
+            return out.toString();
+        }
+        return "";
+    }
+
+    /** 读取完整 `tool_diff` 正文，供展开历史截断 diff 时按需回取。 */
+    public static String readToolDiff(String sessionId, String toolUseId) {
+        if (isBlank(sessionId) || isBlank(toolUseId)) return "";
+        for (Row row : loadRows(sessionId, -1L, Long.MAX_VALUE, false, "tool_diff", false)) {
+            JSONObject payload = row.json == null ? null : row.json.optJSONObject(Field.PAYLOAD);
+            if (payload != null && toolUseId.equals(payload.optString(Field.TOOL_USE_ID, ""))) {
+                return payload.optString("diff", "");
+            }
+        }
+        return "";
     }
 
     // ------------------------------------------------------------ 列表与摘要

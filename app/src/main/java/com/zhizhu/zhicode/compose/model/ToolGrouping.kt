@@ -5,7 +5,7 @@ import java.util.Locale
 object ToolGrouping {
 
     /** 可以折进组的工具名（**大小写不敏感**，与参考实现的 `equals` 语义一致）。 */
-    private val CANDIDATES = setOf("read", "readmany", "grep", "glob", "ls", "tree", "stat")
+    private val CANDIDATES = setOf("read", "readmany", "grep", "glob", "find", "ls", "tree", "stat")
 
     /** 分组所需的最小信息。 */
     data class Entry(
@@ -62,7 +62,7 @@ object ToolGrouping {
         var locations = 0
         for (m in group.members) {
             when (m.name.lowercase(Locale.US)) {
-                "grep", "glob" -> searches++
+                "grep", "glob", "find" -> searches++
                 "read" -> reads++
                 "readmany" -> reads += maxOf(1, m.readRequests)
                 else -> locations++

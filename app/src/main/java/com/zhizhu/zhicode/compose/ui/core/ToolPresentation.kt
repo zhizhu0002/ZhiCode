@@ -70,7 +70,7 @@ internal enum class ToolStatusRegion { RUNNING, COLLAPSED, EXPANDED, QUIET }
 
 internal fun toolStatusRegion(activity: ToolActivity): ToolStatusRegion = when {
     !activity.completed -> ToolStatusRegion.RUNNING
-    activity.output.isBlank() && activity.previews.isEmpty() -> ToolStatusRegion.QUIET
+    activity.output.isBlank() && activity.diff.isBlank() && activity.previews.isEmpty() -> ToolStatusRegion.QUIET
     activity.expanded -> ToolStatusRegion.EXPANDED
     else -> ToolStatusRegion.COLLAPSED
 }
@@ -106,7 +106,7 @@ internal fun compactToolSummary(activity: ToolActivity): String {
             val why = ErrorSummary.firstUsefulLine(text)
             val code = activity.exitCode ?: 1
             return buildString {
-                append("退出码 ").append(code)
+                append(if (code != 0) "退出码 $code" else "执行失败")
                 if (why.isNotEmpty()) append(" · ").append(why.take(105))
                 if (lineCount > 1) append(" · 点按展开")
             }
@@ -121,6 +121,7 @@ internal fun compactToolSummary(activity: ToolActivity): String {
 /** 运行中/等待授权的说明文字，对应原版 `runningToolLabel()`。 */
 internal fun runningToolLabel(activity: ToolActivity, nowMs: Long): String {
     if (activity.awaitingPermission) return "等待授权…"
+    if (activity.streamingArgs) return "正在生成调用参数…"
     val display = ToolActions.displayElapsedMs(activity.elapsedMs, activity.startedAtMs, nowMs)
     val clock = if (display > 0) ToolText.formatElapsed(display) else ""
     return when {

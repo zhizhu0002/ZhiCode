@@ -58,6 +58,22 @@ object LiveOutput {
         )
     }
 
+    /** 用工具发来的完整快照替换缓冲并裁剪尾部。 */
+    fun replace(
+        snapshot: String,
+        stderr: Boolean,
+        keep: Int = DEFAULT_KEEP,
+    ): Buffer {
+        val clean = normalize(snapshot)
+        val trimmed = if (clean.length > keep) clean.substring(clean.length - keep) else clean
+        return Buffer(
+            text = trimmed,
+            stdoutChars = if (stderr) 0 else clean.length,
+            stderrChars = if (stderr) clean.length else 0,
+            lastWasStderr = stderr,
+        )
+    }
+
     /** 取尾部 [maxChars] 个字符，被裁过就在最前面加一行提示。 */
     fun tail(buffer: Buffer, maxChars: Int): String = tail(buffer.text, maxChars)
 

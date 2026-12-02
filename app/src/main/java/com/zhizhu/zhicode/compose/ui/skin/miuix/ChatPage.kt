@@ -44,8 +44,12 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.AgentTask
+import com.zhizhu.zhicode.compose.model.ChoiceIntent
+import com.zhizhu.zhicode.compose.model.PermissionMode
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
+import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.AgentProgressCard
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
@@ -108,6 +112,7 @@ internal fun ChatPage(
             // 组键由界面按 toolId 推导（见 ToolGrouping），所以这里直接把它交给 VM 
             onToggleGroup = viewModel::toggleGroupExpanded,
             onToggleThinking = viewModel::toggleThinking,
+            onToggleBlockThinking = viewModel::toggleBlockThinking,
             onMessageActions = viewModel::showMessageActions,
             // 单个工具的 ⋯ 菜单里选中了一项：动作作用在某一行上，所以把 toolId 一起传下去。
             onToolAction = { item, toolId, label -> viewModel.applyToolAction(item.id, toolId, label) },
@@ -161,10 +166,55 @@ internal fun ChatPage(
                 FloatingAgentStatus(
                     status = state.workingStatus.orEmpty(),
                     tasks = state.tasks,
+                    isPlanMode = state.permissionMode == PermissionMode.PLAN,
                     onExpand = viewModel::openTaskList,
                     wide = wide,
                     glass = glass,
                 )
+            }
+
+            AnimatedVisibility(
+                visible = state.planApproval != null,
+                enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } +
+                    fadeIn(ZhiMotion.fadeInSpec),
+                exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } +
+                    fadeOut(ZhiMotion.fadeOutSpec),
+            ) {
+                rememberLastNonNull(state.planApproval)?.let { plan ->
+                    PlanApprovalDock(
+                        plan = plan,
+                        wide = wide,
+                        glass = glass,
+                        onApprove = { viewModel.resolvePlan(true) },
+                        onReviseWithFeedback = viewModel::resolvePlanWithFeedback,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = state.dockQuestion != null,
+                enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } +
+                    fadeIn(ZhiMotion.fadeInSpec),
+                exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } +
+                    fadeOut(ZhiMotion.fadeOutSpec),
+            ) {
+                rememberLastNonNull(state.dockQuestion)?.let { question ->
+                    QuestionDock(
+                        picker = question,
+                        wide = wide,
+                        glass = glass,
+                        onSubmitAnswer = { indices, freeForm ->
+                            if (question.intent == ChoiceIntent.QUESTION) {
+                                viewModel.submitQuestionDockAnswer(indices, freeForm)
+                            } else if (freeForm.isNotBlank()) {
+                                viewModel.onSubmitFreeForm(freeForm)
+                            } else {
+                                viewModel.onSubmitSelection(indices)
+                            }
+                        },
+                        onDismiss = viewModel::closeChoicePicker,
+                    )
+                }
             }
 
             MessageBar(
@@ -200,6 +250,7 @@ private val MinFloatingInset = 72.dp
 private fun FloatingAgentStatus(
     status: String,
     tasks: List<AgentTask>,
+    isPlanMode: Boolean,
     onExpand: () -> Unit,
     wide: Boolean,
     glass: Glass,
@@ -217,6 +268,7 @@ private fun FloatingAgentStatus(
             tasks = tasks,
             onExpand = onExpand,
             embedded = true,
+            isPlanMode = isPlanMode,
         )
     }
 }

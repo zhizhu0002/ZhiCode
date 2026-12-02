@@ -79,9 +79,13 @@ fun ZhiMarkdown(
     val tokens = LocalSkinTokens.current
     val inlineStyles = rememberInlineStyles(bodyFontSize)
     val split = remember(source, streaming) { splitForStreaming(source, streaming) }
-    // 流式尾部会不断变化，不能写进进程级缓存；定稿正文则跨 LazyColumn 回收
+    val streamParser = remember { StreamingMarkdownParser() }
     val blocks = remember(split.settled, streaming) {
-        if (streaming) parseMarkdown(split.settled) else MarkdownBlockCache.getOrParse(split.settled)
+        if (streaming) streamParser.parseIncremental(split.settled, freezePrefix = split.tail.isNotEmpty())
+        else {
+            streamParser.reset()
+            MarkdownBlockCache.getOrParse(split.settled)
+        }
     }
 
     val fadeRate = remember { TailFadeRate() }
@@ -161,8 +165,44 @@ private object MarkdownBlockCache {
     }
 }
 
-/** 短于这个长度就不切。 */
-private const val MinSettledChars = 512
+/** 流式增量 Markdown 解析器：已越过块边界的前缀永久冻结，只解析新增段落。 */
+internal class StreamingMarkdownParser {
+    private var settledPrefix: String = ""
+    private var settledBlocks: List<MdBlock> = emptyList()
+
+    fun parseIncremental(settled: String, freezePrefix: Boolean = true): List<MdBlock> {
+        if (settled.isEmpty()) {
+            reset()
+            return emptyList()
+        }
+        if (settled == settledPrefix) return settledBlocks
+        if (settledPrefix.isNotEmpty() && settled.length > settledPrefix.length && settled.startsWith(settledPrefix)) {
+            val delta = settled.substring(settledPrefix.length)
+            val combined = settledBlocks + parseMarkdown(delta)
+            if (freezePrefix) {
+                settledBlocks = combined
+                settledPrefix = settled
+            }
+            return combined
+        }
+        val parsed = parseMarkdown(settled)
+        if (freezePrefix) {
+            settledPrefix = settled
+            settledBlocks = parsed
+        } else {
+            reset()
+        }
+        return parsed
+    }
+
+    fun reset() {
+        settledPrefix = ""
+        settledBlocks = emptyList()
+    }
+}
+
+/** 切分门槛。 */
+private const val MinSettledChars = 256
 
 private fun splitForStreaming(source: String, streaming: Boolean): MdStreamSplit {
     if (!streaming) return MdStreamSplit(source, "")

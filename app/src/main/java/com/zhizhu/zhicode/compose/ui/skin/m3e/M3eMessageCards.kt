@@ -1101,7 +1101,7 @@ private fun M3eToolStatusGlyph(activity: ToolActivity) {
 
 /** 工具行右侧的「更多操作」菜单。 */
 @Composable
-private fun M3eToolActionMenu(flags: ToolActions.ToolActionFlags, onAction: (String) -> Unit) {
+internal fun M3eToolActionMenu(flags: ToolActions.ToolActionFlags, onAction: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val items = remember(flags, onAction) { ToolActions.options(flags) }
@@ -1113,7 +1113,7 @@ private fun M3eToolActionMenu(flags: ToolActions.ToolActionFlags, onAction: (Str
             color = Color.Transparent,
             contentColor = scheme.onSurfaceVariant,
         ) {
-            Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                 Icon(
                     painter = ZhiIcons.more,
                     contentDescription = "工具操作",

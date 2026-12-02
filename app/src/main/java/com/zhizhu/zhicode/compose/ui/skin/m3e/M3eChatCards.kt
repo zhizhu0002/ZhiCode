@@ -37,6 +37,7 @@ internal val M3eChatCards: ChatCards = ChatCards(
     },
     errorCard = { item -> M3eErrorCard(item) },
     infoCard = { item -> M3eInfoCard(item) },
+    toolActionMenu = { flags, onAction -> M3eToolActionMenu(flags = flags, onAction = onAction) },
     pullToRefresh = { refreshing, onRefresh, topInset, content ->
         M3ePullToRefresh(
             refreshing = refreshing,

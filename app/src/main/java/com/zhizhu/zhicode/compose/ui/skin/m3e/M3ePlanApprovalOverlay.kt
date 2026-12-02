@@ -27,7 +27,7 @@ internal fun M3ePlanApprovalOverlay(
     if (plan == null) return
     var feedback by remember(plan.id, plan.revision) { mutableStateOf("") }
     M3eDialogShell(
-        title = "${plan.title} · revision ${plan.revision}",
+        title = if (plan.title.contains("revision")) plan.title else "${plan.title} · revision ${plan.revision}",
         onDismissRequest = onRevise,
         // 反馈输入框固定在滚动区下方：计划正文可能很长，输入框不该跟着滚走。
         footer = {

@@ -79,6 +79,7 @@ internal fun M3eAgentProgressCard(
     modifier: Modifier = Modifier,
     maxTasks: Int = 2,
     embedded: Boolean = false,
+    isPlanMode: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val contentPadding = if (embedded) {
@@ -106,7 +107,7 @@ internal fun M3eAgentProgressCard(
                 vertical = if (embedded) M3eDimens.RowSpaceV else 10.dp,
             ),
         ) {
-            M3eAgentProgressBody(status = status, tasks = tasks, maxTasks = maxTasks, compact = embedded)
+            M3eAgentProgressBody(status = status, tasks = tasks, maxTasks = maxTasks, compact = embedded, isPlanMode = isPlanMode)
         }
     }
 }
@@ -117,6 +118,7 @@ private fun M3eAgentProgressBody(
     tasks: List<AgentTask>,
     maxTasks: Int,
     compact: Boolean,
+    isPlanMode: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val done = tasks.count { it.state == TaskState.DONE }
@@ -207,7 +209,7 @@ private fun M3eAgentProgressBody(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "计划模式",
+                text = if (isPlanMode) "计划模式" else "当前状态",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )

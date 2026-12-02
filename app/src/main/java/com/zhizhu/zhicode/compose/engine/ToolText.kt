@@ -1,6 +1,7 @@
 package com.zhizhu.zhicode.compose.engine
 
 import android.os.SystemClock
+import com.zhizhu.zhicode.compose.model.ToolKind
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -46,6 +47,7 @@ internal object ToolText {
             "edit", "multiedit" -> "修改文件"
             "write" -> "写入文件"
             "read" -> "读取文件"
+            "find" -> "查找文件"
             "ls", "list" -> "列出文件"
             "androidintent" -> "手机操作"
             else -> name
@@ -69,11 +71,34 @@ internal object ToolText {
                 startsWithAt(output, start, end, "@@") -> return true
                 startsWithAt(output, start, end, "--- ") -> sawMinus = true
                 startsWithAt(output, start, end, "+++ ") -> sawPlus = true
+                isNumberedDiffLine(output, start, end, '+') ||
+                    isNumberedDiffLine(output, start, end, '-') -> return true
             }
             if (end >= n) break
             start = end + 1
         }
         return sawMinus && sawPlus
+    }
+
+    private fun isNumberedDiffLine(text: String, start: Int, end: Int, sign: Char): Boolean {
+        if (end - start < 3 || text[start] != sign) return false
+        var i = start + 1
+        while (i < end && text[i] == ' ') i++
+        var digits = 0
+        while (i < end && text[i].isDigit()) {
+            digits++
+            i++
+        }
+        return digits > 0 && (i == end || text[i] == ' ')
+    }
+
+    /** 跨引擎大小写兼容的工具分类。 */
+    fun kindOf(toolName: String?): ToolKind = when (toolName?.lowercase(Locale.US)) {
+        "grep", "glob", "search", "find" -> ToolKind.SEARCH
+        "read", "readmany", "ls", "list", "tree", "stat" -> ToolKind.READ
+        "edit", "multiedit", "write", "move", "delete", "mkdir", "copy" -> ToolKind.EDIT
+        "bash", "androidshell", "root", "shizuku", "bashtool" -> ToolKind.COMMAND
+        else -> ToolKind.OTHER
     }
 
     /** 区间 `[start, end)` 是否以 [prefix] 开头。 */
@@ -111,7 +136,7 @@ internal object ToolText {
                     }
                 }
             }
-            "grep", "glob" -> shorten(input.optString("pattern", ""), 64)
+            "grep", "glob", "find" -> shorten(input.optString("pattern", ""), 64)
             "tree", "list", "ls" -> shorten(input.optString("path", "."), 72)
             "move" -> shorten(
                 input.optString("source", "") + " → " + input.optString("destination", ""),
@@ -126,13 +151,13 @@ internal object ToolText {
     fun activityHint(name: String?, input: JSONObject?): String {
         if (name == null || input == null) return ""
         val value = when (name.lowercase(Locale.US)) {
-            "read" -> input.optString("file_path", "")
+            "read" -> input.optString("file_path", "").ifEmpty { input.optString("path", "") }
             "readmany" -> {
                 val paths = input.optJSONArray("paths") ?: JSONArray()
                 val first = paths.optString(0, "")
                 if (paths.length() > 1) "$first · +${paths.length() - 1}" else first
             }
-            "grep", "glob" -> {
+            "grep", "glob", "find" -> {
                 val pattern = input.optString("pattern", "")
                 val path = input.optString("path", "")
                 when {
@@ -160,8 +185,8 @@ internal object ToolText {
         var dels = 0
         when (name.lowercase(Locale.US)) {
             "edit" -> {
-                dels += countNonEmptyLines(input.optString("old_string", ""))
-                adds += countNonEmptyLines(input.optString("new_string", ""))
+                dels += countNonEmptyLines(input.optString("old_string", input.optString("oldText", "")))
+                adds += countNonEmptyLines(input.optString("new_string", input.optString("newText", "")))
             }
             "write" -> adds += countNonEmptyLines(input.optString("content", ""))
             "multiedit" -> {

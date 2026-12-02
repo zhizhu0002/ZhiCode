@@ -33,7 +33,39 @@ data class ToolActivity(
     val hint: String = "",
     /** `ReadMany` 这一次读了几个文件（其余工具是 0）。 */
     val readRequests: Int = 0,
+    /** Pi 正在流式生成工具参数（尚未进入执行）。 */
+    val streamingArgs: Boolean = false,
 )
+
+/** 对话步内部按真实事件序排列的内容块。 */
+sealed interface ChatBlock {
+    val id: String
+
+    data class Thinking(
+        override val id: String,
+        val text: String,
+        val streaming: Boolean = false,
+        val elapsedMs: Long = -1L,
+        val startedAtMs: Long = 0L,
+        val redacted: Boolean = false,
+        val expandedOverride: Boolean? = null,
+        val isPlaceholder: Boolean = false,
+    ) : ChatBlock {
+        val expanded: Boolean
+            get() = expandedOverride ?: streaming
+    }
+
+    data class Text(
+        override val id: String,
+        val text: String,
+        val streaming: Boolean = false,
+    ) : ChatBlock
+
+    data class Tool(
+        override val id: String,
+        val activity: ToolActivity,
+    ) : ChatBlock
+}
 
 data class ChatImage(
     /** base64（不带 `data:` 前缀，与引擎写进会话数据库的形态一致）。 */
@@ -67,9 +99,60 @@ data class ChatItem(
     /** 本轮从提问到完成的耗时（毫秒，< 0 表示未知）。 */
     val elapsedMs: Long = -1L,
     val quietContext: Boolean = false,
+    /** Pi 原生有序内容块；非空时优先按真实事件流顺序渲染。 */
+    val blocks: List<ChatBlock> = emptyList(),
 ) {
     val thinkingExpanded: Boolean
         get() = thinkingExpandedOverride ?: (streaming && body.isEmpty() && thinking.isNotBlank())
+
+    /** 返回兼容旧字段与新 Pi 块的统一有序内容块列表。 */
+    fun effectiveBlocks(): List<ChatBlock> {
+        if (blocks.isNotEmpty()) return blocks
+        return when (kind) {
+            ChatKind.ASSISTANT -> buildList {
+                if (thinking.isNotEmpty()) {
+                    add(
+                        ChatBlock.Thinking(
+                            id = "$id-thinking",
+                            text = thinking,
+                            streaming = streaming && body.isEmpty(),
+                            expandedOverride = thinkingExpandedOverride,
+                        ),
+                    )
+                }
+                if (body.isNotEmpty()) {
+                    add(ChatBlock.Text(id = "$id-text", text = body, streaming = streaming))
+                }
+            }
+            ChatKind.TOOL_GROUP -> tools.mapIndexed { idx, tool ->
+                ChatBlock.Tool(id = tool.id.ifBlank { "$id-tool-$idx" }, activity = tool)
+            }
+            else -> emptyList()
+        }
+    }
+
+    fun allTools(): List<ToolActivity> {
+        if (blocks.isEmpty()) return tools
+        val fromBlocks = blocks.mapNotNull { (it as? ChatBlock.Tool)?.activity }
+        return if (fromBlocks.isNotEmpty()) fromBlocks else tools
+    }
+
+    fun findTool(toolId: String): ToolActivity? =
+        allTools().firstOrNull { it.id == toolId }
+
+    fun displayBody(): String {
+        if (blocks.isEmpty()) return body
+        return blocks.filterIsInstance<ChatBlock.Text>()
+            .joinToString("\n\n") { it.text }
+            .ifBlank { body }
+    }
+
+    fun displayThinking(): String {
+        if (blocks.isEmpty()) return thinking
+        return blocks.filterIsInstance<ChatBlock.Thinking>()
+            .joinToString("\n\n") { it.text }
+            .ifBlank { thinking }
+    }
 }
 
 data class SessionSummary(
@@ -207,12 +290,17 @@ data class ChoicePickerState(
     val cancelLabel: String = "取消",
     /** 长按动作菜单要**锚**到哪一项（消息 id / 会话 id）。 */
     val anchorId: String? = null,
-
+    val questionStepIndex: Int = 0,
+    val questionTotalSteps: Int = 0,
 ) {
     /** 是否按**贴住长按项的下拉菜单**渲染，而不是居中对话框。 */
     val isActionMenu: Boolean
         get() = anchorId != null &&
             (intent == ChoiceIntent.MESSAGE_ACTION || intent == ChoiceIntent.SESSION_ACTION)
+
+    /** 是否由输入栏上方内嵌交互 Dock 承载。 */
+    val isInlineDock: Boolean
+        get() = intent == ChoiceIntent.QUESTION || intent == ChoiceIntent.PLAN_GOAL
 }
 
 enum class ChoiceIntent {
@@ -604,6 +692,9 @@ data class WorkspaceUiState(
             sessionRestoreFailed -> "会话恢复失败，请重新打开"
             else -> null
         }
+
+    val dockQuestion: ChoicePickerState?
+        get() = choicePicker?.takeIf { it.isInlineDock }
 
     val contextFraction: Float
         get() = if (contextWindow <= 0) 0f else (contextTokens.toFloat() / contextWindow).coerceIn(0f, 1f)

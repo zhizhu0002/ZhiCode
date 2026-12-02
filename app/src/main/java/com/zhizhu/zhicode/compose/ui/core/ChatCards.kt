@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import com.zhizhu.zhicode.compose.model.ChatItem
+import com.zhizhu.zhicode.compose.model.ToolActions
 
 /**
  * 对话流里**卡片层**的插槽契约。
@@ -60,6 +61,11 @@ class ChatCards(
     val errorCard: @Composable (item: ChatItem) -> Unit,
     /** 提示卡。 */
     val infoCard: @Composable (item: ChatItem) -> Unit,
+    /** 工具行右侧的皮肤原生操作菜单。 */
+    val toolActionMenu: @Composable (
+        flags: ToolActions.ToolActionFlags,
+        onAction: (String) -> Unit,
+    ) -> Unit = { _, _ -> },
     /**
      * 下拉刷新容器（**包住整个列表**，不是叶子）。
      *

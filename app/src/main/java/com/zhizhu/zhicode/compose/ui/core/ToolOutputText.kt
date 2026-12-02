@@ -4,9 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -14,12 +18,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import java.util.LinkedHashMap
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 
@@ -43,16 +51,51 @@ private val OutputWindowMaxHeight = 360.dp
 
 @Composable
 fun DiffLines(diff: String) {
-    OutputWindow(text = diff, diffMode = true)
+    if (diff.isEmpty()) return
+    var showAll by remember(diff) { mutableStateOf(false) }
+    val parsed = remember(diff) { parseDiffLines(diff) }
+    val visibleCount = if (showAll) parsed.size else minOf(parsed.size, MaxRenderedLines)
+    val hidden = parsed.size - visibleCount
+    val gutterWidth = remember(parsed) {
+        val maxDigits = parsed.maxOfOrNull {
+            if (it.kind == DiffLineKind.ELLIPSIS) 0 else it.lineNumber.length
+        } ?: 2
+        (maxOf(2, maxDigits) * 7 + 12).dp
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = OutputWindowMaxHeight),
+        userScrollEnabled = visibleCount > LinesPerChunk,
+    ) {
+        val chunkCount = (visibleCount + LinesPerChunk - 1) / LinesPerChunk
+        items(
+            count = chunkCount,
+            key = { chunk -> "diff-chunk-$chunk" },
+        ) { chunk ->
+            val first = chunk * LinesPerChunk
+            val last = minOf(first + LinesPerChunk, visibleCount)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                for (i in first until last) {
+                    DiffRowView(row = parsed[i], gutterWidth = gutterWidth)
+                }
+            }
+        }
+    }
+
+    if (hidden > 0) {
+        MoreLinesRow(hidden = hidden, onClick = { showAll = true })
+    }
 }
 
 @Composable
 fun OutputLines(text: String) {
-    OutputWindow(text = text, diffMode = false)
+    OutputWindow(text = text)
 }
 
 @Composable
-private fun OutputWindow(text: String, diffMode: Boolean) {
+private fun OutputWindow(text: String) {
     if (text.isEmpty()) return
 
     var showAll by remember(text) { mutableStateOf(false) }
@@ -80,11 +123,7 @@ private fun OutputWindow(text: String, diffMode: Boolean) {
                         clippedLine = window.clippedLine,
                         clippedEnd = window.clippedEnd,
                     )
-                    if (diffMode) {
-                        DiffLine(line)
-                    } else {
-                        LineText(text = line, color = tokens.onSurface)
-                    }
+                    LineText(text = line, color = tokens.onSurface)
                 }
             }
         }
@@ -95,27 +134,220 @@ private fun OutputWindow(text: String, diffMode: Boolean) {
     }
 }
 
-@Composable
-private fun DiffLine(line: String) {
-    val tokens = LocalSkinTokens.current
-    val (foreground, background) = when {
-        line.startsWith("+++") || line.startsWith("---") ->
-            tokens.onSurfaceVariant to Color.Transparent
-        line.startsWith("+") -> ZhiColors.green() to ZhiColors.greenContainer()
-        line.startsWith("-") -> ZhiColors.red() to ZhiColors.redContainer()
-        line.startsWith("@@") -> tokens.primary to Color.Transparent
-        line.startsWith("diff ") || line.startsWith("index ") || line.startsWith("new file") ->
-            tokens.onSurfaceVariant to Color.Transparent
-        else -> tokens.onSurface to Color.Transparent
+internal enum class DiffLineKind { CONTEXT, ADD, DEL, HUNK, META, ELLIPSIS }
+
+internal data class ParsedDiffLine(
+    val lineNumber: String,
+    val marker: Char,
+    val code: String,
+    val kind: DiffLineKind,
+)
+
+private val UNIFIED_HUNK_REGEX = Regex("""^@@\s*-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s*@@""")
+
+internal fun parseDiffLines(diff: String): List<ParsedDiffLine> {
+    if (diff.isEmpty()) return emptyList()
+    var inUnifiedDiff = false
+    var oldLine = -1
+    var newLine = -1
+    return buildList {
+        for (raw in diff.lineSequence()) {
+            val line = raw.trimEnd('\r')
+            when {
+                line.startsWith("diff ") || line.startsWith("index ") ||
+                    line.startsWith("new file") || line.startsWith("deleted file") ||
+                    line.startsWith("--- ") || line.startsWith("+++ ") -> {
+                    inUnifiedDiff = true
+                    add(ParsedDiffLine("", ' ', line, DiffLineKind.META))
+                }
+                line.startsWith("@@") -> {
+                    inUnifiedDiff = true
+                    val m = UNIFIED_HUNK_REGEX.find(line)
+                    if (m != null) {
+                        oldLine = m.groupValues[1].toIntOrNull() ?: -1
+                        newLine = m.groupValues[2].toIntOrNull() ?: -1
+                    }
+                    add(ParsedDiffLine("", ' ', line, DiffLineKind.HUNK))
+                }
+                line.startsWith("\\ No newline") -> {
+                    add(ParsedDiffLine("", ' ', line, DiffLineKind.META))
+                }
+                !inUnifiedDiff && line.trim() == "..." -> {
+                    add(ParsedDiffLine("···", ' ', "", DiffLineKind.ELLIPSIS))
+                }
+                !inUnifiedDiff -> {
+                    val piParsed = tryParsePiNumberedDiffLine(line)
+                    if (piParsed != null) {
+                        add(piParsed)
+                    } else {
+                        add(parseUnifiedBodyLine(line, oldLine, newLine).also {
+                            if (it.kind == DiffLineKind.ADD && newLine > 0) newLine++
+                            else if (it.kind == DiffLineKind.DEL && oldLine > 0) oldLine++
+                            else if (it.kind == DiffLineKind.CONTEXT) {
+                                if (oldLine > 0) oldLine++
+                                if (newLine > 0) newLine++
+                            }
+                        })
+                    }
+                }
+                else -> {
+                    val parsed = parseUnifiedBodyLine(line, oldLine, newLine)
+                    when (parsed.kind) {
+                        DiffLineKind.ADD -> if (newLine > 0) newLine++
+                        DiffLineKind.DEL -> if (oldLine > 0) oldLine++
+                        DiffLineKind.CONTEXT -> {
+                            if (oldLine > 0) oldLine++
+                            if (newLine > 0) newLine++
+                        }
+                        else -> Unit
+                    }
+                    add(parsed)
+                }
+            }
+        }
     }
-    LineText(
-        text = line,
-        color = foreground,
+}
+
+private fun tryParsePiNumberedDiffLine(line: String): ParsedDiffLine? {
+    if (line.isEmpty()) return null
+    val sign = line[0]
+    if (sign != '+' && sign != '-' && sign != ' ') return null
+    var i = 1
+    while (i < line.length && line[i] == ' ') i++
+    val digitStart = i
+    while (i < line.length && line[i].isDigit()) i++
+    if (i == digitStart) return null
+    if (i < line.length && line[i] != ' ') return null
+    val num = line.substring(digitStart, i)
+    val code = if (i < line.length) line.substring(i + 1) else ""
+    val kind = when (sign) {
+        '+' -> DiffLineKind.ADD
+        '-' -> DiffLineKind.DEL
+        else -> DiffLineKind.CONTEXT
+    }
+    return ParsedDiffLine(lineNumber = num, marker = sign, code = code, kind = kind)
+}
+
+private fun parseUnifiedBodyLine(line: String, oldLine: Int, newLine: Int): ParsedDiffLine = when {
+    line.startsWith("+") -> ParsedDiffLine(
+        lineNumber = if (newLine > 0) newLine.toString() else "",
+        marker = '+',
+        code = line.substring(1),
+        kind = DiffLineKind.ADD,
+    )
+    line.startsWith("-") -> ParsedDiffLine(
+        lineNumber = if (oldLine > 0) oldLine.toString() else "",
+        marker = '-',
+        code = line.substring(1),
+        kind = DiffLineKind.DEL,
+    )
+    line.startsWith(" ") -> ParsedDiffLine(
+        lineNumber = if (newLine > 0) newLine.toString() else "",
+        marker = ' ',
+        code = line.substring(1),
+        kind = DiffLineKind.CONTEXT,
+    )
+    else -> ParsedDiffLine(
+        lineNumber = "",
+        marker = ' ',
+        code = line,
+        kind = DiffLineKind.CONTEXT,
+    )
+}
+
+@Composable
+private fun DiffRowView(row: ParsedDiffLine, gutterWidth: Dp) {
+    val tokens = LocalSkinTokens.current
+    if (row.kind == DiffLineKind.META || row.kind == DiffLineKind.HUNK) {
+        val color = if (row.kind == DiffLineKind.HUNK) tokens.primary else tokens.onSurfaceVariant
+        val bg = if (row.kind == DiffLineKind.HUNK) tokens.primary.copy(alpha = 0.08f) else Color.Transparent
+        BasicText(
+            text = row.code.ifEmpty { " " },
+            style = TextStyle(
+                color = color,
+                fontSize = tokens.labelSize,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (row.kind == DiffLineKind.HUNK) FontWeight.Medium else FontWeight.Normal,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bg)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        return
+    }
+    if (row.kind == DiffLineKind.ELLIPSIS) {
+        BasicText(
+            text = "  ···",
+            style = TextStyle(
+                color = tokens.onSurfaceVariant.copy(alpha = 0.65f),
+                fontSize = tokens.labelSize,
+                fontFamily = FontFamily.Monospace,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 1.dp),
+        )
+        return
+    }
+
+    val (foreground, background, markerColor) = when (row.kind) {
+        DiffLineKind.ADD -> Triple(ZhiColors.green(), ZhiColors.greenContainer(), ZhiColors.green())
+        DiffLineKind.DEL -> Triple(ZhiColors.red(), ZhiColors.redContainer(), ZhiColors.red())
+        else -> Triple(tokens.onSurface, Color.Transparent, tokens.onSurfaceVariant.copy(alpha = 0.4f))
+    }
+    val lineNumColor = when (row.kind) {
+        DiffLineKind.ADD -> ZhiColors.green().copy(alpha = 0.75f)
+        DiffLineKind.DEL -> ZhiColors.red().copy(alpha = 0.75f)
+        else -> tokens.onSurfaceVariant.copy(alpha = 0.55f)
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(background)
-            .padding(horizontal = 8.dp),
-    )
+            .padding(vertical = 0.5.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (row.lineNumber.isNotEmpty()) {
+            BasicText(
+                text = row.lineNumber,
+                style = TextStyle(
+                    color = lineNumColor,
+                    fontSize = tokens.labelSize,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.End,
+                ),
+                modifier = Modifier
+                    .width(gutterWidth)
+                    .padding(end = 6.dp),
+            )
+        } else {
+            Box(modifier = Modifier.width(8.dp))
+        }
+        BasicText(
+            text = row.marker.toString(),
+            style = TextStyle(
+                color = markerColor,
+                fontSize = tokens.labelSize,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            ),
+            modifier = Modifier.width(12.dp),
+        )
+        BasicText(
+            text = row.code.ifEmpty { " " },
+            style = TextStyle(
+                color = foreground,
+                fontSize = tokens.labelSize,
+                fontFamily = FontFamily.Monospace,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+        )
+    }
 }
 
 /**

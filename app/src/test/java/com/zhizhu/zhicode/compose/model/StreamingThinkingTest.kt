@@ -23,4 +23,45 @@ class StreamingThinkingTest {
         val opened = closed.copy(thinkingExpandedOverride = true)
         assertTrue(opened.copy(body = "Answer", streaming = false).thinkingExpanded)
     }
+
+    @Test
+    fun placeholderThinkingBlockStartsExpandedAndAutoCollapsesWhenFinished() {
+        val placeholder = ChatBlock.Thinking(
+            id = "tb-1",
+            text = "",
+            streaming = true,
+            startedAtMs = 100L,
+            isPlaceholder = true,
+        )
+        assertTrue(placeholder.expanded)
+
+        val live = placeholder.copy(text = "先分析问题", isPlaceholder = false)
+        assertTrue(live.expanded)
+
+        val collapsed = live.copy(streaming = false, elapsedMs = 850L)
+        assertFalse(collapsed.expanded)
+
+        val manuallyReopened = collapsed.copy(expandedOverride = true)
+        assertTrue(manuallyReopened.expanded)
+    }
+
+    @Test
+    fun timelineEmitsImmediatePlaceholderThinkingNode() {
+        val item = ChatItem(
+            id = "a-live",
+            kind = ChatKind.ASSISTANT,
+            streaming = true,
+            blocks = listOf(
+                ChatBlock.Thinking(
+                    id = "tb-live",
+                    text = "",
+                    streaming = true,
+                    startedAtMs = 42L,
+                    isPlaceholder = true,
+                ),
+            ),
+        )
+        val nodes = TurnLayout.timeline(listOf(item))
+        assertTrue(nodes.size == 1 && nodes[0] is TurnLayout.TimelineNode.Thinking)
+    }
 }

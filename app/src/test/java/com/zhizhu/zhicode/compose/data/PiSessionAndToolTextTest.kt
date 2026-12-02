@@ -1,0 +1,120 @@
+package com.zhizhu.zhicode.compose.data
+
+import com.zhizhu.zhicode.compose.engine.ToolText
+import com.zhizhu.zhicode.compose.model.ChatBlock
+import com.zhizhu.zhicode.compose.model.ChatKind
+import com.zhizhu.zhicode.compose.model.ToolKind
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PiSessionAndToolTextTest {
+
+    @Test
+    fun `ToolText handles pi lowercase tools find path oldText newText and numbered diff`() {
+        assertEquals("查找文件", ToolText.userFacingName("find"))
+        assertEquals(ToolKind.SEARCH, ToolText.kindOf("find"))
+        assertEquals(ToolKind.READ, ToolText.kindOf("read"))
+        assertEquals(ToolKind.EDIT, ToolText.kindOf("edit"))
+        assertEquals(ToolKind.COMMAND, ToolText.kindOf("bash"))
+
+        val readInput = JSONObject().put("path", "src/Main.kt")
+        assertEquals("src/Main.kt", ToolText.activityHint("read", readInput))
+
+        val editInput = JSONObject()
+            .put("path", "src/Main.kt")
+            .put("oldText", "a\nb")
+            .put("newText", "c\nd\ne")
+        assertEquals(3 to 2, ToolText.delta("edit", editInput))
+        assertTrue(ToolText.isFileDiff("edit", "-12 a\n+12 b"))
+    }
+
+    @Test
+    fun `SessionReader restores ordered blocks and backfills post-result tool_diff`() {
+        val longThinking = "思".repeat(3000)
+        val rows = listOf(
+            JSONObject()
+                .put("seq", 1L)
+                .put("type", "message")
+                .put("role", "assistant")
+                .put(
+                    "content",
+                    JSONArray()
+                        .put(JSONObject().put("type", "thinking").put("thinking", longThinking).put("elapsed_ms", 850L))
+                        .put(JSONObject().put("type", "text").put("text", "准备修改"))
+                        .put(
+                            JSONObject()
+                                .put("type", "tool_use")
+                                .put("id", "call-1")
+                                .put("name", "edit")
+                                .put("input", JSONObject().put("path", "app/Foo.kt")),
+                        )
+                        .put(JSONObject().put("type", "thinking").put("thinking", "").put("redacted", true).put("elapsed_ms", 200L)),
+                ),
+            // 故意让 tool_result 先于 tool_diff（覆盖旧版本落盘顺序）
+            JSONObject()
+                .put("seq", 2L)
+                .put("type", "message")
+                .put("role", "user")
+                .put(
+                    "content",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("type", "tool_result")
+                            .put("tool_use_id", "call-1")
+                            .put("content", "Successfully replaced")
+                            .put("is_error", false)
+                            .put("exit_code", 0)
+                            .put("duration_ms", 310L),
+                    ),
+                ),
+            JSONObject()
+                .put("seq", 3L)
+                .put("type", "tool_diff")
+                .put(
+                    "payload",
+                    JSONObject()
+                        .put("tool_use_id", "call-1")
+                        .put("additions", 2)
+                        .put("deletions", 1)
+                        .put("diff", "-10 old\n+10 new\n+11 extra"),
+                ),
+            JSONObject()
+                .put("seq", 4L)
+                .put("type", "context_compaction")
+                .put("payload", JSONObject().put("automatic", true).put("kept_messages", 6)),
+        )
+
+        val items = SessionReader.transcriptOf("sess-1", rows)
+        assertEquals(2, items.size)
+
+        val assistant = items[0]
+        assertEquals(ChatKind.ASSISTANT, assistant.kind)
+        assertEquals(4, assistant.blocks.size)
+
+        val think0 = assistant.blocks[0] as ChatBlock.Thinking
+        assertEquals(3000, think0.text.length)
+        assertEquals(850L, think0.elapsedMs)
+
+        val text1 = assistant.blocks[1] as ChatBlock.Text
+        assertEquals("准备修改", text1.text)
+
+        val toolBlock = assistant.blocks[2] as ChatBlock.Tool
+        assertTrue(toolBlock.activity.completed)
+        assertEquals(310L, toolBlock.activity.elapsedMs)
+        assertEquals(2, toolBlock.activity.additions)
+        assertEquals(1, toolBlock.activity.deletions)
+        assertTrue(toolBlock.activity.diff.contains("+10 new"))
+        assertTrue(assistant.editedFiles.contains("app/Foo.kt"))
+
+        val redactedThink = assistant.blocks[3] as ChatBlock.Thinking
+        assertTrue(redactedThink.redacted)
+
+        val compaction = items[1]
+        assertEquals(ChatKind.INFO, compaction.kind)
+        assertTrue(compaction.body.contains("自动压缩"))
+        assertTrue(compaction.body.contains("6"))
+    }
+}
