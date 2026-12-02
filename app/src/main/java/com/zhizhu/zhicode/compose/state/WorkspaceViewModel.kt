@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -82,6 +83,9 @@ import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiPluginRuntime
 import com.zhizhu.zhicode.pi.PiPluginStore
 import com.zhizhu.zhicode.pi.PiProviderPreset
+import com.zhizhu.zhicode.pi.PiSubscription
+import com.zhizhu.zhicode.pi.PiSubscriptionLogin
+import com.zhizhu.zhicode.pi.PiSubscriptionRuntime
 import com.zhizhu.zhicode.pi.PiThinkingLevel
 import com.zhizhu.zhicode.pi.clampThinkingLevel
 import com.zhizhu.zhicode.pi.resolveSupportedThinkingLevels
@@ -179,6 +183,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -3494,7 +3499,128 @@ class WorkspaceViewModel(
         }
     }
 
-    fun closeApiConfig() = _state.update { it.copy(apiConfig = null) }
+    private var subscriptionJob: Job? = null
+    private var subscriptionRun = 0L
+    @Volatile private var subscriptionInput: OutputStream? = null
+
+    fun closeApiConfig() {
+        cancelPiSubscriptionLogin()
+        _state.update { it.copy(apiConfig = null) }
+    }
+
+    fun startPiSubscriptionLogin(provider: PiSubscription) {
+        cancelPiSubscriptionLogin()
+        val run = subscriptionRun
+        _state.update { it.copy(apiConfig = it.apiConfig?.copy(subscriptionLogin = PiSubscriptionLogin(provider))) }
+        subscriptionJob = viewModelScope.launch {
+            try {
+                val catalog = PiSubscriptionRuntime.login(
+                    context = getApplication(),
+                    provider = provider,
+                    onInput = { subscriptionInput = it },
+                    onEvent = { event ->
+                        viewModelScope.launch progress@{
+                            if (run != subscriptionRun) return@progress
+                            val previous = _state.value.apiConfig?.subscriptionLogin ?: return@progress
+                            _state.update { it.copy(apiConfig = it.apiConfig?.copy(subscriptionLogin = event)) }
+                            if (event.url.isNotBlank() && previous.url != event.url) openPiSubscriptionBrowser()
+                        }
+                    },
+                )
+                withContext(Dispatchers.IO) { ApiConfigStore.saveSubscription(getApplication(), provider, catalog) }
+                refreshSubscriptionProfiles(provider.title + " 已登录")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { s ->
+                    val login = s.apiConfig?.subscriptionLogin ?: return@update s
+                    s.copy(apiConfig = s.apiConfig.copy(subscriptionLogin = login.copy(
+                        error = error.message ?: "登录失败，请重试",
+                        url = "",
+                        deviceCode = "",
+                        needsCode = false,
+                    )))
+                }
+            } finally {
+                if (run == subscriptionRun) subscriptionInput = null
+            }
+        }
+    }
+
+    fun cancelPiSubscriptionLogin() {
+        subscriptionRun++
+        subscriptionJob?.cancel()
+        subscriptionJob = null
+        runCatching { subscriptionInput?.close() }
+        subscriptionInput = null
+        _state.update { it.copy(apiConfig = it.apiConfig?.copy(subscriptionLogin = null)) }
+    }
+
+    fun openPiSubscriptionBrowser() {
+        val login = _state.value.apiConfig?.subscriptionLogin ?: return
+        val url = Uri.parse(login.url)
+        if (url.scheme != "https" || url.host.isNullOrBlank()) return
+        val app = getApplication<Application>()
+        if (login.deviceCode.isNotBlank()) {
+            app.getSystemService(ClipboardManager::class.java)
+                ?.setPrimaryClip(ClipData.newPlainText("设备授权码", login.deviceCode))
+        }
+        runCatching {
+            app.startActivity(Intent(Intent.ACTION_VIEW, url)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            _state.update { it.copy(message = "无法打开系统浏览器", messageIsError = true) }
+        }
+    }
+
+    fun submitPiSubscriptionCode(code: String) {
+        val answer = code.trim()
+        if (answer.isEmpty() || answer.any { it == '\r' || it == '\n' }) return
+        val input = subscriptionInput ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                input.write((answer + "\n").toByteArray(Charsets.UTF_8))
+                input.flush()
+            }
+        }
+    }
+
+    fun logoutPiSubscription(profile: ApiProfile) {
+        val provider = profile.subscription ?: return
+        if (subscriptionJob?.isActive == true) return
+        subscriptionJob = viewModelScope.launch {
+            try {
+                PiSubscriptionRuntime.logout(getApplication(), provider)
+                withContext(Dispatchers.IO) { ApiConfigStore.delete(getApplication(), profile.id).getOrThrow() }
+                refreshSubscriptionProfiles(provider.title + " 已退出登录")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(message = error.message ?: "退出登录失败", messageIsError = true) }
+            }
+        }
+    }
+
+    private suspend fun refreshSubscriptionProfiles(message: String) = withContext(Dispatchers.IO) {
+        val loaded = ApiConfigStore.read(getApplication())
+        _state.update { s ->
+            val current = s.apiConfig
+            val finishingLogin = current?.subscriptionLogin != null
+            s.copy(
+                apiConfig = current?.takeUnless { finishingLogin && it.standalone }?.copy(
+                    profiles = loaded.profiles,
+                    activeId = loaded.activeId,
+                    form = if (finishingLogin) null else current.form,
+                    subscriptionLogin = null,
+                ),
+                message = message,
+                messageIsError = false,
+            )
+        }
+        syncActiveProfile()
+        refreshModelPickerProfiles()
+    }
 
     fun openApiConfigManageFromPicker() {
         _state.update { it.copy(modelPicker = null) }
@@ -4676,9 +4802,10 @@ class WorkspaceViewModel(
         val supported = resolveSupportedThinkingLevels(activeModelCfg).map { it.toUiEffort() }
         val clampedEffort = clampThinkingLevel(activeModelCfg, selectedEffort.toPiLevel()).toUiEffort()
         val window = activeModelCfg?.contextWindow ?: contextWindow
-        val hasKey = profile != null && runCatching {
-            !ApiSettingsStore(getApplication()).resolveProfile(profile.id, null)?.apiKey.isNullOrBlank()
-        }.getOrDefault(false)
+        val hasKey = profile?.subscription?.let { PiSubscriptionRuntime.signedIn(it) }
+            ?: (profile != null && runCatching {
+                !ApiSettingsStore(getApplication()).resolveProfile(profile.id, null)?.apiKey.isNullOrBlank()
+            }.getOrDefault(false))
         return copy(
             profileName = profile?.name ?: "未配置",
             modelProfileId = profile?.id?.takeIf { keepProfileScope },

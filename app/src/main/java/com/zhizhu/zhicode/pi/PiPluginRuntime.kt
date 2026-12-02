@@ -183,68 +183,80 @@ internal class PiPluginRuntime(context: Context) {
         return if (trimmed.isEmpty()) "/root" else ContainerPaths.hostToGuest(trimmed)
     }
 
-    private data class ExecOutput(val exitCode: Int, val output: String)
-
     private fun runContainerCommand(
         guestCwd: String,
         command: List<String>,
         timeoutMs: Long,
         onProgress: (String) -> Unit,
-    ): ExecOutput {
-        val proot = ProotCommand.prootBinary(appContext)
-        val loader = ProotCommand.loaderBinary(appContext)
-        val rootfs = ContainerPaths.rootfsDir()
-        if (!proot.isFile || !loader.isFile || !rootfs.isDirectory) {
-            return ExecOutput(127, "PRoot 或运行环境缺失")
-        }
+    ): ExecOutput = execContainerCommand(appContext, guestCwd, command, timeoutMs, onProgress)
 
-        val extraEnv = mapOf(
-            "GIT_TERMINAL_PROMPT" to "0",
-            "NPM_CONFIG_UPDATE_NOTIFIER" to "false",
-            "NPM_CONFIG_FUND" to "false",
-            "NPM_CONFIG_AUDIT" to "false",
-        )
-        val args = ProotCommand.buildArgs(appContext, guestCwd, command, extraEnv, false)
-        val pb = ProcessBuilder(args)
-        pb.directory(rootfs)
-        pb.redirectErrorStream(true)
-        ProotCommand.applyHostEnv(appContext, pb.environment())
-
-        val proc = pb.start()
-        val ring = ArrayDeque<String>(MAX_OUTPUT_LINES)
-        val readerThread = Thread({
-            runCatching {
-                BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8)).use { reader ->
-                    while (true) {
-                        val raw = reader.readLine() ?: break
-                        val clean = stripAnsi(raw).trim()
-                        if (clean.isEmpty()) continue
-                        synchronized(ring) {
-                            if (ring.size >= MAX_OUTPUT_LINES) ring.removeFirst()
-                            ring.addLast(clean)
-                        }
-                        onProgress(clean)
-                    }
-                }
-            }
-        }, "pi-pkg-out").apply { isDaemon = true; start() }
-
-        val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-        if (!finished) {
-            proc.destroyForcibly()
-            runCatching { readerThread.join(1000L) }
-            return ExecOutput(124, "执行超时（已超过 ${timeoutMs / 1000} 秒）")
-        }
-        runCatching { readerThread.join(1500L) }
-        val text = synchronized(ring) { ring.joinToString("\n") }
-        return ExecOutput(proc.exitValue(), text)
-    }
+    internal data class ExecOutput(val exitCode: Int, val output: String)
 
     companion object {
         private const val CMD_TIMEOUT_MS = 180_000L
         private const val APT_TIMEOUT_MS = 300_000L
         private const val MAX_OUTPUT_LINES = 80
         private val ANSI_REGEX = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+
+        internal fun execContainerCommand(
+            context: Context,
+            guestCwd: String,
+            command: List<String>,
+            timeoutMs: Long,
+            onProgress: (String) -> Unit = {},
+            onStart: ((Process) -> Unit)? = null,
+        ): ExecOutput {
+            val proot = ProotCommand.prootBinary(context)
+            val loader = ProotCommand.loaderBinary(context)
+            val rootfs = ContainerPaths.rootfsDir()
+            if (!proot.isFile || !loader.isFile || !rootfs.isDirectory) {
+                return ExecOutput(127, "PRoot 或运行环境缺失")
+            }
+
+            val extraEnv = mapOf(
+                "GIT_TERMINAL_PROMPT" to "0",
+                "NPM_CONFIG_UPDATE_NOTIFIER" to "false",
+                "NPM_CONFIG_FUND" to "false",
+                "NPM_CONFIG_AUDIT" to "false",
+            )
+            val args = ProotCommand.buildArgs(context, guestCwd, command, extraEnv, false)
+            val pb = ProcessBuilder(args)
+            pb.directory(rootfs)
+            pb.redirectErrorStream(true)
+            ProotCommand.applyHostEnv(context, pb.environment())
+
+            val proc = pb.start()
+            val lines = ArrayDeque<String>(MAX_OUTPUT_LINES)
+            val readerThread = Thread({
+                runCatching {
+                    BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8)).use { reader ->
+                        while (true) {
+                            val raw = reader.readLine() ?: break
+                            val clean = stripAnsi(raw).trim()
+                            if (clean.isEmpty()) continue
+                            synchronized(lines) {
+                                if (lines.size >= MAX_OUTPUT_LINES) lines.removeFirst()
+                                lines.addLast(clean)
+                            }
+                            onProgress(clean)
+                        }
+                    }
+                }
+            }, "pi-cli-out").apply { isDaemon = true; start() }
+
+            try {
+                onStart?.invoke(proc)
+                if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                    return ExecOutput(124, "执行超时（已超过 ${timeoutMs / 1000} 秒）")
+                }
+                readerThread.join(1500L)
+                val text = synchronized(lines) { lines.joinToString("\n") }
+                return ExecOutput(proc.exitValue(), text)
+            } finally {
+                if (proc.isAlive) proc.destroyForcibly()
+                runCatching { proc.outputStream.close() }
+            }
+        }
 
         internal fun stripAnsi(text: String): String = ANSI_REGEX.replace(text, "")
 

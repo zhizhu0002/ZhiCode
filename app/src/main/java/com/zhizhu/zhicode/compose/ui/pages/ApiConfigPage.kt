@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import com.zhizhu.zhicode.compose.ui.ProviderBrandIconBox
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import androidx.compose.runtime.Composable
@@ -58,6 +59,8 @@ import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiProviderPreset
+import com.zhizhu.zhicode.pi.PiSubscription
+import com.zhizhu.zhicode.pi.PiSubscriptionLogin
 import com.zhizhu.zhicode.pi.PiThinkingLevel
 import com.zhizhu.zhicode.pi.resolveSupportedThinkingLevels
 import kotlinx.coroutines.launch
@@ -83,6 +86,11 @@ internal fun ApiConfigPage(
     },
     onUpdateContextAndPrompt: (Boolean, Int, String) -> Unit = { _, _, _ -> },
     onOpenPrompts: () -> Unit = {},
+    onStartSubscription: (PiSubscription) -> Unit,
+    onCancelSubscription: () -> Unit,
+    onOpenSubscriptionBrowser: () -> Unit,
+    onSubmitSubscriptionCode: (String) -> Unit,
+    onLogoutSubscription: (ApiProfile) -> Unit,
 ) {
     if (config == null || (config.standalone && config.form == null)) return
     val form = config.form
@@ -90,6 +98,11 @@ internal fun ApiConfigPage(
     val standalone = config.standalone
     val isFormDirty = form != null && !form.pickingPreset && form.dirty
     var discardDialogOpen by remember { mutableStateOf(false) }
+    var subscriptionPickerOpen by remember(form?.pickingPreset) { mutableStateOf(false) }
+    val closeSubscription: () -> Unit = {
+        subscriptionPickerOpen = false
+        onCancelSubscription()
+    }
 
     LaunchedEffect(isFormDirty) {
         if (!isFormDirty) discardDialogOpen = false
@@ -119,7 +132,9 @@ internal fun ApiConfigPage(
             if (!form.isEditing) {
                 add(SettingsPageKey("api.preset", if (standalone) 0 else 1))
             }
-            if (form.isEditing || !form.pickingPreset) {
+            if (subscriptionPickerOpen) {
+                add(SettingsPageKey("api.subscription", if (standalone) 1 else 2))
+            } else if (form.isEditing || !form.pickingPreset) {
                 val formDepth = when {
                     standalone && form.isEditing -> 0
                     standalone -> 1
@@ -131,6 +146,7 @@ internal fun ApiConfigPage(
         }
     }
     val handleBack: () -> Unit = when {
+        subscriptionPickerOpen -> closeSubscription
         form == null -> onDismiss
         !form.pickingPreset -> requestLeaveForm
         standalone -> onDismiss
@@ -154,6 +170,19 @@ internal fun ApiConfigPage(
                     onDelete = onDelete,
                     onUpdateContextAndPrompt = onUpdateContextAndPrompt,
                     onOpenPrompts = onOpenPrompts,
+                    onLogoutSubscription = onLogoutSubscription,
+                )
+            }
+            "api.subscription" -> ProviderSubPage(
+                title = "使用订阅账号登录",
+                onBack = closeSubscription,
+            ) {
+                SubscriptionPicker(
+                    login = config.subscriptionLogin,
+                    onStart = onStartSubscription,
+                    onOpenBrowser = onOpenSubscriptionBrowser,
+                    onSubmitCode = onSubmitSubscriptionCode,
+                    onCancel = closeSubscription,
                 )
             }
             "api.preset" -> {
@@ -165,6 +194,7 @@ internal fun ApiConfigPage(
                     PresetPickerStep(
                         selectedPresetId = presetDraft.presetId,
                         onPick = { preset -> onApplyPreset(preset) },
+                        onOpenSubscription = { subscriptionPickerOpen = true },
                     )
                 }
             }
@@ -211,6 +241,7 @@ private fun ApiProfileList(
     onDelete: (String) -> Unit,
     onUpdateContextAndPrompt: (Boolean, Int, String) -> Unit,
     onOpenPrompts: () -> Unit,
+    onLogoutSubscription: (ApiProfile) -> Unit,
 ) {
     val scheme = providerColors()
     Column {
@@ -258,18 +289,27 @@ private fun ApiProfileList(
                         }
                     },
                     endActions = {
-                        ProviderIconButton(
-                            icon = ZhiIcons.edit,
-                            description = "编辑",
-                            onClick = { onEdit(profile) },
-                            iconSize = 15.dp,
-                        )
-                        ProviderIconButton(
-                            icon = ZhiIcons.close,
-                            description = "删除",
-                            onClick = { onDelete(profile.id) },
-                            iconSize = 15.dp,
-                        )
+                        if (profile.subscription != null) {
+                            ProviderIconButton(
+                                icon = ZhiIcons.close,
+                                description = "退出登录",
+                                onClick = { onLogoutSubscription(profile) },
+                                iconSize = 15.dp,
+                            )
+                        } else {
+                            ProviderIconButton(
+                                icon = ZhiIcons.edit,
+                                description = "编辑",
+                                onClick = { onEdit(profile) },
+                                iconSize = 15.dp,
+                            )
+                            ProviderIconButton(
+                                icon = ZhiIcons.close,
+                                description = "删除",
+                                onClick = { onDelete(profile.id) },
+                                iconSize = 15.dp,
+                            )
+                        }
                     },
                     onClick = { if (!active) onSelect(profile.id) },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -329,6 +369,72 @@ private fun ApiProfileList(
     }
 }
 
+@Composable
+private fun SubscriptionPicker(
+    login: PiSubscriptionLogin?,
+    onStart: (PiSubscription) -> Unit,
+    onOpenBrowser: () -> Unit,
+    onSubmitCode: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    if (login == null) {
+        ProviderGroup("选择供应商") {
+            PiSubscription.entries.forEach { provider ->
+                ProviderRow(
+                    title = provider.title,
+                    startAction = { ProviderBrandIconBox(icon = provider.icon, name = provider.title, size = 30.dp) },
+                    onClick = { onStart(provider) },
+                )
+            }
+        }
+        return
+    }
+
+    var code by remember(login.provider, login.error) { mutableStateOf("") }
+    val scheme = providerColors()
+    ProviderGroup(login.provider.title) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (login.error != null) {
+                ProviderFieldError(login.error, touched = true)
+            } else {
+                ProviderText(
+                    text = when {
+                        login.authorized -> "正在获取模型…"
+                        login.deviceCode.isNotEmpty() -> "设备授权码  ${login.deviceCode}"
+                        login.url.isNotEmpty() -> "请在浏览器完成授权"
+                        else -> "正在准备授权…"
+                    },
+                    color = scheme.onSurfaceVariant,
+                    fontSize = providerFontSize(small = true),
+                )
+            }
+            if (login.needsCode) {
+                ProviderField(
+                    value = code,
+                    onValueChange = { code = it },
+                    label = "授权码或回调地址",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (code.isNotBlank()) {
+                    ProviderButton("提交授权") {
+                        onSubmitCode(code)
+                        code = ""
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (login.url.isNotBlank()) ProviderButton("打开浏览器", onOpenBrowser)
+                if (login.error != null) ProviderButton("重试") { onStart(login.provider) }
+                ProviderButton(if (login.error != null) "返回" else "取消", onCancel)
+            }
+        }
+    }
+}
+
 private enum class PresetCategoryTab(val id: String, val label: String) {
     ALL("all", "全部"),
     OFFICIAL("official", "官方"),
@@ -337,11 +443,11 @@ private enum class PresetCategoryTab(val id: String, val label: String) {
     AGGREGATOR("aggregator", "聚合 / 三方"),
 }
 
-/** CC Switch 风格预设选择步：最顶部自定义供应商按钮 -> 分隔线 -> 搜索与分类 + 双列预设网格。 */
 @Composable
 private fun PresetPickerStep(
     selectedPresetId: String,
     onPick: (PiProviderPreset) -> Unit,
+    onOpenSubscription: () -> Unit,
 ) {
     val scheme = providerColors()
     val customPreset = remember {
@@ -379,28 +485,19 @@ private fun PresetPickerStep(
             .animateContentSize(animationSpec = skinMotion().sizeSpec),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ProviderCard(
-            modifier = Modifier.fillMaxWidth(),
-            color = if (selectedPresetId == customPreset.id) scheme.primaryContainer else scheme.surfaceContainer,
-        ) {
-            ProviderRow(
-                title = "自定义供应商",
-                summary = "手动配置接口协议、Base URL、API Key 与模型及思考档位",
-                startAction = {
-                    ProviderPlate(icon = ZhiIcons.tune, color = SettingsPlateColors.blue)
-                },
-                endActions = {
-                    ProviderIcon(
-                        painter = ZhiIcons.expand,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                onClick = { onPick(customPreset) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        PresetActionCard(
+            title = "自定义供应商",
+            summary = "手动配置接口协议、Base URL、API Key 与模型及思考档位",
+            icon = ZhiIcons.tune,
+            selected = selectedPresetId == customPreset.id,
+            onClick = { onPick(customPreset) },
+        )
+        PresetActionCard(
+            title = "使用订阅账号登录",
+            summary = "Claude、ChatGPT、GitHub Copilot",
+            icon = ZhiIcons.roleCard,
+            onClick = onOpenSubscription,
+        )
 
         ProviderDivider(modifier = Modifier.padding(vertical = 2.dp))
 
@@ -503,6 +600,37 @@ private fun PresetPickerStep(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PresetActionCard(
+    title: String,
+    summary: String,
+    icon: Painter,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val scheme = providerColors()
+    ProviderCard(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (selected) scheme.primaryContainer else scheme.surfaceContainer,
+    ) {
+        ProviderRow(
+            title = title,
+            summary = summary,
+            startAction = { ProviderPlate(icon = icon, color = SettingsPlateColors.blue) },
+            endActions = {
+                ProviderIcon(
+                    painter = ZhiIcons.expand,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

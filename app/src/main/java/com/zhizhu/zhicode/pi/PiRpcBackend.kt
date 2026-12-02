@@ -1253,6 +1253,7 @@ internal class PiRpcBackend(
             synced.compactionReserveTokens.toString(),
             synced.modelsJsonHash,
             synced.pluginFingerprint,
+            synced.subscriptionRevision.toString(),
             envPairs,
         ).joinToString("\u0000")
     }
