@@ -81,6 +81,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun SettingsPage(
     draft: SettingsDraft?,
     onChange: (SettingsDraft) -> Unit,
+    onToggleAgentRoot: (Boolean) -> Unit,
+    onToggleAgentShizuku: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit,
     /** 「扩展」组的数量摘要（MCP / 技能 / 角色卡）。 */
@@ -147,7 +149,11 @@ fun SettingsPage(
                         )
                     }
                 }
-                item(key = "agent", contentType = "settings-group") { SettingsGroup("Agent 与安全") { AgentSecurityPage(draft, onChange) } }
+                item(key = "agent", contentType = "settings-group") {
+                    SettingsGroup("Agent 与安全") {
+                        AgentSecurityPage(draft, onChange, onToggleAgentRoot, onToggleAgentShizuku)
+                    }
+                }
                 item(key = "extensions", contentType = "settings-group") { SettingsGroup("扩展") { ExtensionsPage(onNavigate, extensions) } }
                 /* 「关于 ZhiCode」单独成组，并**给它一个标题**。 */
                 item(key = "meta", contentType = "settings-group") {
@@ -243,7 +249,12 @@ private fun GeneralPage(
 }
 
 @Composable
-private fun AgentSecurityPage(draft: SettingsDraft, onChange: (SettingsDraft) -> Unit) {
+private fun AgentSecurityPage(
+    draft: SettingsDraft,
+    onChange: (SettingsDraft) -> Unit,
+    onToggleAgentRoot: (Boolean) -> Unit,
+    onToggleAgentShizuku: (Boolean) -> Unit,
+) {
     com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace.countRecompose("AgentSecurityPage")
     /* 这里原本第一项是「Agent 沙箱全权调试」（sandboxAgentFullAccess） */
 
@@ -262,7 +273,7 @@ private fun AgentSecurityPage(draft: SettingsDraft, onChange: (SettingsDraft) ->
     SettingsToggle(
         title = "Agent Root 权限",
         checked = draft.rootExecutionEnabled,
-        onCheckedChange = { onChange(draft.copy(rootExecutionEnabled = it)) },
+        onCheckedChange = onToggleAgentRoot,
         summary = "高风险：需要 Magisk/KernelSU 授权；普通模式仍逐次确认",
         warn = true,
         // 终端字形：这一项开通的正是"在终端里以 root 身份跑命令"。
@@ -274,7 +285,7 @@ private fun AgentSecurityPage(draft: SettingsDraft, onChange: (SettingsDraft) ->
     SettingsToggle(
         title = "Agent Shizuku 权限",
         checked = draft.shizukuExecutionEnabled,
-        onCheckedChange = { onChange(draft.copy(shizukuExecutionEnabled = it)) },
+        onCheckedChange = onToggleAgentShizuku,
         summary = "无 Root 的 shell 身份：pm/am/settings/dumpsys/input 这类系统命令；普通模式仍逐次确认",
         warn = true,
         icon = ZhiIcons.terminal,

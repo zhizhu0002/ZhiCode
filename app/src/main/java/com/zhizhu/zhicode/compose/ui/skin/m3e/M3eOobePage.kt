@@ -298,7 +298,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                             root -> "已启用（su）"
                             perms.rootBinaryPresent -> "检测到 su · 点击申请"
                             else -> "未启用"
-                        }, root) { viewModel.toggleRootFromOobe(!root) }
+                        }, root) { viewModel.setAgentRootExecution(!root) }
                     }
                 }
                 OobeStep.RUNTIME -> {

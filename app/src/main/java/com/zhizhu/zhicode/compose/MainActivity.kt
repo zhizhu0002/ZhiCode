@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.post {
             /* 保活恢复。 */
             val vm = viewModel.also { viewModelCreated = true }
+            vm.refreshAgentShizukuPermission()
             vm.resumeKeepAliveIfEnabled()
             // APK 安装权限被拒绝时，AndroidIntentBridge 会把安装 Intent 暂存起来并跳去系统设置页。
             val pending = runCatching { AndroidIntentBridge.resumePendingApkInstall(this) }
