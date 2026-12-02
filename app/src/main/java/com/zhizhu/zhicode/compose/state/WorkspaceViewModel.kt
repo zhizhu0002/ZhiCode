@@ -2401,7 +2401,6 @@ class WorkspaceViewModel(
                     title = "ZhiCode",
                     body = "",
                     streaming = true,
-                    processSteps = listOf("开始分析请求"),
                 ),
             )
         }
@@ -2443,13 +2442,7 @@ class WorkspaceViewModel(
         _state.update { s ->
             s.copy(
                 transcript = s.transcript.map {
-                    if (it.id != id) it
-                    // 思考预览按 1200 字符上限保留尾部（原版 liveThinking 的做法），
-                    // 否则长思考会把内存和渲染都拖住。
-                    else {
-                        val merged = foldWhitespace(it.thinking + delta)
-                        it.copy(thinking = if (merged.length > THINKING_LIMIT) merged.takeLast(THINKING_LIMIT) else merged)
-                    }
+                    if (it.id == id) it.copy(thinking = (it.thinking + delta).takeLast(THINKING_LIMIT)) else it
                 },
             )
         }
@@ -2981,24 +2974,6 @@ class WorkspaceViewModel(
             )
         }
     }
-
-    /** 思考文本的空白折叠：连续空白合成一个空格（原版 appendCollapsedWhitespace）。 */
-    private fun foldWhitespace(text: String): String {
-        val out = StringBuilder(text.length)
-        var lastSpace = false
-        for (ch in text) {
-            val isSpace = ch == ' ' || ch == '\n' || ch == '\t' || ch == '\r'
-            if (isSpace) {
-                if (!lastSpace) out.append(' ')
-                lastSpace = true
-            } else {
-                out.append(ch)
-                lastSpace = false
-            }
-        }
-        return out.toString()
-    }
-
 
     private fun queuedStatus(count: Int): String =
         if (count <= 1) "已预输入，等待当前回复完成…" else "已预输入 $count 条，等待当前回复完成…"
@@ -7136,7 +7111,7 @@ class WorkspaceViewModel(
     fun toggleThinking(id: String) {
         _state.update { s ->
             s.copy(
-                transcript = s.transcript.map { if (it.id == id) it.copy(thinkingExpanded = !it.thinkingExpanded) else it },
+                transcript = s.transcript.map { if (it.id == id) it.copy(thinkingExpandedOverride = !it.thinkingExpanded) else it },
                 transcriptRevision = s.transcriptRevision + 1,
             )
         }

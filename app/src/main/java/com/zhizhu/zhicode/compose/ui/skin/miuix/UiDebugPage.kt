@@ -444,7 +444,7 @@ private class DebugConversation {
     // ---- 交互：折叠/展开 ----
 
     fun toggleThinking(id: String) {
-        updateMsg(id) { it.copy(thinkingExpanded = !it.thinkingExpanded) }
+        updateMsg(id) { it.copy(thinkingExpandedOverride = !it.thinkingExpanded) }
         note("切换思考内容 · $id")
     }
 
@@ -703,7 +703,7 @@ private fun initialSamples(): List<DebugItem> = listOf(
             """.trimIndent(),
             thinking = "先确认哪些调用点还在用自拟的 280ms/EaseOutCubic，再逐处替换；" +
                 "换完必须重跑守卫，否则可能悄悄放宽了断言。",
-            thinkingExpanded = false,
+            thinkingExpandedOverride = false,
             processSteps = listOf("读取 Animations.kt", "替换 12 处调用点", "编译校验"),
             contextTokens = 18_400,
             contextWindow = 200_000,
@@ -840,7 +840,7 @@ private fun initialSamples(): List<DebugItem> = listOf(
                 "1. 记忆范围是「这一条」还是「这一类」；\n" +
                 "2. 换会话后要不要重置；\n" +
                 "3. 状态放在 ChatItem 上还是单独一张表。",
-            thinkingExpanded = true,
+            thinkingExpandedOverride = true,
             contextTokens = 191_000,
             contextWindow = 200_000,
         ),

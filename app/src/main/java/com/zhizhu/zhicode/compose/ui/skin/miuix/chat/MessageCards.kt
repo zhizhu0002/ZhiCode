@@ -14,6 +14,8 @@ import com.zhizhu.zhicode.compose.ui.core.toGroupingEntry
 import com.zhizhu.zhicode.compose.ui.core.toolStatusRegion
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -444,6 +446,9 @@ private fun ThinkingPanel(item: ChatItem, onToggle: () -> Unit) {
             AnimatedContent(
                 targetState = item.thinkingExpanded,
                 transitionSpec = {
+                    if (item.thinkingExpandedOverride == null) {
+                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+                    }
                     (expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) togetherWith
                         shrinkVertically(animationSpec = ZhiMotion.sizeSpec, shrinkTowards = Alignment.Top)
                             ).using(ZhiMotion.sizeTransform)
