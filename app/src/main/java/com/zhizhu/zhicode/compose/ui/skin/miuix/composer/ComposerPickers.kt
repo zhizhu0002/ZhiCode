@@ -71,6 +71,8 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiTextDropdownChip
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
+import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiThinkingLevel
@@ -221,17 +223,22 @@ internal fun ExpressiveContextDetailsDialog(
                     color = accent,
                     trackColor = scheme.surfaceContainerHighest,
                 )
+                ContextCompositionBreakdown(
+                    stats = state.contextStats,
+                    thinkingColor = ZhiColors.amber(),
+                    textColor = scheme.primary,
+                    toolColor = ZhiColors.green(),
+                    trackColor = scheme.surfaceContainerHighest,
+                    legendColor = scheme.onSurfaceVariant,
+                    legendStyle = MaterialTheme.typography.labelSmall,
+                )
                 Surface(
                     color = scheme.surfaceContainerLow,
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Text(
-                        text = "已用：${"%,d".format(used)} tokens\n" +
-                            "剩余：${"%,d".format(remaining)} tokens\n" +
-                            "窗口上限：${"%,d".format(window)} tokens\n" +
-                            "当前模型：${state.profileName} · ${state.modelLabel}\n" +
-                            "自动压缩：${if (state.settings.autoCompact) "开启（达到 ${state.settings.autoCompactPercent}% 触发）" else "关闭"}",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = buildContextDetailsSummaryText(state, used, remaining, window),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = scheme.onSurfaceVariant,
                         lineHeight = 20.sp,
                         modifier = Modifier.fillMaxWidth().padding(14.dp),

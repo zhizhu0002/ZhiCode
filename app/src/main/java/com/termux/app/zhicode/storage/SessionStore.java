@@ -1873,6 +1873,22 @@ public final class SessionStore {
         return files;
     }
 
+    /** 汇总该会话已记录的首字延迟样本，返回 `[总耗时 ms, 样本数]`。 */
+    public static long[] loadTurnTtftStats(String sessionId) {
+        long sumMs = 0L;
+        long count = 0L;
+        for (Row row : loadRows(sessionId, -1L, Long.MAX_VALUE, false, "turn_ttft", false)) {
+            JSONObject payload = row.json == null ? null : row.json.optJSONObject(Field.PAYLOAD);
+            if (payload == null || !payload.has("ttft_ms")) continue;
+            long ttftMs = payload.optLong("ttft_ms", -1L);
+            if (ttftMs >= 0L) {
+                sumMs += ttftMs;
+                count += 1L;
+            }
+        }
+        return new long[]{sumMs, count};
+    }
+
     /** 计划流程状态：取最后一条 {@code plan_*} 事件。 */
     public static PlanWorkflowState loadPlanState(String sessionId) {
         String workflow = readWorkflowId(sessionId);
@@ -1970,7 +1986,7 @@ public final class SessionStore {
                                 message.optString(Field.MESSAGE_ID), message.optString(Field.TURN_ID),
                                 origin, content, null),
                                 origin.isEmpty() || "human".equals(origin) ? firstHumanText(content) : "");
-                    } else if ("tool_diff".equals(type) || "turn_elapsed".equals(type)
+                    } else if ("tool_diff".equals(type) || "turn_elapsed".equals(type) || "turn_ttft".equals(type)
                             || RowType.COMPACTION.equals(type) || RowType.TASK_SNAPSHOT.equals(type)) {
                         fork.enqueue(new PendingRow(false, type, timestamp, "", "", "", "", null,
                                 message.optJSONObject(Field.PAYLOAD)), "");

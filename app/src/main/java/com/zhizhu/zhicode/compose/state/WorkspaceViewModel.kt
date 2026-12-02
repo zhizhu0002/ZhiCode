@@ -68,6 +68,7 @@ import com.zhizhu.zhicode.compose.model.Attachment
 import com.zhizhu.zhicode.compose.model.ChatAttachment
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.ChatItem
+import com.zhizhu.zhicode.compose.model.ContextStats
 import com.zhizhu.zhicode.compose.model.ChatKind
 import com.zhizhu.zhicode.compose.model.ChatNavigation
 import com.zhizhu.zhicode.compose.model.clearSessionInteractions
@@ -2283,6 +2284,7 @@ class WorkspaceViewModel(
                     transcriptPrependRevision = 0,
                     transcriptJumpRevision = 0,
                     contextTokens = engine.estimateContextTokens(),
+                    contextStats = engine.contextStats(),
                     tasks = page?.tasks.orEmpty(),
                 )
             }
@@ -2926,6 +2928,10 @@ class WorkspaceViewModel(
         }
     }
 
+    override fun onEngineContextStats(stats: ContextStats) {
+        _state.update { it.copy(contextStats = stats) }
+    }
+
     override fun onEnginePiCommandsChanged(commands: List<SlashCommand>) {
         piExtensionCommands = commands
         val q = _state.value.slashQuery
@@ -2963,6 +2969,7 @@ class WorkspaceViewModel(
                 workingStatus = null,
                 busySessionIds = s.busySessionIds - s.activeSessionId,
                 contextTokens = engine.estimateContextTokens().takeIf { it > 0 } ?: s.contextTokens,
+                contextStats = engine.contextStats(),
                 sessions = s.sessions.map { session ->
                     if (session.id == s.activeSessionId) session.copy(busy = false, updatedAtLabel = "刚刚") else session
                 },
@@ -3233,7 +3240,11 @@ class WorkspaceViewModel(
     private fun syncContextUsage() {
         _state.update { s ->
             val window = maxOf(16_000, engine.contextWindowTokens().takeIf { it > 0 } ?: s.contextWindow)
-            s.copy(contextTokens = engine.estimateContextTokens(), contextWindow = window)
+            s.copy(
+                contextTokens = engine.estimateContextTokens(),
+                contextWindow = window,
+                contextStats = engine.contextStats(),
+            )
         }
     }
 
@@ -5953,6 +5964,7 @@ class WorkspaceViewModel(
                 transcriptJumpRevision = 0,
                 tasks = emptyList(),
                 contextTokens = 0,
+                contextStats = ContextStats(),
                 composerBusy = false,
                 workingStatus = null,
                 tab = WorkspaceTab.CHAT,
@@ -6008,6 +6020,7 @@ class WorkspaceViewModel(
                 transcriptLoading = true,
                 transcript = emptyList(),
                 contextTokens = 0,
+                contextStats = ContextStats(),
                 transcriptHasOlder = false,
                 transcriptHasNewer = false,
                 transcriptLoadingOlder = false,
@@ -6090,6 +6103,7 @@ class WorkspaceViewModel(
                     transcriptJumpRevision = 0,
                     tasks = page.tasks,
                     contextTokens = fastTokens,
+                    contextStats = history.contextStats,
                     stopping = false,
                     composerBusy = false,
                     workingStatus = null,
@@ -6109,11 +6123,14 @@ class WorkspaceViewModel(
             )
             val measuredTokens = engine.estimateContextTokens()
             val finalTokens = if (measuredTokens > 0) measuredTokens else fastTokens
+            val liveStats = engine.contextStats()
+            val finalStats = if (resumed.isFailure) history.contextStats else liveStats
             _state.update {
                 it.copy(
                     restoringSession = false,
                     sessionRestoreFailed = resumed.isFailure,
                     contextTokens = finalTokens,
+                    contextStats = finalStats,
                     messageIsError = resumed.isFailure,
                     message = resumed.exceptionOrNull()?.let { error ->
                         "会话历史已显示，但引擎恢复失败：" + (error.message ?: "未知原因")
@@ -6286,6 +6303,8 @@ class WorkspaceViewModel(
                     transcriptHasNewer = if (wasActive) false else it.transcriptHasNewer,
                     transcriptJumpRevision = if (wasActive) 0 else it.transcriptJumpRevision,
                     tasks = if (wasActive) emptyList() else it.tasks,
+                    contextTokens = if (wasActive) 0 else it.contextTokens,
+                    contextStats = if (wasActive) ContextStats() else it.contextStats,
                     message = "会话已删除",
                     messageIsError = false,
                 )
