@@ -218,6 +218,7 @@ internal fun SettingsSubPage(
                         // FAB 是悬浮的，会盖住列表最后几行 —— 底部留出它的高度 + 间距
                         bottom = padding.calculateBottomPadding() + 16.dp,
                     ),
+                    overscrollEffect = null,
                 ) {
                     item(key = "subPageBody", contentType = "settings-subpage-body") { content() }
                 }

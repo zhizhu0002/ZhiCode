@@ -485,6 +485,7 @@ fun ChatList(
                     .overScrollVertical()
                     .scrollEndHaptic(),
                 contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
+                overscrollEffect = null,
             ) {
                 if (state.transcript.isEmpty()) {
                     // 三态而不是两态：空列表可能是「新会话」也可能是「正在载入」。

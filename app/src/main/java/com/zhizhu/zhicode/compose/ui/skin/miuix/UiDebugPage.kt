@@ -200,6 +200,7 @@ fun UiDebugPage(
                     top = padding.calculateTopPadding(),
                     bottom = padding.calculateBottomPadding() + 24.dp,
                 ),
+                overscrollEffect = null,
             ) {
                 // 调试开关放最前面：进这一页**通常就是为了开调试**
                 item(key = "debugOverlay") { DebugOverlaySection(state, viewModel) }
