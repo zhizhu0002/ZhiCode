@@ -1,6 +1,8 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
 
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
+import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
+import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -773,15 +775,21 @@ private fun ContextDetailsDialog(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                ContextCompositionBreakdown(
+                    stats = state.contextStats,
+                    thinkingColor = ZhiColors.amber(),
+                    textColor = scheme.primary,
+                    toolColor = ZhiColors.green(),
+                    trackColor = scheme.onSurface.copy(alpha = 0.14f),
+                    legendColor = scheme.onSurfaceVariantSummary,
+                    legendStyle = MiuixTheme.textStyles.footnote2,
+                )
                 Text(
-                    text = "已用：${"%,d".format(used)} tokens\n" +
-                        "剩余：${"%,d".format(remaining)} tokens\n" +
-                        "窗口上限：${"%,d".format(window)} tokens\n" +
-                        "当前模型：${state.profileName} · ${state.modelLabel}\n" +
-                        "自动压缩：${if (state.settings.autoCompact) "开启（达到 ${state.settings.autoCompactPercent}% 触发）" else "关闭"}",
+                    text = buildContextDetailsSummaryText(state, used, remaining, window),
                     color = scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     lineHeight = 20.sp,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                 )
             }
         }

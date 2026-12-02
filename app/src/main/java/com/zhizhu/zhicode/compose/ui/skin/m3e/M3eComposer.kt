@@ -88,6 +88,8 @@ import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiPendingImageChip
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
+import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
+import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ComposerPickerAnchor
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ModelThinkingPopupMenu
@@ -1033,13 +1035,18 @@ private fun M3eContextDetailsDialog(
                 color = accent,
                 trackColor = scheme.surfaceContainerHighest,
             )
+            ContextCompositionBreakdown(
+                stats = state.contextStats,
+                thinkingColor = ZhiColors.amber(),
+                textColor = scheme.primary,
+                toolColor = ZhiColors.green(),
+                trackColor = scheme.surfaceContainerHighest,
+                legendColor = scheme.onSurfaceVariant,
+                legendStyle = MaterialTheme.typography.labelSmall,
+            )
             Text(
-                text = "已用：${"%,d".format(used)} tokens\n" +
-                    "剩余：${"%,d".format(remaining)} tokens\n" +
-                    "窗口上限：${"%,d".format(window)} tokens\n" +
-                    "当前模型：${state.profileName} · ${state.modelLabel}\n" +
-                    "自动压缩：${if (state.settings.autoCompact) "开启（达到 ${state.settings.autoCompactPercent}% 触发）" else "关闭"}",
-                style = MaterialTheme.typography.bodySmall,
+                text = buildContextDetailsSummaryText(state, used, remaining, window),
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = scheme.onSurfaceVariant,
             )
         }

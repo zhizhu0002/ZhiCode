@@ -343,6 +343,90 @@ data class AgentTask(
 /** 一条已排队等待执行的预输入消息。[chatItemId] 是它在对话流里那条用户气泡的 id。 */
 data class QueuedPrompt(val chatItemId: String, val text: String)
 
+/** 上下文各组成项占比（千分比，1000 = 100.0%，三项之和固定为 1000）。 */
+data class ContextCompositionTenths(
+    val thinking: Int,
+    val text: Int,
+    val tool: Int,
+)
+
+/** 当前会话的上下文详细统计指标。 */
+data class ContextStats(
+    val cacheHitRate: Float? = null,
+    val avgTokensPerSec: Double? = null,
+    val avgTtftMs: Long? = null,
+    val thinkingTokens: Int = 0,
+    val textTokens: Int = 0,
+    val toolTokens: Int = 0,
+) {
+    val hasComposition: Boolean
+        get() = thinkingTokens > 0 || textTokens > 0 || toolTokens > 0
+
+    fun compositionTenths(): ContextCompositionTenths? {
+        val values = longArrayOf(
+            thinkingTokens.coerceAtLeast(0).toLong(),
+            textTokens.coerceAtLeast(0).toLong(),
+            toolTokens.coerceAtLeast(0).toLong(),
+        )
+        val total = values[0] + values[1] + values[2]
+        if (total <= 0L) return null
+        val exact = DoubleArray(3) { i -> (values[i] * 1000.0) / total.toDouble() }
+        val base = IntArray(3) { i -> exact[i].toInt() }
+        var remaining = 1000 - (base[0] + base[1] + base[2])
+        // 余数大的先分配千分位，同时保证非零项不少于 0.1%。
+        val order = arrayOf(0, 1, 2).sortedWith(
+            compareByDescending<Int> { exact[it] - base[it] }.thenByDescending { values[it] },
+        )
+        for (i in order) {
+            if (remaining <= 0) break
+            if (values[i] > 0L) {
+                base[i] += 1
+                remaining--
+            }
+        }
+        for (i in 0..2) {
+            if (values[i] > 0L && base[i] == 0) {
+                val donor = (0..2).maxByOrNull { base[it] } ?: i
+                if (base[donor] > 1) {
+                    base[donor] -= 1
+                    base[i] = 1
+                }
+            }
+        }
+        return ContextCompositionTenths(thinking = base[0], text = base[1], tool = base[2])
+    }
+}
+
+fun formatTenthsPercent(tenths: Int): String {
+    val clamped = tenths.coerceIn(0, 1000)
+    return if (clamped % 10 == 0) "${clamped / 10}%" else "${clamped / 10}.${clamped % 10}%"
+}
+
+fun formatContextRatePercent(rate: Float?): String {
+    if (rate == null || !rate.isFinite()) return "暂无"
+    val clamped = rate.coerceIn(0f, 1f)
+    val rawTenths = kotlin.math.round(clamped * 1000f).toInt().coerceIn(0, 1000)
+    val tenths = if (clamped > 0f && rawTenths == 0) 1 else rawTenths
+    return formatTenthsPercent(tenths)
+}
+
+fun formatContextTokensPerSec(tokPerSec: Double?): String {
+    if (tokPerSec == null || !tokPerSec.isFinite() || tokPerSec <= 0.0) return "暂无"
+    return String.format(java.util.Locale.US, "%.1f tok/s", tokPerSec)
+}
+
+fun formatContextTtft(ttftMs: Long?): String {
+    if (ttftMs == null || ttftMs < 0L) return "暂无"
+    return when {
+        ttftMs < 1000L -> "${ttftMs}ms"
+        ttftMs < 60_000L -> String.format(java.util.Locale.US, "%.1fs", ttftMs / 1000.0)
+        else -> {
+            val totalSeconds = ttftMs / 1000L
+            "${totalSeconds / 60L}m ${totalSeconds % 60L}s"
+        }
+    }
+}
+
 data class WorkspaceUiState(
     val projectName: String = "home",
     val projectPath: String = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR_PATH,
@@ -397,6 +481,7 @@ data class WorkspaceUiState(
     val modelProfileId: String? = null,
     val contextTokens: Int = 0,
     val contextWindow: Int = 200_000,
+    val contextStats: ContextStats = ContextStats(),
     val deviceStatus: String = "",
     /** 内置 Termux 运行环境是否已安装就绪。由 [RuntimeInstaller.isInstalled] 真实探测，不再是常量。 */
     val runtimeReady: Boolean = false,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.zhizhu.zhicode.compose.model.ChatImage
+import com.zhizhu.zhicode.compose.model.ContextStats
 import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.McpServerStatus
@@ -118,6 +119,7 @@ interface EngineEvents {
     fun onEngineInterruptedBySteering()
     fun onEngineResponseRetry()
     fun onEngineUsage(inputTokens: Long, outputTokens: Long)
+    fun onEngineContextStats(stats: ContextStats) {}
     fun onEngineStatus(status: String)
     fun onEngineTurnComplete(stopReason: String)
     fun onEngineError(message: String, error: Throwable?)
@@ -256,6 +258,11 @@ internal class ZhiEngineController(
 
         override fun onUsage(inputTokens: Long, outputTokens: Long) {
             this@ZhiEngineController.onUsage(inputTokens, outputTokens)
+        }
+
+        override fun onContextStats(stats: ContextStats) {
+            val gen = generation
+            onMainForGeneration(gen) { events.onEngineContextStats(stats) }
         }
 
         override fun onStatus(status: String) {
@@ -618,6 +625,10 @@ internal class ZhiEngineController(
     fun estimateContextTokens(): Int = runCatching {
         if (usePiBackend()) piBackend?.estimateContextTokens() ?: 0 else engine?.estimateContextTokens() ?: 0
     }.getOrDefault(0)
+
+    fun contextStats(): ContextStats = runCatching {
+        if (usePiBackend()) piBackend?.contextStats() ?: ContextStats() else ContextStats()
+    }.getOrDefault(ContextStats())
 
     fun sessionHistory(sessionId: String): PiSessionHistory =
         runCatching { pi().sessionHistory(sessionId) }.getOrDefault(PiSessionHistory())

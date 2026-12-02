@@ -15,6 +15,7 @@ import com.zhizhu.zhicode.ProotCommand
 import com.zhizhu.zhicode.bridge.AndroidHostBridge
 import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.ChatImage
+import com.zhizhu.zhicode.compose.model.ContextStats
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -43,7 +44,18 @@ internal data class PiSessionHistory(
     val modelId: String = "",
     val thinkingLevel: String = "",
     val sessionFile: String = "",
-)
+    val statsSeed: PiSessionStatsSeed = PiSessionStatsSeed(),
+) {
+    val contextStats: ContextStats
+        get() = statsSeed.toContextStats()
+
+    fun withTtft(sumMs: Long, count: Int): PiSessionHistory = copy(
+        statsSeed = statsSeed.copy(
+            ttftSumMs = sumMs.coerceAtLeast(0L),
+            ttftCount = count.coerceAtLeast(0),
+        ),
+    )
+}
 
 internal class PiRpcBackend(
     context: Context,
@@ -73,6 +85,7 @@ internal class PiRpcBackend(
         fun onHostPermissionClosed(requestId: String)
         fun onResponseRetry()
         fun onUsage(inputTokens: Long, outputTokens: Long)
+        fun onContextStats(stats: ContextStats) {}
         fun onStatus(status: String)
         fun onTurnComplete(stopReason: String)
         fun onError(message: String, error: Throwable?)
@@ -160,6 +173,10 @@ internal class PiRpcBackend(
     private val pendingAssistantText = StringBuilder()
     private val pendingAssistantThinking = StringBuilder()
     private val pendingAssistantToolUses = mutableListOf<JSONObject>()
+    private val statsAccumulator = PiContextStatsAccumulator()
+
+    @Volatile
+    private var lastStatsEmitElapsedMs: Long = 0L
 
     fun isBusy(): Boolean = busyFlag.get()
 
@@ -169,8 +186,13 @@ internal class PiRpcBackend(
 
     fun estimateContextTokens(): Int = if (lastMeasuredContextTokens > 0L) lastMeasuredContextTokens.toInt() else 0
 
-    fun sessionHistory(sessionId: String): PiSessionHistory =
-        selectStoredSessionHistory(SessionStore.loadPiSessionFiles(sessionId))
+    fun contextStats(): ContextStats = statsAccumulator.snapshot()
+
+    fun sessionHistory(sessionId: String): PiSessionHistory {
+        val base = selectStoredSessionHistory(SessionStore.loadPiSessionFiles(sessionId))
+        val ttft = SessionStore.loadTurnTtftStats(sessionId)
+        return base.withTtft(sumMs = ttft[0], count = ttft[1].toInt())
+    }
 
     fun contextPercent(): Int {
         val window = maxOf(1, currentConfig.contextWindowTokens)
@@ -347,6 +369,8 @@ internal class PiRpcBackend(
         turnStartedAtElapsedMs = 0L
         lastAssistantDurationMs = -1L
         activeToolStartMs.clear()
+        statsAccumulator.onCancel()
+        sink.onContextStats(statsAccumulator.snapshot())
         if (process?.isAlive != true) return
         ioExecutor.execute {
             if (process?.isAlive != true) return@execute
@@ -374,6 +398,9 @@ internal class PiRpcBackend(
             sessionStore = null
             piSessionFile = ""
             lastMeasuredContextTokens = -1L
+            lastStatsEmitElapsedMs = 0L
+            statsAccumulator.reset()
+            sink.onContextStats(statsAccumulator.snapshot())
             activeTools.clear()
             clearPendingAssistant()
         }.get()
@@ -415,7 +442,14 @@ internal class PiRpcBackend(
                 check(fork.flush()) { "分支会话保存失败" }
                 sessionStore = fork
                 piSessionFile = file
-                lastMeasuredContextTokens = -1L
+                val hostForkFile = File(ContainerPaths.guestToHost(file).absolutePath)
+                val forkHistory = readCachedSessionHistory(hostForkFile)
+                val forkTtft = SessionStore.loadTurnTtftStats(fork.sessionId)
+                statsAccumulator.loadSeed(
+                    forkHistory.statsSeed.copy(ttftSumMs = forkTtft[0], ttftCount = forkTtft[1].toInt()),
+                )
+                lastMeasuredContextTokens = if (forkHistory.contextTokens > 0) forkHistory.contextTokens.toLong() else -1L
+                sink.onContextStats(statsAccumulator.snapshot())
                 fork.sessionId
             } catch (failure: Exception) {
                 runCatching { stopProcessQuietly() }
@@ -434,6 +468,9 @@ internal class PiRpcBackend(
         val hostFile = if (targetFile.isNotEmpty()) File(ContainerPaths.guestToHost(targetFile).absolutePath) else null
         val fileEstimated = history.contextTokens
         lastMeasuredContextTokens = if (fileEstimated > 0) fileEstimated.toLong() else -1L
+        statsAccumulator.loadSeed(history.statsSeed)
+        lastStatsEmitElapsedMs = 0L
+        sink.onContextStats(statsAccumulator.snapshot())
         val config = updateCurrentConfig(restoredConfig)
         val synced = PiConfigSync.syncToContainer(appContext, config)
         if (process?.isAlive == true && (needsRestartForEnvChange || activeProcessEnvKey != processRestartKey(config, synced))) {
@@ -545,6 +582,8 @@ internal class PiRpcBackend(
         if (after > 0) lastMeasuredContextTokens = after.toLong()
         sessionStore?.appendCompaction(summary, 0, 0, before, after, "manual", currentConfig.model)
         sessionStore?.flush()
+        syncCompositionAfterCompaction(summary)
+        sink.onContextStats(statsAccumulator.snapshot())
         return summary
     }
 
@@ -683,6 +722,16 @@ internal class PiRpcBackend(
                     val estimated = existing.contextTokens
                     if (estimated > 0 && lastMeasuredContextTokens <= 0L) {
                         lastMeasuredContextTokens = estimated.toLong()
+                    }
+                    if (!statsAccumulator.hasSessionActivity()) {
+                        val ttft = sessionStore?.sessionId?.let(SessionStore::loadTurnTtftStats)
+                        val seed = if (ttft != null) {
+                            existing.statsSeed.copy(ttftSumMs = ttft[0], ttftCount = ttft[1].toInt())
+                        } else {
+                            existing.statsSeed
+                        }
+                        statsAccumulator.loadSeed(seed)
+                        sink.onContextStats(statsAccumulator.snapshot())
                     }
                 } else if (sessionFile.isNotEmpty()) {
                     recordPiSessionFile(sessionFile, sessionStore)
@@ -865,6 +914,8 @@ internal class PiRpcBackend(
         }
 
         when (type) {
+            "turn_start" -> statsAccumulator.onTurnStart()
+            "message_start" -> event.optJSONObject("message")?.let { statsAccumulator.onMessageStart(it) }
             "message_update" -> handleMessageUpdate(event)
             "message_end" -> handleMessageEnd(event)
             "tool_execution_start" -> handleToolStart(event)
@@ -875,13 +926,21 @@ internal class PiRpcBackend(
                 val errMsg = event.optString("error", "").ifBlank { event.optString("message", "") }
                 if (errMsg.isNotBlank()) sink.onStatus("Pi 扩展提示：$errMsg")
             }
-            "auto_retry_start" -> sink.onResponseRetry()
+            "auto_retry_start" -> {
+                statsAccumulator.onAutoRetryStart()
+                sink.onResponseRetry()
+            }
             "compaction_start" -> sink.onStatus("正在压缩上下文…")
             "compaction_end" -> {
                 sink.onStatus("")
+                val aborted = event.optBoolean("aborted", false)
                 val result = event.optJSONObject("result")
                 val after = result?.optInt("estimatedTokensAfter", -1) ?: -1
                 if (after > 0) lastMeasuredContextTokens = after.toLong()
+                if (!aborted && result != null) {
+                    syncCompositionAfterCompaction(result.optString("summary", ""))
+                    sink.onContextStats(statsAccumulator.snapshot())
+                }
             }
             "agent_settled" -> handleAgentSettled(event)
         }
@@ -900,6 +959,12 @@ internal class PiRpcBackend(
                 sink.onUsage(totalInput, output)
             }
         }
+        val ttftCaptured = statsAccumulator.onMessageUpdate(event)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (ttftCaptured || (now - lastStatsEmitElapsedMs >= STREAM_STATS_EMIT_INTERVAL_MS && statsAccumulator.hasStreamingChars())) {
+            lastStatsEmitElapsedMs = now
+            sink.onContextStats(statsAccumulator.snapshot())
+        }
         val nested = event.optJSONObject("assistantMessageEvent") ?: return
         when (nested.optString("type", "")) {
             "text_delta" -> {
@@ -915,6 +980,12 @@ internal class PiRpcBackend(
 
     private fun handleMessageEnd(event: JSONObject) {
         val message = event.optJSONObject("message") ?: return
+        val recordedTtft = statsAccumulator.onMessageEnd(message)
+        if (recordedTtft != null && recordedTtft >= 0L) {
+            sessionStore?.appendEvent("turn_ttft", JSONObject().put("ttft_ms", recordedTtft))
+        }
+        lastStatsEmitElapsedMs = android.os.SystemClock.elapsedRealtime()
+        sink.onContextStats(statsAccumulator.snapshot())
         if (message.optString("role", "") != "assistant") return
 
         val usage = message.optJSONObject("usage")
@@ -1111,10 +1182,28 @@ internal class PiRpcBackend(
 
     private fun ensureSessionStore(config: SessionConfig): SessionStore {
         sessionStore?.let { return it }
+        statsAccumulator.reset()
+        lastStatsEmitElapsedMs = 0L
         val created = SessionStore(config.projectDirectory)
         created.appendProfileBinding(config)
         sessionStore = created
         return created
+    }
+
+    private fun syncCompositionAfterCompaction(fallbackSummary: String = "") {
+        val targetFile = piSessionFile
+        val hostFile = if (targetFile.isNotEmpty()) File(ContainerPaths.guestToHost(targetFile).absolutePath) else null
+        if (hostFile != null && hostFile.isFile) {
+            synchronized(historyCache) { historyCache.remove(hostFile.absolutePath) }
+            val seed = readCachedSessionHistory(hostFile).statsSeed
+            statsAccumulator.replaceActiveComposition(
+                thinkingChars = seed.activeThinkingChars,
+                textChars = seed.activeTextChars,
+                toolChars = seed.activeToolChars,
+            )
+        } else if (fallbackSummary.isNotBlank()) {
+            statsAccumulator.replaceActiveComposition(0L, fallbackSummary.length.toLong(), 0L)
+        }
     }
 
     private fun recordUserMessage(
@@ -1263,7 +1352,7 @@ internal class PiRpcBackend(
         private const val CMD_TIMEOUT_MS = 15_000L
         private const val COMPACT_TIMEOUT_MS = 120_000L
         private const val STDERR_TAIL_LIMIT = 40
-        private const val ESTIMATED_IMAGE_CHARS = 4800
+        private const val STREAM_STATS_EMIT_INTERVAL_MS = 1_000L
 
         internal fun resolveContextUsageTokens(usage: JSONObject, totalInput: Long, output: Long): Long {
             val total = usage.optLong("totalTokens", 0L)
@@ -1315,6 +1404,10 @@ internal class PiRpcBackend(
             var fallbackTokens = 0L
             var thinkingLevel = ""
             var history = PiSessionHistory()
+            var cacheReadTokens = 0L
+            var totalInputWithCacheTokens = 0L
+            var speedOutputTokens = 0L
+            var speedDurationMs = 0L
 
             for (entry in branch) {
                 when (entry.optString("type", "")) {
@@ -1343,10 +1436,20 @@ internal class PiRpcBackend(
                             }
                             val usage = msg.optJSONObject("usage")
                             if (stopReason != "aborted" && stopReason != "error" && usage != null) {
-                                val totalInput = usage.optLong("input", 0L) +
-                                    usage.optLong("cacheRead", 0L) +
-                                    usage.optLong("cacheWrite", 0L)
-                                val output = usage.optLong("output", 0L)
+                                val input = usage.optLong("input", 0L).coerceAtLeast(0L)
+                                val cacheRead = usage.optLong("cacheRead", 0L).coerceAtLeast(0L)
+                                val cacheWrite = usage.optLong("cacheWrite", 0L).coerceAtLeast(0L)
+                                val output = usage.optLong("output", 0L).coerceAtLeast(0L)
+                                val totalInput = input + cacheRead + cacheWrite
+                                if (totalInput > 0L) {
+                                    cacheReadTokens += cacheRead
+                                    totalInputWithCacheTokens += totalInput
+                                }
+                                val duration = msg.optLong("durationMs", -1L)
+                                if (duration > 0L && output > 0L) {
+                                    speedOutputTokens += output
+                                    speedDurationMs += duration
+                                }
                                 val total = resolveContextUsageTokens(usage, totalInput, output)
                                 if (total > 0L) {
                                     lastUsageTokens = total
@@ -1367,7 +1470,20 @@ internal class PiRpcBackend(
             }
 
             val total = if (lastUsageTokens > 0L) lastUsageTokens + trailingTokens else fallbackTokens
-            return history.copy(contextTokens = total.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+            val composition = collectActiveContextComposition(branch)
+            val statsSeed = PiSessionStatsSeed(
+                cacheReadTokens = cacheReadTokens,
+                totalInputWithCacheTokens = totalInputWithCacheTokens,
+                speedOutputTokens = speedOutputTokens,
+                speedDurationMs = speedDurationMs,
+                activeThinkingChars = composition.thinkingChars,
+                activeTextChars = composition.textChars,
+                activeToolChars = composition.toolChars,
+            )
+            return history.copy(
+                contextTokens = total.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                statsSeed = statsSeed,
+            )
         }
 
         private fun extractActiveBranch(
@@ -1392,62 +1508,22 @@ internal class PiRpcBackend(
         }
 
         private fun estimateJsonMessageTokens(message: JSONObject): Long {
-            var chars = 0L
-            when (message.optString("role", "")) {
-                "assistant" -> {
-                    val content = message.optJSONArray("content")
-                    if (content != null) {
-                        for (i in 0 until content.length()) {
-                            val block = content.optJSONObject(i) ?: continue
-                            when (block.optString("type", "")) {
-                                "text" -> chars += block.optString("text", "").length
-                                "thinking" -> chars += block.optString("thinking", "").length
-                                "toolCall" -> {
-                                    chars += block.optString("name", "").length
-                                    chars += block.optJSONObject("arguments")?.toString()?.length ?: 0
-                                }
-                            }
-                        }
-                    }
-                }
-                "user", "toolResult", "custom", "bashExecution" -> {
-                    chars += estimateAnyContentChars(message.opt("content"))
-                    chars += message.optString("command", "").length
-                    chars += message.optString("output", "").length
-                }
+            val chars = when (message.optString("role", "")) {
                 "system" -> {
-                    chars += estimateAnyContentChars(message.opt("content"))
+                    var sum = estimateContentChars(message.opt("content"))
                     val sections = message.optJSONObject("sections")
                     if (sections != null) {
                         val keys = sections.keys()
                         while (keys.hasNext()) {
-                            chars += sections.optString(keys.next(), "").length
+                            sum += sections.optString(keys.next(), "").length
                         }
                     }
+                    sum
                 }
+                else -> measureMessageCategoryChars(message).totalChars
             }
             return roughCharsToTokens(chars)
         }
-
-        private fun estimateAnyContentChars(content: Any?): Long = when (content) {
-            is String -> content.length.toLong()
-            is JSONArray -> estimateArrayChars(content)
-            else -> 0L
-        }
-
-        private fun estimateArrayChars(content: JSONArray): Long {
-            var chars = 0L
-            for (i in 0 until content.length()) {
-                val block = content.optJSONObject(i) ?: continue
-                when (block.optString("type", "")) {
-                    "text" -> chars += block.optString("text", "").length
-                    "image" -> chars += ESTIMATED_IMAGE_CHARS
-                }
-            }
-            return chars
-        }
-
-        private fun roughCharsToTokens(chars: Long): Long = if (chars <= 0L) 0L else (chars + 3L) / 4L
 
         /** 严格按 0x0A (`\n`) 拆行读取 JSONL，绝不用 `BufferedReader.readLine()`（会错误切割字符串内的 `U+2028`/`U+2029`）。 */
         internal fun readStrictJsonLines(input: InputStream, onLine: (String) -> Unit) {
