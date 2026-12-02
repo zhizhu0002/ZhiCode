@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -52,6 +51,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
 import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.Glass
+import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
@@ -95,20 +95,9 @@ internal fun ChatPage(
         val liftByFullScreenOverlay = state.sidebarOpen || state.settingsOpen ||
             state.uiDebugOpen || state.environmentOpen
 
-        val settleBar = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInset.current
-        // 胶囊完全可见时的让位量：位移要用它算连续值，不能用会突变的 settleBar。
-        val settleBarShown = com.zhizhu.zhicode.compose.ui.LocalFloatingNavInsetShown.current
-        // 悬浮栏隐藏进度（补间后的显示值）。只在**绘制阶段**读它，不参与布局。
-        val navBarProgressState = com.zhizhu.zhicode.compose.ui.LocalNavBarProgress.current
-
-        val bottomBarPx = with(density) {
-            com.zhizhu.zhicode.compose.ui.LocalBottomBarInset.current.roundToPx()
-        }
-        val floatingBarPx = with(density) { settleBar.roundToPx() }
-        val occupiedBottomPx = maxOf(bottomBarPx, floatingBarPx)
-
+        val occupiedBottomPx = with(density) { LocalBottomBarInset.current.roundToPx() }
         val bottomInset = with(density) {
-            (floatingContentHeightPx.toDp() + settleBar + FloatingBottomGap)
+            (floatingContentHeightPx.toDp() + FloatingBottomGap)
                 .coerceAtLeast(MinFloatingInset)
         }
 
@@ -151,13 +140,6 @@ internal fun ChatPage(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .graphicsLayer {
-                    // 视觉偏移恒为 `-settleBarShown * (1 - progress)`：
-                    // settleBar 在收起门限上会从全量跳到 0，直接乘它会整块瞬移。
-                    translationY = settleBar.toPx() - settleBarShown.toPx() * (1f - navBarProgressState.value)
-                }
-                // 悬浮胶囊的高度由这一列自己让开：内容层现在铺到屏幕底边
-                .padding(bottom = settleBar)
                 .offset {
                     val imeBottom = if (liftByFullScreenOverlay) 0 else imeMotion.imeBottomPx
                     IntOffset(0, -maxOf(0, imeBottom - occupiedBottomPx))

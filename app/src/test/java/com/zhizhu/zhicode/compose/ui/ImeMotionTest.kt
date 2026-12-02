@@ -13,6 +13,16 @@ class ImeMotionTest {
         .first { it.isDirectory }
 
     @Test
+    fun fixedBottomBarIsReservedByBothScaffolds() {
+        for (page in listOf("m3e/M3eWorkspacePage.kt", "miuix/WorkspacePage.kt")) {
+            val source = File(uiRoot, "ui/skin/$page").readText()
+            assertTrue(page, source.contains(".padding(bottom = bottomInset)"))
+            assertTrue(page, source.contains("LocalBottomBarInset provides bottomInset"))
+            assertFalse(page, source.contains("navBarHideOnVerticalDrag"))
+        }
+    }
+
+    @Test
     fun syncInsets_recoversWhenDialogStoleImeControlMidAnimation() {
         val state = ImeMotionState()
         state.applyInsets(rawIme = 1085, nav = 0)

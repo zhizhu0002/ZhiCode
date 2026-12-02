@@ -34,7 +34,6 @@ import com.zhizhu.zhicode.compose.ui.panes.FilePathBar
 import com.zhizhu.zhicode.compose.ui.panes.FileRootSwitcher
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiSheetCardColors
-import com.zhizhu.zhicode.compose.ui.floatingNavSheetInset
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InputField
@@ -72,8 +71,6 @@ fun AttachFileOverlay(
         // 把内容全拆掉，退场那 250~260ms 只是一张空壳在滑下去。
         val visible = if (open) browser.visibleEntries else shownVisible.orEmpty()
         val scheme = MiuixTheme.colorScheme
-        /* 底部为悬浮导航胶囊让位。 */
-        val navInset = floatingNavSheetInset()
         // 过滤框是否已展开。`InputField` 的必填参数，且承担 API ≤ 27 上的
         // 「先展开再聚焦」兼容职责（见下面那段注释），所以必须是真的状态。
         var filterExpanded by remember { mutableStateOf(false) }
@@ -83,10 +80,8 @@ fun AttachFileOverlay(
                 // 内容自适应：少时贴内容、多时才到上限。
                 .heightIn(
                     min = AttachSheetHeightFloor,
-                    max = (AttachSheetHeightCap - navInset).coerceAtLeast(AttachSheetHeightFloor),
-                )
-                // 底部再补同样多的留白：列表最后一行不能缩在胶囊后面。
-                .padding(bottom = navInset),
+                    max = AttachSheetHeightCap,
+                ),
         ) {
             // 1) 根切换条（与文件面板共用）。换根是这一屏最常用的动作之一，
             //    所以放在最上面一行，而不是藏进菜单。

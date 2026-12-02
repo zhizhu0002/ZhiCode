@@ -55,10 +55,6 @@ data class ThemeSettings(
     val chatFontScale: Float = 1.0f,
     // ---- 标签栏 ----
     val tabBarPosition: String = TabBarPosition.TOP.name,
-    /** 底栏形态下是否悬浮。顶栏形态下这一项没有意义（顶栏永远贴边）。 */
-    val tabBarFloating: Boolean = true,
-    /** 底部悬浮导航栏的玻璃模糊；仅在 tabBarFloating 与主题 blurEnabled 开启时生效。 */
-    val floatingNavBlur: Boolean = true,
     // ---- 底部悬浮栏形态 ----
     /** [BottomBarStyle] 的 `name`。只在 [floatingBar] 打开时生效。 */
     val bottomBarStyle: String = BottomBarStyle.DEFAULT.name,
@@ -122,8 +118,6 @@ internal object ThemeStore {
     private const val CHAT_FONT_SCALE = PREFIX + "chat_font_scale"
     // 新增键一律带前缀，与上面保持同一族命名：单看一个键名就能认出它属于主题。
     private const val TAB_BAR_POSITION = PREFIX + "tab_bar_position"
-    private const val TAB_BAR_FLOATING = PREFIX + "tab_bar_floating"
-    private const val FLOATING_NAV_BLUR = PREFIX + "floating_nav_blur"
     private const val BOTTOM_BAR_STYLE = PREFIX + "bottom_bar_style"
     private const val LATEX = PREFIX + "latex"
     private const val CODE_WRAP = PREFIX + "code_wrap"
@@ -176,8 +170,6 @@ internal object ThemeStore {
             chatFontScale = clampChatFontScale(prefs.getFloat(CHAT_FONT_SCALE, 1f)),
             tabBarPosition = prefs.getString(TAB_BAR_POSITION, "")?.takeIf { it.isNotBlank() }
                 ?: TabBarPosition.TOP.name,
-            tabBarFloating = prefs.getBoolean(TAB_BAR_FLOATING, true),
-            floatingNavBlur = prefs.getBoolean(FLOATING_NAV_BLUR, true),
             bottomBarStyle = prefs.getString(BOTTOM_BAR_STYLE, "")?.takeIf { it.isNotBlank() }
                 ?: BottomBarStyle.DEFAULT.name,
             latexEnabled = prefs.getBoolean(LATEX, false),
@@ -211,8 +203,6 @@ internal object ThemeStore {
                 .putString(CHAT_FONT_NAME, settings.customFontName)
                 .putFloat(CHAT_FONT_SCALE, clampChatFontScale(settings.chatFontScale))
                 .putString(TAB_BAR_POSITION, settings.tabBarPositionValue.name)
-                .putBoolean(TAB_BAR_FLOATING, settings.tabBarFloating)
-                .putBoolean(FLOATING_NAV_BLUR, settings.floatingNavBlur)
                 .putString(BOTTOM_BAR_STYLE, settings.bottomBarStyleValue.name)
                 .putBoolean(LATEX, settings.latexEnabled)
                 .putBoolean(CODE_WRAP, settings.codeWrap)

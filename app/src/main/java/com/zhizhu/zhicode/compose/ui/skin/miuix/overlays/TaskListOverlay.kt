@@ -31,7 +31,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.TaskState
-import com.zhizhu.zhicode.compose.ui.floatingNavSheetInset
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.TaskStatusIndicator
 import androidx.compose.ui.unit.sp
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
@@ -94,16 +93,12 @@ fun TaskListOverlay(
         // 其余参数一律用 Miuix 默认值（同 ModelPickerOverlay：backgroundColor 别动）。
     ) {
         val windowHeight = LocalWindowInfo.current.containerDpSize.height
-        /* 为悬浮导航胶囊让位。 */
-        val navInset = floatingNavSheetInset()
-        val sheetHeight = (
-            (windowHeight * TaskSheetHeightFraction).coerceAtMost(TaskSheetHeightCap) - navInset
-            ).coerceAtLeast(TaskSheetHeightFloor)
+        val sheetHeight = (windowHeight * TaskSheetHeightFraction)
+            .coerceIn(TaskSheetHeightFloor, TaskSheetHeightCap)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(sheetHeight)
-                .padding(bottom = navInset),
+                .height(sheetHeight),
         ) {
             val done = tasks.count { it.state == TaskState.DONE }
             Text(

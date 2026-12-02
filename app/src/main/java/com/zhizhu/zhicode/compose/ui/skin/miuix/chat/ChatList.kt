@@ -164,8 +164,6 @@ fun ChatList(
     // 长驻 effect 读取 State 的最新值，不能冻结首次组合时的 Boolean。
     val autoFollowState = rememberAutoFollowHandle(listState, forceFollowToken = state.scrollToBottomToken)
 
-    // 底部悬浮导航「跟着对话流滚动一起走」。
-    com.zhizhu.zhicode.compose.ui.reportNavBarScroll(listState)
 
     var lastScrollToken by remember { mutableStateOf(state.scrollToBottomToken) }
     LaunchedEffect(state.scrollToBottomToken) {
