@@ -454,32 +454,38 @@ data class QuotaRow(
     val resetLabel: String,
 )
 
-/** 「测试连接」的结果：一台服务器 + 它提供的工具。 */
+/** 「测试连接」的结果：一台服务器 + Pi 运行时状态与工具。 */
 data class McpServerStatus(
     val name: String,
     val connected: Boolean,
-    /** 失败原因（`connected` 为 true 时是空串）。 */
-    val error: String,
+    val needsAuth: Boolean = false,
+    val stateLabel: String = if (connected) "connected" else "error",
+    val error: String = "",
+    val authProvider: String = "",
+    val hasResources: Boolean = false,
     val tools: List<McpToolInfo> = emptyList(),
 )
 
-/** 服务器提供的一个工具。 */
+/** 服务器提供的一个工具及其有效暴露模式（`toolExposure`）。 */
 data class McpToolInfo(
     val name: String,
-    val description: String,
-    /** JSON Schema 里的属性名，用来提示这个工具要哪些参数。 */
+    val description: String = "",
     val parameters: List<String> = emptyList(),
-    /** 需要参数的子集（渲染时用不同颜色标出来）。 */
     val required: Set<String> = emptySet(),
-    val enabled: Boolean = true,
-    val approval: Boolean = false,
+    val effectiveExposure: McpExposure = McpExposure.CODEMODE,
+    val hasOverride: Boolean = false,
 ) {
     companion object {
-        /** 从引擎 `listServers()` 里的一项解析。字段缺失一律用安全的缺省值。 */
+        /** 兼容旧 Java 引擎返回的工具对象数组。 */
         fun parse(tools: org.json.JSONArray?): List<McpToolInfo> = buildList {
             if (tools == null) return@buildList
             for (index in 0 until tools.length()) {
-                val tool = tools.optJSONObject(index) ?: continue
+                val raw = tools.opt(index) ?: continue
+                if (raw is String) {
+                    if (raw.isNotBlank()) add(McpToolInfo(name = raw))
+                    continue
+                }
+                val tool = raw as? org.json.JSONObject ?: continue
                 val name = tool.optString("name", "")
                 if (name.isEmpty()) continue
                 val schema = tool.optJSONObject("inputSchema")
@@ -496,8 +502,6 @@ data class McpToolInfo(
                                 required.optString(i, "").takeIf { it.isNotEmpty() }?.let { add(it) }
                             }
                         },
-                        enabled = tool.optBoolean("enabled", true),
-                        approval = tool.optBoolean("approval", false),
                     ),
                 )
             }
@@ -505,32 +509,30 @@ data class McpToolInfo(
     }
 }
 
-/** 从 JSON 导入的结果。[added] 真正加进去的，[skipped] 同名跳过的，[invalid] 认不出的。 */
+/** 从 JSON 导入的结果。 */
 data class McpImportResult(
     val added: List<String>,
     val skipped: List<String>,
     val invalid: List<String>,
 )
 
-/** MCP 配置页状态：与 API 配置同样共用一个弹窗，`form` 非空即为表单页。 */
+/** MCP 配置页状态。 */
 data class McpConfigState(
     val servers: List<McpServer>,
     val filePath: String,
+    val projectFilePath: String = "",
+    val projectTrusted: Boolean = true,
+    val parseErrors: List<String> = emptyList(),
     val form: McpServerDraft? = null,
-    /** 「测试连接」的结果，按服务器名索引。 */
     val status: Map<String, McpServerStatus> = emptyMap(),
-    /** 正在测试的服务器名（空集表示没有在测）。 */
     val testing: Set<String> = emptySet(),
-    /** 「从 JSON 导入」对话框的文本。`null` = 对话框没开。 */
+    val authBusyServer: String? = null,
     val importText: String? = null,
-    /** 导入对话框的错误提示（解析失败时才有）。 */
+    val importScope: McpScope = McpScope.USER,
     val importError: String? = null,
-    /** 载荷还没读完，见 `WorkspaceViewModel.openMcpConfig`。 */
     val loading: Boolean = false,
-    /** 列表页的筛选词（名称 / 命令 / 地址都参与匹配）。 */
     val query: String = "",
 ) {
-    /** 按 [query] 过滤后的服务器。 */
     val visibleServers: List<McpServer>
         get() {
             if (query.isBlank()) return servers
@@ -538,18 +540,24 @@ data class McpConfigState(
                 it.name.contains(query, ignoreCase = true) ||
                     it.command.contains(query, ignoreCase = true) ||
                     it.url.contains(query, ignoreCase = true) ||
-                    it.type.label.contains(query, ignoreCase = true)
+                    it.type.label.contains(query, ignoreCase = true) ||
+                    it.description.contains(query, ignoreCase = true)
             }
         }
 
-    /** 启用中的台数（列表页顶部汇总用）。 */
     val enabledCount: Int get() = servers.count { it.enabled }
 }
 
-/** Skill 的作用域。目录约定必须与引擎 `SkillTool` 一致，见 `SkillStore`。 */
+/** Skill 的作用域。 */
 enum class SkillScope(val label: String) {
     PROJECT("项目级"),
-    USER("用户级"),
+    USER("全局"),
+}
+
+/** Skill 所在的发现根目录类型（均由 Pi 原生加载）。 */
+enum class SkillOrigin(val label: String) {
+    PI(".pi"),
+    AGENTS(".agents"),
 }
 
 /** 列表里的一条技能。 */
@@ -559,6 +567,18 @@ data class SkillEntry(
     val path: String,
     val summary: String,
     val sizeLabel: String,
+    val origin: SkillOrigin = SkillOrigin.PI,
+    val dirPath: String = java.io.File(path).parent.orEmpty(),
+    val enabled: Boolean = true,
+    val disableModelInvocation: Boolean = false,
+    val warning: String? = null,
+)
+
+/** 旧版 `.zhicode/skills` 里发现的可迁移技能。 */
+data class LegacySkillEntry(
+    val name: String,
+    val scope: SkillScope,
+    val dirPath: String,
 )
 
 /** 技能目录里的一个文件。 */
@@ -595,6 +615,9 @@ data class SkillsState(
     val fileDraft: SkillFileDraft? = null,
     /** 「从 URL 导入」表单。 */
     val urlDraft: SkillUrlDraft? = null,
+    val projectTrusted: Boolean = true,
+    val projectHasPiSkills: Boolean = false,
+    val legacySkills: List<LegacySkillEntry> = emptyList(),
     /** 载荷还没读完，见 `WorkspaceViewModel.openSkills`。 */
     val loading: Boolean = false,
 ) {
@@ -614,20 +637,29 @@ data class SkillDetail(
     val body: String = "",
 )
 
-/** 「手动添加技能」的表单（**对话框**，不是整页）。 */
+/** 「手动添加技能」的表单。 */
 data class SkillCreateDraft(
     val content: String = "",
     val scope: SkillScope = SkillScope.PROJECT,
-    /** 由 `SkillStore.nameFromContent` 从 [content] 的 frontmatter 解析得出。 */
     val name: String = "",
+    val description: String = "",
 ) {
-    /** 内容非空但解析不出名字。空内容不算错（用户还没开始粘贴）。 */
     val nameMissing: Boolean get() = content.isNotBlank() && name.isBlank()
 
-    /** 解析出来了、但字符集不合法（见 `SkillStore.isValidName`）。 */
-    val nameInvalid: Boolean get() = name.isNotBlank() && !Regex("[A-Za-z0-9._-]{1,64}").matches(name)
+    val nameInvalid: Boolean get() = name.isNotBlank() && !isValidAgentSkillName(name)
 
-    val saveable: Boolean get() = name.isNotBlank() && !nameInvalid
+    val descriptionMissing: Boolean get() = content.isNotBlank() && description.isBlank()
+
+    val descriptionTooLong: Boolean get() = description.length > 1024
+
+    val saveable: Boolean
+        get() = name.isNotBlank() && !nameInvalid && description.isNotBlank() && !descriptionTooLong
+
+    companion object {
+        fun isValidAgentSkillName(name: String): Boolean =
+            Regex("[a-z0-9-]{1,64}").matches(name) &&
+                !name.startsWith('-') && !name.endsWith('-') && !name.contains("--")
+    }
 }
 
 /** 「新建文件」表单（详情页里往技能目录加一个附加文件）。 */
@@ -673,15 +705,16 @@ data class SkillUrlDraft(
         }
 }
 
-/** 正在编辑的文件（**对话框**，不是整页）。 */
+/** 正在编辑的文件。 */
 data class SkillEditTarget(
     val name: String,
     val scope: SkillScope,
+    val dirPath: String = "",
     /** 技能目录里的相对路径，通常是 `SKILL.md`，也可以是 `reference/api.md`。 */
     val relativePath: String,
     /** 编辑中的内容。保存前只在内存里，不落盘。 */
     val body: String,
-    /** 写 `SKILL.md` 时的名字冲突原因（null = 没问题）。 */
+    /** 写 `SKILL.md` 时的校验原因（null = 没问题）。 */
     val nameError: String? = null,
     /** 打开编辑器时磁盘上的那份正文（默认等于 [body] = 干净）。 */
     val savedBody: String = body,
@@ -736,23 +769,25 @@ data class RoleCardEditor(
     val saveable: Boolean get() = nameError == null
 }
 
-/** 记忆文件的作用域。路径约定见 `MemoryStore`（必须与 `/init` 指令的目标一致）。 */
+/** 指令文件的作用域，对应 Pi 原生发现的 AGENTS.md 位置。 */
 enum class MemoryScope(val label: String) {
-    PROJECT("项目 ZhiCode.md"),
-    USER("用户 ZhiCode.md"),
+    PROJECT("项目 AGENTS.md"),
+    USER("全局 AGENTS.md"),
 }
 
-/** 一个记忆文件在列表里的展示信息。 */
+/** 一个指令文件在列表里的展示信息。 */
 data class MemoryFile(
     val scope: MemoryScope,
     val path: String,
     val exists: Boolean,
     val sizeLabel: String,
+    val legacyPath: String? = null,
 )
 
-/** 记忆面板状态：`editing != null` 即编辑器，否则列表。 */
+/** 指令面板状态：`editing != null` 即编辑器，否则列表。 */
 data class MemoryState(
     val files: List<MemoryFile>,
+    val contextFiles: List<String> = emptyList(),
     val editing: MemoryEditor? = null,
     /** 载荷还没读完，见 `WorkspaceViewModel.openMemory`。 */
     val loading: Boolean = false,

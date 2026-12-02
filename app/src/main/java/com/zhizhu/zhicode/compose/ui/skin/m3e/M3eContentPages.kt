@@ -265,6 +265,7 @@ internal fun M3eMemoryPage(
     state: MemoryState?,
     onDismiss: () -> Unit,
     onEdit: (MemoryFile) -> Unit,
+    onMigrateLegacy: (MemoryFile) -> Unit,
     onRunInit: () -> Unit,
     onBodyChange: (String) -> Unit,
     onSave: () -> Unit,
@@ -286,7 +287,7 @@ internal fun M3eMemoryPage(
     M3ePageStack(page) { shown ->
         val open = if (shown.id == "memory.editor") shownEditing else null
         M3eSubPageScaffold(
-            title = open?.title ?: "记忆文件 · ZhiCode.md",
+            title = open?.title ?: "指令文件 · AGENTS.md",
             onBack = requestBack,
             actions = {
                 if (open == null) {
@@ -302,12 +303,12 @@ internal fun M3eMemoryPage(
             ) {
                 if (open == null) {
                     Text(
-                        text = "项目级与用户级说明文件。让 ZhiCode 完善时，Agent 会读取现有说明并整理文件。",
+                        text = "全局与项目级 AGENTS.md 会由 Pi 在启动或重载后自动注入上下文。",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    M3eSectionHeader("说明文件")
-                    if (state.files.isEmpty()) {
+                    M3eSectionHeader("AGENTS.md")
+                    if (state.loading && state.files.isEmpty()) {
                         Text("正在加载…", modifier = Modifier.padding(horizontal = 16.dp))
                     } else {
                         M3eSegmentedColumn {
@@ -322,13 +323,45 @@ internal fun M3eMemoryPage(
                                 )
                             }
                         }
+                        val legacyFiles = state.files.filter { !it.exists && it.legacyPath != null }
+                        if (legacyFiles.isNotEmpty()) {
+                            M3eSectionHeader("旧版兼容迁移")
+                            M3eSegmentedColumn {
+                                legacyFiles.forEachIndexed { index, file ->
+                                    M3eNavigationRow(
+                                        index = index,
+                                        count = legacyFiles.size,
+                                        title = "从 ${file.scope.label.substringBefore(' ')} ZhiCode.md 迁移",
+                                        summary = file.legacyPath.orEmpty(),
+                                        valueText = "迁移",
+                                        onClick = { onMigrateLegacy(file) },
+                                    )
+                                }
+                            }
+                        }
+                        val extraContext = state.contextFiles.filter { path -> state.files.none { it.path == path } }
+                        if (extraContext.isNotEmpty()) {
+                            M3eSectionHeader("Pi 额外发现的上下文文件")
+                            M3eSegmentedColumn {
+                                extraContext.forEachIndexed { index, path ->
+                                    M3eNavigationRow(
+                                        index = index,
+                                        count = extraContext.size,
+                                        title = path.substringAfterLast('/'),
+                                        summary = path,
+                                        valueText = "自动加载",
+                                        onClick = {},
+                                    )
+                                }
+                            }
+                        }
                     }
                 } else {
                     Text(open.path, modifier = Modifier.padding(horizontal = 16.dp))
                     OutlinedTextField(
                         value = open.body,
                         onValueChange = onBodyChange,
-                        label = { Text("ZhiCode.md") },
+                        label = { Text("AGENTS.md") },
                         minLines = 12,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     )

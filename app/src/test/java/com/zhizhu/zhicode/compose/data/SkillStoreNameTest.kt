@@ -95,4 +95,27 @@ class SkillStoreNameTest {
         assertNull(SkillStore.nameFromContent("---\nname:\n---\n"))
         assertNull(SkillStore.nameFromContent("---\nname:   \n---\n"))
     }
+
+    @Test
+    fun `Agent Skills 命名规范校验证`() {
+        assertTrue(SkillStore.isValidName("git-commit"))
+        assertTrue(SkillStore.isValidName("a1"))
+        assertFalse(SkillStore.isValidName("GitCommit"))
+        assertFalse(SkillStore.isValidName("git--commit"))
+        assertFalse(SkillStore.isValidName("-leading"))
+        assertFalse(SkillStore.isValidName("trailing-"))
+        assertFalse(SkillStore.isValidName("under_score"))
+        assertFalse(SkillStore.isValidName("a".repeat(65)))
+    }
+
+    @Test
+    fun `从 frontmatter 提取 description`() {
+        val content = """
+            |---
+            |name: my-skill
+            |description: "Run targeted lint checks"
+            |---
+        """.trimMargin()
+        assertEquals("Run targeted lint checks", SkillStore.descriptionFromContent(content))
+    }
 }

@@ -12,14 +12,14 @@ enum class PromptSlot(
 ) {
     INIT(
         id = "init",
-        title = "/init 项目初始化指令",
-        detail = "点「让 ZhiCode 完善」或输入 /init 时，作为这一轮的指令发给模型。",
+        title = "/init 项目指令初始化（AGENTS.md）",
+        detail = "点「完善」或输入 /init 时，作为这一轮的指令发给模型。",
         variables = "无变量。默认文案刻意限制它只读 README 与构建清单，不做全仓调研 —— " +
             "改宽之后 /init 会变成一个普通任务，耗时也长得多。",
         defaultValue = "This is the built-in fast /init maintenance command. Do not enter plan mode, " +
             "create tasks, launch subagents, or perform broad repository research. Read only the existing " +
-            "ZhiCode.md/CLAUDE.md/README and primary build manifest or script when present, then directly " +
-            "create or improve ZhiCode.md with concise build, test, architecture, conventions, and " +
+            "AGENTS.md/CLAUDE.md/README and primary build manifest or script when present, then directly " +
+            "create or improve AGENTS.md with concise build, test, architecture, conventions, and " +
             "repository-specific instructions. Preserve useful existing instructions and run at most " +
             "one small verification command.",
     ),

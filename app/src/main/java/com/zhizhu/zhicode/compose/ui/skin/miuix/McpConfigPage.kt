@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.data.Clipboard
 import com.zhizhu.zhicode.compose.model.McpConfigState
+import com.zhizhu.zhicode.compose.model.McpExposure
 import com.zhizhu.zhicode.compose.model.McpScope
 import com.zhizhu.zhicode.compose.model.McpServer
 import com.zhizhu.zhicode.compose.model.McpServerDraft
@@ -91,13 +92,17 @@ fun McpConfigPage(
     onSave: () -> Unit,
     onCancelForm: () -> Unit,
     onTest: (String) -> Unit,
-    onToolOptionsChange: (String, String, Boolean, Boolean) -> Unit,
+    onLogin: (McpServer) -> Unit,
+    onLogout: (McpServer) -> Unit,
+    onToolExposureChange: (McpServer, String, McpExposure?) -> Unit,
     onOpenImport: () -> Unit,
+    onImportScopeChange: (McpScope) -> Unit,
     onImportTextChange: (String) -> Unit,
     onImportConfirm: () -> Unit,
     onImportCancel: () -> Unit,
     /** 「全部测试」：一次测完所有启用的服务器（引擎本来就支持批量）。 */
     onTestAll: () -> Unit = {},
+    onTrustProject: () -> Unit = {},
     /** 列表页筛选词（名称 / 命令 / 地址）。 */
     onQueryChange: (String) -> Unit = {},
 ) {
@@ -168,7 +173,9 @@ fun McpConfigPage(
                         McpImportDialog(
                             show = config.importText != null,
                             text = text,
+                            scope = config.importScope,
                             error = config.importError,
+                            onScopeChange = onImportScopeChange,
                             onChange = onImportTextChange,
                             onConfirm = onImportConfirm,
                             onDismiss = onImportCancel,
@@ -182,13 +189,21 @@ fun McpConfigPage(
                     onToggle = onToggle,
                     onDelete = onDelete,
                     onTest = onTest,
+                    onLogin = onLogin,
+                    onLogout = onLogout,
                     onTestAll = onTestAll,
+                    onTrustProject = onTrustProject,
                     onQueryChange = onQueryChange,
                     onShowError = { name, detail -> errorDetail = name to detail },
                 )
             }
         } else {
             var tab by rememberSaveable { mutableIntStateOf(0) }
+            val savedServer = config.servers.firstOrNull {
+                it.name == (draft.originalName ?: draft.name) &&
+                    it.scope == (draft.originalScope ?: draft.scope)
+            } ?: config.servers.firstOrNull { it.name == draft.name }
+            val statusKey = savedServer?.name ?: draft.originalName ?: draft.name
             val tabs = remember { MCP_FORM_TABS }
             val pagerState = rememberPagerState(initialPage = tab, pageCount = { tabs.size })
             val pagerScope = rememberCoroutineScope()
@@ -254,13 +269,14 @@ fun McpConfigPage(
                     } else {
                         McpToolsTab(
                             draft = draft,
-                            // 工具清单来自「测试连接」，按**正在编辑的这个名字**去取。
-                            status = config.status[draft.name]
-                                ?: draft.originalName?.let { config.status[it] },
-                            testing = config.testing.contains(draft.name),
-                            onTest = { onTest(draft.name) },
-                            onToolOptionsChange = { tool, enabled, approval ->
-                                onToolOptionsChange(draft.name, tool, enabled, approval)
+                            savedServer = savedServer,
+                            status = config.status[statusKey],
+                            testing = config.testing.contains(statusKey),
+                            authBusy = config.authBusyServer == statusKey,
+                            onTest = { onTest(statusKey) },
+                            onLogin = { savedServer?.let(onLogin) },
+                            onToolExposureChange = { tool, exposure ->
+                                savedServer?.let { onToolExposureChange(it, tool, exposure) }
                             },
                         )
                     }
@@ -291,26 +307,65 @@ private fun McpServerList(
     onToggle: (McpServer) -> Unit,
     onDelete: (McpServer) -> Unit,
     onTest: (String) -> Unit,
+    onLogin: (McpServer) -> Unit,
+    onLogout: (McpServer) -> Unit,
     onTestAll: () -> Unit,
+    onTrustProject: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowError: (String, String) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     Column {
         Text(
-            text = "配置文件：${config.filePath}",
+            text = buildString {
+                append("用户配置：").append(config.filePath)
+                if (config.projectFilePath.isNotBlank()) {
+                    append("\n项目配置：").append(config.projectFilePath)
+                }
+            },
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote2.fontSize,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         )
 
+        if (!config.projectTrusted && config.servers.any { it.scope == McpScope.PROJECT }) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.defaultColors(color = scheme.surfaceContainerHighest),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "当前项目尚未加入 Pi 信任列表，项目级 .pi/mcp.json 中的服务器暂不会加载执行。",
+                        color = scheme.error,
+                        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    )
+                    TextButton(text = "信任项目并启用", onClick = onTrustProject)
+                }
+            }
+        }
+
+        if (config.parseErrors.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.defaultColors(color = scheme.surfaceContainerHighest),
+            ) {
+                Text(
+                    text = config.parseErrors.joinToString("\n"),
+                    color = scheme.error,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
+
         if (config.loading) {
-            // 载荷在 IO 上读（见 openMcpConfig）：同 API 页，先于空态判断。
             SettingsLoadingHint()
         } else if (config.servers.isEmpty()) {
             McpEmptyState()
         } else {
-            // ---- 汇总 + 批量测试 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -331,17 +386,15 @@ private fun McpServerList(
                 TextButton(
                     text = if (testing) "测试中…" else "全部测试",
                     onClick = onTestAll,
-                    // 一台启用的都没有时没什么可测；正在测时不让再点（会重复起进程）。
                     enabled = !testing && config.enabledCount > 0,
                 )
             }
 
-            // 服务器多了才给筛选框：两台的时候一个输入框只是占地方。
             if (config.servers.size > 3) {
                 ZhiTextField(
                     value = config.query,
                     onValueChange = onQueryChange,
-                    label = "筛选服务器（名称 / 命令 / 地址）",
+                    label = "筛选服务器（名称 / 命令 / 地址 / 说明）",
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                     leadingIcon = {
@@ -358,7 +411,6 @@ private fun McpServerList(
 
             val visible = config.visibleServers
             if (visible.isEmpty()) {
-                // 「筛出 0 条」不能说成「没有服务器」—— 后者会让用户以为配置丢了。
                 Text(
                     text = "没有匹配「${config.query}」的服务器。",
                     color = scheme.onSurfaceVariantSummary,
@@ -371,19 +423,21 @@ private fun McpServerList(
                     server = server,
                     status = config.status[server.name],
                     testing = config.testing.contains(server.name),
+                    authBusy = config.authBusyServer == server.name,
                     onEdit = { onEdit(server) },
                     onToggle = { onToggle(server) },
                     onDelete = { onDelete(server) },
                     onTest = { onTest(server.name) },
+                    onLogin = { onLogin(server) },
+                    onLogout = { onLogout(server) },
                     onShowError = { detail -> onShowError(server.name, detail) },
                 )
             }
         }
 
         Text(
-            text = "测试连接会真的启动本地进程或访问远端地址（每台最长等 30 秒），" +
-                "所以只在点「测试连接」时才执行 —— 打开这一页不会自动跑。" +
-                "停用的服务器不会被 Agent 调用，也不会被测试。",
+            text = "测试连接会在容器内运行 pi mcp list --json（最长等 60 秒）；" +
+                "仅支持 stdio 与 Streamable HTTP（含 OAuth 登录）。停用或在未信任项目中的服务器不会被加载。",
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -478,14 +532,27 @@ private fun McpServerCard(
     server: McpServer,
     status: McpServerStatus?,
     testing: Boolean,
+    authBusy: Boolean,
     onEdit: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onTest: () -> Unit,
+    onLogin: () -> Unit,
+    onLogout: () -> Unit,
     onShowError: (String) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     var menuAt by remember { mutableStateOf<DpOffset?>(null) }
+    val busy = testing || authBusy
+    val menuItems = buildList<Pair<String, () -> Unit>> {
+        add("测试连接" to onTest)
+        if (!server.type.needsCommand && server.enabled) {
+            add("OAuth 登录" to onLogin)
+            if (status?.connected == true) add("清除登录凭证" to onLogout)
+        }
+        add("编辑" to onEdit)
+        add("删除" to onDelete)
+    }
 
     Box {
         Card(
@@ -497,27 +564,25 @@ private fun McpServerCard(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 左侧图标表达**连接状态**（参考 rikkahub 的 McpServerItem：状态图标在左
                 Box(
                     modifier = Modifier.size(20.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        testing -> ZhiLoadingIndicator(size = 16.dp)
+                        busy -> ZhiLoadingIndicator(size = 16.dp)
                         status?.connected == true -> Icon(
                             painter = ZhiIcons.done,
                             contentDescription = "已连接",
                             tint = scheme.primary,
                             modifier = Modifier.size(16.dp),
                         )
-                        status != null -> Icon(
+                        status != null && status.stateLabel != "disabled" -> Icon(
                             painter = ZhiIcons.failed,
-                            contentDescription = "连接失败",
+                            contentDescription = "未就绪",
                             tint = scheme.error,
                             modifier = Modifier.size(16.dp),
                         )
                         else -> Icon(
-                            // 未测试：灰的服务器图标，配下面那行"未测试"的说明。
                             painter = ZhiIcons.sandbox,
                             contentDescription = "未测试",
                             tint = scheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
@@ -536,7 +601,6 @@ private fun McpServerCard(
                             fontSize = MiuixTheme.textStyles.main.fontSize,
                             fontWeight = FontWeight.Medium,
                         )
-                        // 启用状态的圆点：与状态图标分开，两个维度不能合成一个颜色。
                         Box(
                             modifier = Modifier
                                 .padding(start = 6.dp)
@@ -547,18 +611,30 @@ private fun McpServerCard(
                                 ),
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         ZhiSmallPill(label = transportLabel(server.type))
                         ZhiSmallPill(label = if (server.scope == McpScope.PROJECT) "项目级" else "用户级")
+                        ZhiSmallPill(label = server.exposure.shortLabel)
                     }
                     McpStatusLine(
                         server = server,
                         status = status,
                         testing = testing,
+                        authBusy = authBusy,
                         onShowError = onShowError,
                     )
-                    // 「连到哪」：两台同名服务器（项目级 + 用户级各一份）光看名字与标签
-                    // 分不出来，而它们的命令/地址往往完全不同。截断成一行，编辑页里看全文。
+                    if (server.description.isNotBlank()) {
+                        Text(
+                            text = server.description,
+                            color = scheme.onSurfaceVariantSummary,
+                            fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = server.summary,
                         color = scheme.onSurfaceVariantSummary,
@@ -567,6 +643,11 @@ private fun McpServerCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Switch(
+                    checked = server.enabled,
+                    onCheckedChange = { onToggle() },
+                    modifier = Modifier.padding(end = 2.dp),
+                )
                 ZhiIconButton(
                     icon = ZhiIcons.more,
                     description = "更多操作",
@@ -579,37 +660,38 @@ private fun McpServerCard(
         // 不套 `if`：`open` 是布尔入参，浮层常驻才播得完退出动画（见 ZhiAnchoredActionMenu）。
         ZhiAnchoredActionMenu(
             open = menuAt != null,
-            labels = listOf(
-                "测试连接",
-                    "编辑",
-                    if (server.enabled) "停用" else "启用",
-                    "删除",
-                ),
-                onSelect = { index ->
-                    menuAt = null
-                    when (index) {
-                        0 -> onTest()
-                        1 -> onEdit()
-                        2 -> onToggle()
-                        else -> onDelete()
-                    }
-                },
-                onDismiss = { menuAt = null },
-                fingerOffset = null,
-            )
+            labels = menuItems.map { it.first },
+            onSelect = { index ->
+                menuAt = null
+                menuItems.getOrNull(index)?.second?.invoke()
+            },
+            onDismiss = { menuAt = null },
+            fingerOffset = null,
+        )
     }
 }
 
-/** 连接状态那一行：未测过 / 测试中 / 已连接 N 个工具 / 失败（可点看全文）。 */
+/** 连接状态那一行：授权中 / 测试中 / 已停用 / 需要登录 / 已连接 N 个工具 / 失败。 */
 @Composable
 private fun McpStatusLine(
     server: McpServer,
     status: McpServerStatus?,
     testing: Boolean,
+    authBusy: Boolean,
     onShowError: (String) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     when {
+        authBusy -> Row(verticalAlignment = Alignment.CenterVertically) {
+            ZhiLoadingIndicator(size = 13.dp)
+            Text(
+                text = "正在进行 OAuth 授权…",
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+
         testing -> Row(verticalAlignment = Alignment.CenterVertically) {
             ZhiLoadingIndicator(size = 13.dp)
             Text(
@@ -620,24 +702,39 @@ private fun McpStatusLine(
             )
         }
 
+        !server.enabled || status?.stateLabel == "disabled" -> Text(
+            text = "已停用",
+            color = scheme.onSurfaceVariantSummary,
+            fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+        )
+
         status == null -> Text(
             text = "未测试 · 点 ⋮ 里的「测试连接」",
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote2.fontSize,
         )
 
+        status.needsAuth -> Text(
+            text = buildString {
+                append("需要 OAuth 登录鉴权")
+                if (status.authProvider.isNotBlank()) append("（").append(status.authProvider).append("）")
+            },
+            color = scheme.error,
+            fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+        )
+
         status.connected -> Text(
             text = buildString {
-                append("已连接 · 提供 ${status.tools.size} 个工具")
-                val off = status.tools.count { !it.enabled }
-                if (off > 0) append("（其中 $off 个已停用）")
+                append("已连接 · ${status.tools.size} 个工具")
+                val overridden = status.tools.count { it.hasOverride }
+                if (overridden > 0) append("（$overridden 个独立覆盖）")
+                if (status.hasResources) append(" · 含资源")
             },
             color = scheme.primary,
             fontSize = MiuixTheme.textStyles.footnote2.fontSize,
         )
 
         else -> Text(
-            // 点整行看全文并复制：超时/证书/401 这类信息截断成一行就没法排查了。
             text = "连接失败：${status.error}（点这里看全文）",
             color = scheme.error,
             fontSize = MiuixTheme.textStyles.footnote2.fontSize,
@@ -656,22 +753,19 @@ private fun Modifier.clickableText(onClick: () -> Unit): Modifier =
 private fun transportLabel(type: McpType): String = when (type) {
     McpType.STDIO -> "stdio"
     McpType.HTTP -> "HTTP"
-    McpType.SSE -> "SSE"
 }
 
-/** 「基本设置」页：名称 / 连接方式 / 启用 + 启动参数或 HTTP 连接 + 作用范围。 */
+/** 「基本设置」页：名称 / 连接方式 / 启用 / 暴露策略 / 作用范围 + 连接参数。 */
 @Composable
 private fun McpConnectionForm(
     draft: McpServerDraft,
     onChange: ((McpServerDraft) -> McpServerDraft) -> Unit,
 ) {
-    // 表单滚动由外层 SettingsSubPage 的 LazyColumn 负责，这里不套 verticalScroll
-    // （嵌套滚动容器会拿到无限高度约束而崩溃）。
     val scheme = MiuixTheme.colorScheme
-    // 「用户碰过哪一项」：没碰过就不飘红（见 FieldError 的说明）。
     var nameTouched by remember(draft.originalName) { mutableStateOf(false) }
     var commandTouched by remember(draft.originalName) { mutableStateOf(false) }
     var urlTouched by remember(draft.originalName) { mutableStateOf(false) }
+    var timeoutTouched by remember(draft.originalName) { mutableStateOf(false) }
     var envTouched by remember(draft.originalName) { mutableStateOf(false) }
     var headersTouched by remember(draft.originalName) { mutableStateOf(false) }
     Column {
@@ -689,6 +783,15 @@ private fun McpConnectionForm(
             )
             FieldError(draft.nameError, nameTouched)
 
+            ZhiTextField(
+                value = draft.description,
+                onValueChange = { v -> onChange { it.copy(description = v) } },
+                label = "服务器说明 description（可选）",
+                useLabelAsPlaceholder = true,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+
             OverlayDropdownPreference(
                 items = McpType.entries.map { it.label },
                 selectedIndex = McpType.entries.indexOf(draft.type).coerceAtLeast(0),
@@ -701,9 +804,29 @@ private fun McpConnectionForm(
 
             SwitchPreference(
                 title = "启用",
-                summary = "停用后配置仍然保留，但 Agent 不会调用该服务器，也不会被测试。",
+                summary = "停用后配置仍保留，但 Agent 不会加载或连接该服务器。",
                 checked = draft.enabled,
                 onCheckedChange = { v -> onChange { it.copy(enabled = v) } },
+            )
+
+            OverlayDropdownPreference(
+                items = McpScope.entries.map { it.label },
+                selectedIndex = McpScope.entries.indexOf(draft.scope).coerceAtLeast(0),
+                title = "作用范围",
+                summary = if (draft.scope == McpScope.PROJECT) "<project>/.pi/mcp.json" else "~/.pi/agent/mcp.json",
+                onSelectedIndexChange = { index ->
+                    McpScope.entries.getOrNull(index)?.let { scope -> onChange { it.copy(scope = scope) } }
+                },
+            )
+
+            OverlayDropdownPreference(
+                items = McpExposure.entries.map { it.label },
+                selectedIndex = McpExposure.entries.indexOf(draft.exposure).coerceAtLeast(0),
+                title = "工具暴露策略 (exposure)",
+                summary = null,
+                onSelectedIndexChange = { index ->
+                    McpExposure.entries.getOrNull(index)?.let { exposure -> onChange { it.copy(exposure = exposure) } }
+                },
             )
         }
 
@@ -729,7 +852,14 @@ private fun McpConnectionForm(
                     singleLine = false,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 )
-                // 环境变量同样是键值对：stdio 服务器常常要传 API key。
+                ZhiTextField(
+                    value = draft.cwd,
+                    onValueChange = { v -> onChange { it.copy(cwd = v) } },
+                    label = "工作目录 cwd（可选）",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                )
                 KeyValueEditor(
                     title = "环境变量（可选）",
                     value = draft.envText,
@@ -756,7 +886,6 @@ private fun McpConnectionForm(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 )
                 FieldError(draft.urlError, urlTouched)
-                // 请求头从「一整块 JSON 文本框」改成**键值行**（参考 rikkahub 的
                 KeyValueEditor(
                     title = "请求头（可选）",
                     value = draft.headersText,
@@ -772,20 +901,22 @@ private fun McpConnectionForm(
                 )
             }
 
-            OverlayDropdownPreference(
-                items = McpScope.entries.map { it.label },
-                selectedIndex = McpScope.entries.indexOf(draft.scope).coerceAtLeast(0),
-                title = "作用范围",
-                summary = null,
-                onSelectedIndexChange = { index ->
-                    McpScope.entries.getOrNull(index)?.let { scope -> onChange { it.copy(scope = scope) } }
+            ZhiTextField(
+                value = draft.timeoutText,
+                onValueChange = { v ->
+                    timeoutTouched = true
+                    onChange { it.copy(timeoutText = v) }
                 },
+                label = "请求超时秒数 timeout（可选，默认 60）",
+                useLabelAsPlaceholder = true,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             )
+            FieldError(draft.timeoutError, timeoutTouched)
         }
 
         Text(
-            text = "「名称」用来在 Agent 调用时标识这台服务器，改动名称等于换了一台" +
-                "（原名称的记录会被覆盖）。",
+            text = "「名称」支持字母、数字、_ 和 -；修改已有条目的名称或作用域会在保存时同步迁移记录。",
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -793,27 +924,30 @@ private fun McpConnectionForm(
     }
 }
 
-/** 「工具」页：连接测试 + 逐工具开关。 */
+/** 「工具」页：连接测试、OAuth 登录与 Pi toolExposure 逐工具策略设置。 */
 @Composable
 private fun McpToolsTab(
     draft: McpServerDraft,
+    savedServer: McpServer?,
     status: McpServerStatus?,
     testing: Boolean,
+    authBusy: Boolean,
     onTest: () -> Unit,
-    onToolOptionsChange: (String, Boolean, Boolean) -> Unit,
+    onLogin: () -> Unit,
+    onToolExposureChange: (String, McpExposure?) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val defaultExposure = savedServer?.exposure ?: draft.exposure
     Column {
-        // 这个 TAB 是**只读**的：工具清单由服务器声明，不能在这里手工增删。
-        if (!draft.isEditing || !draft.saveable) {
+        if (!draft.isEditing || savedServer == null) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 colors = CardDefaults.defaultColors(color = scheme.surfaceContainerHighest),
             ) {
                 BasicComponent(
-                    title = "先把上面的设置填完",
+                    title = "请先保存配置",
                     titleColor = BasicComponentDefaults.titleColor(color = scheme.onBackground),
-                    summary = "工具开关要按服务器名写进配置，所以名称与连接信息得先有效。",
+                    summary = "保存服务器后，即可测试连接并调整各工具的 toolExposure 策略。",
                     summaryColor = BasicComponentDefaults.summaryColor(color = scheme.onSurfaceVariantSummary),
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -822,16 +956,33 @@ private fun McpToolsTab(
 
         SettingsGroup("工具") {
             when {
-                testing -> Row(
+                testing || authBusy -> Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ZhiLoadingIndicator(size = 15.dp)
                     Text(
-                        text = "正在连接服务器，读取工具清单…",
+                        text = if (authBusy) "正在等待 OAuth 授权…" else "正在连接服务器，读取工具清单…",
                         color = scheme.onSurfaceVariantSummary,
                         fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                         modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+
+                status?.needsAuth == true -> Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = "此服务器需要 OAuth 授权登录后才能读取工具清单。",
+                        color = scheme.error,
+                        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    TextButton(
+                        text = "浏览器登录",
+                        onClick = onLogin,
+                        enabled = savedServer != null,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
@@ -839,13 +990,14 @@ private fun McpToolsTab(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        text = "还没有工具清单。工具由服务器自己声明，要先连上去才拿得到。",
+                        text = "还没有工具清单。请先运行一次「测试连接」。",
                         color = scheme.onSurfaceVariantSummary,
                         fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     )
                     TextButton(
                         text = "测试连接",
                         onClick = onTest,
+                        enabled = savedServer != null,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -862,6 +1014,7 @@ private fun McpToolsTab(
                     TextButton(
                         text = "重试",
                         onClick = onTest,
+                        enabled = savedServer != null,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -874,38 +1027,33 @@ private fun McpToolsTab(
                 )
 
                 else -> {
-                    // 汇总行 + 批量开关：一台服务器可能有几十个工具，
-                    // 逐个点开关不现实（rikkahub 的 MCP 页也给了整体开关）。
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "共 ${status.tools.size} 个工具，" +
-                                "${status.tools.count { !it.enabled }} 个已停用。",
+                            text = "共 ${status.tools.size} 个工具 · 默认 ${defaultExposure.shortLabel}",
                             color = scheme.onSurfaceVariantSummary,
                             fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                             modifier = Modifier.weight(1f),
                         )
-                        val allEnabled = status.tools.all { it.enabled }
-                        TextButton(
-                            text = if (allEnabled) "全部停用" else "全部启用",
-                            // 批量写盘：一次只落一次（`setToolOptions` 是逐条读改写，
-                            // 这里循环调用，但界面在飞期间禁用按钮避免叠加点击）。
-                            onClick = {
-                                status.tools.forEach { tool ->
-                                    if (tool.enabled == allEnabled) {
-                                        onToolOptionsChange(tool.name, !allEnabled, tool.approval)
+                        if (savedServer != null && status.tools.any { it.hasOverride }) {
+                            TextButton(
+                                text = "全部恢复默认",
+                                onClick = {
+                                    status.tools.forEach { tool ->
+                                        if (tool.hasOverride) onToolExposureChange(tool.name, null)
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                     status.tools.forEach { tool ->
                         McpToolRow(
                             tool = tool,
-                            onEnabledChange = { v -> onToolOptionsChange(tool.name, v, tool.approval) },
-                            onApprovalChange = { v -> onToolOptionsChange(tool.name, tool.enabled, v) },
+                            serverExposure = defaultExposure,
+                            canEdit = savedServer != null,
+                            onExposureChange = { exp -> onToolExposureChange(tool.name, exp) },
                         )
                     }
                 }
@@ -913,8 +1061,8 @@ private fun McpToolsTab(
         }
 
         Text(
-            text = "工具开关只影响本机：关掉的工具不会出现在 Agent 看到的清单里，也调用不了。" +
-                "「调用前需要确认」是让每次调用都弹一次确认框（停用的工具不会走到那一步）。",
+            text = "通过 Pi toolExposure 可为单个工具覆写暴露策略：" +
+                "CodeMode（通过 code tool 执行）、Deferred（按需检索）、Direct（直接暴露）、Hidden（隐藏不暴露）。",
             color = scheme.onSurfaceVariantSummary,
             fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -922,21 +1070,28 @@ private fun McpToolsTab(
     }
 }
 
-/** 一个工具一行：名称、两个开关，点开看描述与参数。 */
+/** 一个工具一行：名称、toolExposure 选择胶囊，点开看描述与参数。 */
 @Composable
 private fun McpToolRow(
     tool: McpToolInfo,
-    onEnabledChange: (Boolean) -> Unit,
-    onApprovalChange: (Boolean) -> Unit,
+    serverExposure: McpExposure,
+    canEdit: Boolean,
+    onExposureChange: (McpExposure?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val scheme = MiuixTheme.colorScheme
+    val hidden = tool.effectiveExposure == McpExposure.HIDDEN
+    val options = remember(serverExposure) {
+        listOf("跟随服务器（${serverExposure.shortLabel}）" to null) +
+            McpExposure.entries.map { it.label to it }
+    }
 
     Column {
         BasicComponent(
             title = tool.name,
             titleColor = BasicComponentDefaults.titleColor(
-                color = if (tool.enabled) scheme.onBackground else scheme.onSurfaceVariantSummary,
+                color = if (!hidden) scheme.onBackground else scheme.onSurfaceVariantSummary,
             ),
             summary = if (tool.parameters.isEmpty()) "无参数" else "${tool.parameters.size} 个参数",
             summaryColor = BasicComponentDefaults.summaryColor(color = scheme.onSurfaceVariantSummary),
@@ -949,33 +1104,25 @@ private fun McpToolRow(
                 )
             },
             endActions = {
-                // 两个开关都放在**折叠行**上（参考实现 rikkahub 的 McpToolCard 同款）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "审批",
-                        color = if (tool.enabled) scheme.onSurfaceVariantSummary else scheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
-                        fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                Box {
+                    ZhiSmallPill(
+                        label = if (tool.hasOverride) {
+                            "${tool.effectiveExposure.shortLabel} *"
+                        } else {
+                            "跟随 · ${tool.effectiveExposure.shortLabel}"
+                        },
+                        onClick = { if (canEdit) menuOpen = true },
+                        highlighted = tool.hasOverride,
+                        outlined = !tool.hasOverride,
                     )
-                    // 用裸 Switch 而不是 SwitchPreference：后者自带标题行与内边距，
-                    // 塞进 BasicComponent 的 endActions（一个 RowScope）里会撑成两层。
-                    Switch(
-                        checked = tool.approval,
-                        onCheckedChange = onApprovalChange,
-                        // 停用的工具永远不会走到"要不要确认"，所以这个开关跟着失效
-                        // （与展开区里那条说明同一个语义，不再各说一套）。
-                        enabled = tool.enabled,
-                        modifier = Modifier.padding(start = 2.dp),
-                    )
-                    Text(
-                        text = "启用",
-                        color = scheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.footnote2.fontSize,
-                        modifier = Modifier.padding(start = 2.dp),
-                    )
-                    Switch(
-                        checked = tool.enabled,
-                        onCheckedChange = onEnabledChange,
-                        modifier = Modifier.padding(start = 2.dp),
+                    ZhiAnchoredActionMenu(
+                        open = menuOpen,
+                        labels = options.map { it.first },
+                        onSelect = { idx ->
+                            menuOpen = false
+                            options.getOrNull(idx)?.let { (_, exp) -> onExposureChange(exp) }
+                        },
+                        onDismiss = { menuOpen = false },
                     )
                 }
             },
@@ -1013,13 +1160,11 @@ private fun McpToolRow(
                         fontSize = MiuixTheme.textStyles.footnote2.fontSize,
                     )
                 }
-                // 审批开关已挪到折叠行上（见 endActions）。这里只保留展开后的解释文字：
-                // 同一个开关不放两处，否则两处状态要各维护一次、也容易以为它们是两个设置。
                 Text(
-                    text = if (tool.enabled) {
-                        "「审批」开：每次调用这个工具都会弹出确认框。"
+                    text = if (tool.hasOverride) {
+                        "当前工具已独立覆盖为：${tool.effectiveExposure.label}"
                     } else {
-                        "工具已停用，「审批」开关暂时不起作用。"
+                        "当前工具继承服务器策略：${tool.effectiveExposure.label}"
                     },
                     color = scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.footnote2.fontSize,
@@ -1073,7 +1218,9 @@ private fun TextDetailDialog(show: Boolean, title: String, body: String, onDismi
 private fun McpImportDialog(
     show: Boolean,
     text: String,
+    scope: McpScope,
     error: String?,
+    onScopeChange: (McpScope) -> Unit,
     onChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -1082,8 +1229,6 @@ private fun McpImportDialog(
     OverlayDialog(
         show = show,
         onDismissRequest = onDismiss,
-        // 居中形态（`largeScreen` 是**居中**开关，不是「大屏专用」）——
-        // 不传的话手机竖屏会被判成「非大屏」，弹窗从底部升起。理由见 PermissionOverlay。
         largeScreen = true,
         maxWidth = ZhiDialogWidth.Compact,
     ) {
@@ -1099,6 +1244,13 @@ private fun McpImportDialog(
             },
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                ZhiSegmentedTabs(
+                    tabs = McpScope.entries.map { it.label },
+                    selectedIndex = McpScope.entries.indexOf(scope).coerceAtLeast(0),
+                    onSelect = { idx -> McpScope.entries.getOrNull(idx)?.let(onScopeChange) },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    matchWidth = true,
+                )
                 ZhiTextField(
                     value = text,
                     onValueChange = onChange,
@@ -1110,9 +1262,9 @@ private fun McpImportDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    text = error ?: "粘贴 {\"mcpServers\": { … }} 形式的配置。" +
-                        "同名服务器会被跳过（不覆盖你已有的设置），" +
-                        "既没有 url 也没有 command 的条目会被拒绝。",
+                    text = error ?: "粘贴 {\"mcpServers\": { … }} 配置。支持 stdio / http、" +
+                        "exposure、toolExposure、timeout、cwd 与 description；" +
+                        "同名或 -/_ 命名空间冲突条目会被跳过，sse 类型将被拒绝。",
                     color = if (error != null) scheme.error else scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     fontWeight = if (error != null) FontWeight.Medium else FontWeight.Normal,

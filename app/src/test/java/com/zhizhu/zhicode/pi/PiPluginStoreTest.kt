@@ -188,6 +188,33 @@ class PiPluginStoreTest {
         assertEquals(null, PiPluginStore.readProjectTrusted(rootfs, "/root/other"))
     }
 
+    @Test
+    fun pluginStateFingerprint_detectsMcpSkillsAndAgentsChanges() {
+        val rootfs = tempFolder.newFolder("rootfs")
+        val proj = tempFolder.newFolder("proj")
+        val fp0 = PiPluginStore.pluginStateFingerprint(rootfs, proj, proj.absolutePath)
+
+        val userMcp = File(rootfs, "root/.pi/agent/mcp.json").apply {
+            parentFile?.mkdirs()
+            writeText("""{"mcpServers":{"fs":{"command":"npx"}}}""")
+        }
+        val fp1 = PiPluginStore.pluginStateFingerprint(rootfs, proj, proj.absolutePath)
+        assertTrue(fp1 != fp0)
+
+        val projSkill = File(proj, ".pi/skills/my-skill/SKILL.md").apply {
+            parentFile?.mkdirs()
+            writeText("---\nname: my-skill\ndescription: demo\n---\n")
+        }
+        val fp2 = PiPluginStore.pluginStateFingerprint(rootfs, proj, proj.absolutePath)
+        assertTrue(fp2 != fp1)
+
+        File(proj, "AGENTS.md").writeText("# Project rules\n")
+        val fp3 = PiPluginStore.pluginStateFingerprint(rootfs, proj, proj.absolutePath)
+        assertTrue(fp3 != fp2)
+
+        assertTrue(userMcp.exists() && projSkill.exists())
+    }
+
     private fun createZip(vararg items: Pair<String, String>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->

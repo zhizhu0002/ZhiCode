@@ -273,7 +273,11 @@ internal class ZhiEngineController(
         override fun onCommandsChanged(commands: List<PiSlashCommandMeta>) {
             val mapped = commands.map {
                 val hint = it.description.ifBlank {
-                    if (it.source == "prompt") "Pi 插件模板命令" else "Pi 扩展命令"
+                    when (it.source) {
+                        "prompt" -> "Pi 插件模板命令"
+                        "skill" -> "Pi Skill 命令"
+                        else -> "Pi 扩展命令"
+                    }
                 }
                 SlashCommand("/${it.name}", hint)
             }
@@ -661,14 +665,20 @@ internal class ZhiEngineController(
         }
     }
 
-    fun mcpStatus(): Result<List<McpServerStatus>> = runCatching {
+    fun mcpStatus(projectPath: String = sessionConfig?.projectDirectory.orEmpty()): Result<List<McpServerStatus>> = runCatching {
         if (usePiBackend()) {
-            parseMcpStatus(pi().mcpServers())
+            pi().mcpStatusReport(projectPath).statuses
         } else {
             val engine = engine ?: error("引擎尚未初始化")
             parseMcpStatus(engine.mcpServers())
         }
     }
+
+    fun mcpLogin(projectPath: String, serverName: String, scope: com.zhizhu.zhicode.compose.model.McpScope): Result<String> =
+        com.zhizhu.zhicode.pi.PiMcpRuntime(appContext).login(projectPath, serverName, scope)
+
+    fun mcpLogout(projectPath: String, serverName: String, scope: com.zhizhu.zhicode.compose.model.McpScope): Result<String> =
+        com.zhizhu.zhicode.pi.PiMcpRuntime(appContext).logout(projectPath, serverName, scope)
 
     private fun parseMcpStatus(rows: JSONArray): List<McpServerStatus> = buildList {
         for (index in 0 until rows.length()) {

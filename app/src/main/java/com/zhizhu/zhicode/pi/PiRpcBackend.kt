@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.termux.app.zhicode.core.PermissionModePolicy
-import com.termux.app.zhicode.mcp.McpRuntime
 import com.termux.app.zhicode.model.PlanWorkflowState
 import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.model.ToolCall
@@ -549,7 +548,8 @@ internal class PiRpcBackend(
         return summary
     }
 
-    fun mcpServers(): JSONArray = McpRuntime(appContext).listServers()
+    fun mcpStatusReport(projectPath: String = currentConfig.projectDirectory): PiMcpRuntime.ListReport =
+        PiMcpRuntime(appContext).listServers(projectPath)
 
     fun enterPlanModeFromUi(): ToolExecutionResult {
         val next = currentConfig.copy()
@@ -702,7 +702,7 @@ internal class PiRpcBackend(
                     val obj = arr.optJSONObject(i) ?: continue
                     val name = obj.optString("name", "").trim()
                     val source = obj.optString("source", "").trim()
-                    if (name.isNotEmpty() && (source == "extension" || source == "prompt")) {
+                    if (name.isNotEmpty() && (source == "extension" || source == "prompt" || source == "skill")) {
                         add(
                             PiSlashCommandMeta(
                                 name = name,

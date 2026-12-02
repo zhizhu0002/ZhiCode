@@ -7,7 +7,6 @@ import com.termux.app.zhicode.core.PermissionModePolicy
 import com.termux.app.zhicode.model.ApiProfile
 import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.storage.ApiSettingsStore
-import com.termux.app.zhicode.storage.McpConfigStore
 import com.zhizhu.zhicode.ContainerPaths
 import org.json.JSONArray
 import org.json.JSONObject
@@ -105,10 +104,6 @@ internal object PiConfigSync {
         val modelsJson = buildMultiProviderModelsJson(snapshots, deviceMid)
         val modelsText = modelsJson.toString(2)
         writeAtomic(File(piAgentDir, "models.json"), modelsText)
-
-        val mcpServers = runCatching { McpConfigStore().load() }.getOrDefault(emptyList())
-        val mcpJson = buildMcpJson(mcpServers)
-        writeAtomic(File(piAgentDir, "mcp.json"), mcpJson.toString(2))
 
         val settingsFile = File(piAgentDir, "settings.json")
         val compactionReserveTokens = computeCompactionReserveTokens(config)
@@ -389,29 +384,6 @@ internal object PiConfigSync {
         return JSONObject().put("providers", providers)
     }
 
-    internal fun buildMcpJson(servers: List<McpConfigStore.Server>): JSONObject {
-        val mcpServers = JSONObject()
-        for (server in servers) {
-            val name = server.name.trim()
-            if (name.isEmpty()) continue
-            val entry = JSONObject()
-            if (!server.enabled) entry.put("enabled", false)
-            entry.put("exposure", "direct")
-            if ("http".equals(server.type, ignoreCase = true) || !server.url.isNullOrBlank()) {
-                entry.put("url", server.url ?: "")
-                server.headers?.let { if (it.length() > 0) entry.put("headers", it) }
-            } else {
-                entry.put("command", server.command ?: "")
-                val args = JSONArray()
-                for (arg in server.args) args.put(arg)
-                if (args.length() > 0) entry.put("args", args)
-                server.env?.let { if (it.length() > 0) entry.put("env", it) }
-            }
-            mcpServers.put(name, entry)
-        }
-        return JSONObject().put("mcpServers", mcpServers)
-    }
-
     internal fun buildAppendSystemPrompt(config: SessionConfig, projectDir: File): String = buildString {
         appendLine("You are running inside ZhiCode on Android (Ubuntu 24.04 arm64 PRoot container).")
         appendLine("- Normal shell commands run in Ubuntu 24.04 userland (`bash`) sharing `/root` and the visible Terminal pane.")
@@ -439,16 +411,6 @@ internal object PiConfigSync {
             appendLine("<role_card>")
             appendLine(config.roleCard.trim())
             appendLine("</role_card>")
-        }
-        val zhiDoc = File(projectDir, "ZhiCode.md")
-        if (zhiDoc.isFile && zhiDoc.canRead()) {
-            val docText = runCatching { zhiDoc.readText(StandardCharsets.UTF_8).trim() }.getOrDefault("")
-            if (docText.isNotEmpty()) {
-                appendLine()
-                appendLine("<project_instructions path=\"${zhiDoc.name}\">")
-                appendLine(docText)
-                appendLine("</project_instructions>")
-            }
         }
     }.trim() + "\n"
 

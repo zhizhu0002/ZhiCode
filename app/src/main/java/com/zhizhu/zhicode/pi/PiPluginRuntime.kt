@@ -204,6 +204,7 @@ internal class PiPluginRuntime(context: Context) {
             command: List<String>,
             timeoutMs: Long,
             onProgress: (String) -> Unit = {},
+            maxLines: Int = MAX_OUTPUT_LINES,
             onStart: ((Process) -> Unit)? = null,
         ): ExecOutput {
             val proot = ProotCommand.prootBinary(context)
@@ -226,7 +227,7 @@ internal class PiPluginRuntime(context: Context) {
             ProotCommand.applyHostEnv(context, pb.environment())
 
             val proc = pb.start()
-            val lines = ArrayDeque<String>(MAX_OUTPUT_LINES)
+            val lines = ArrayDeque<String>(maxLines.coerceAtLeast(16))
             val readerThread = Thread({
                 runCatching {
                     BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8)).use { reader ->
@@ -235,7 +236,7 @@ internal class PiPluginRuntime(context: Context) {
                             val clean = stripAnsi(raw).trim()
                             if (clean.isEmpty()) continue
                             synchronized(lines) {
-                                if (lines.size >= MAX_OUTPUT_LINES) lines.removeFirst()
+                                if (lines.size >= maxLines) lines.removeFirst()
                                 lines.addLast(clean)
                             }
                             onProgress(clean)

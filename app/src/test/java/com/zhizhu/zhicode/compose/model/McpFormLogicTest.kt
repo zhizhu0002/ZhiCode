@@ -84,6 +84,21 @@ class McpFormLogicTest {
         // env / headers 是原样 JSON 文本：半截的 JSON 必须报错而不是静默存进去。
         assertFalse(draft().copy(envText = "{oops").saveable)
         assertTrue(draft().copy(envText = """{"A":"1"}""").saveable)
+        assertFalse(draft(name = "bad name").saveable)
+        assertFalse(draft(name = "bad.name").saveable)
+        assertTrue(draft(name = "ok_name-1").saveable)
+        assertFalse(draft().copy(timeoutText = "0").saveable)
+        assertFalse(draft().copy(timeoutText = "abc").saveable)
+        assertTrue(draft().copy(timeoutText = "45").saveable)
+    }
+
+    @Test
+    fun piFieldsParticipateInDirtyCheck() {
+        val base = draft()
+        assertTrue(base.copy(exposure = McpExposure.DIRECT).dirty)
+        assertTrue(base.copy(cwd = "/root/work").dirty)
+        assertTrue(base.copy(description = "File tools").dirty)
+        assertTrue(base.copy(timeoutText = "30").dirty)
     }
 
     @Test

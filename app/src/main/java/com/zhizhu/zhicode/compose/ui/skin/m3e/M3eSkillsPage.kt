@@ -34,6 +34,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import com.zhizhu.zhicode.compose.model.SkillEntry
 import com.zhizhu.zhicode.compose.model.SkillFile
 import com.zhizhu.zhicode.compose.model.SkillFileDraft
 import com.zhizhu.zhicode.compose.model.SkillFileNode
+import com.zhizhu.zhicode.compose.model.SkillOrigin
 import com.zhizhu.zhicode.compose.model.SkillScope
 import com.zhizhu.zhicode.compose.model.SkillsState
 import com.zhizhu.zhicode.compose.model.SkillUrlDraft
@@ -82,6 +84,9 @@ internal fun M3eSkillsPage(
     onCloseDetail: () -> Unit,
     onEdit: (SkillEntry, String) -> Unit,
     onAttach: (SkillEntry) -> Unit,
+    onToggleEnabled: (SkillEntry) -> Unit,
+    onTrustProject: () -> Unit,
+    onMigrateLegacy: () -> Unit,
     onDelete: (SkillEntry) -> Unit,
     onCreateDraftChange: ((SkillCreateDraft) -> SkillCreateDraft) -> Unit,
     onCreate: () -> Unit,
@@ -143,6 +148,9 @@ internal fun M3eSkillsPage(
                         onOpenDetail = onOpenDetail,
                         onEdit = onEdit,
                         onAttach = onAttach,
+                        onToggleEnabled = onToggleEnabled,
+                        onTrustProject = onTrustProject,
+                        onMigrateLegacy = onMigrateLegacy,
                         onDelete = onDelete,
                     )
                 }
@@ -305,10 +313,63 @@ private fun M3eSkillListBody(
     onOpenDetail: (SkillEntry) -> Unit,
     onEdit: (SkillEntry, String) -> Unit,
     onAttach: (SkillEntry) -> Unit,
+    onToggleEnabled: (SkillEntry) -> Unit,
+    onTrustProject: () -> Unit,
+    onMigrateLegacy: () -> Unit,
     onDelete: (SkillEntry) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column {
+        if (!state.projectTrusted && state.projectHasPiSkills) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = scheme.errorContainer,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "当前项目未受信任，项目级 Skill 暂不随会话加载",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onTrustProject) { Text("信任") }
+                }
+            }
+        }
+
+        if (state.legacySkills.isNotEmpty()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = scheme.secondaryContainer,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "发现 ${state.legacySkills.size} 个旧版 .zhicode/skills 技能",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onMigrateLegacy) { Text("迁移到 Pi") }
+                }
+            }
+        }
+
         when {
             state.loading -> Row(
                 modifier = Modifier
@@ -359,7 +420,7 @@ private fun M3eSkillListBody(
                     } else {
                         Column {
                             Text(
-                                text = "${state.visibleSkills.size} 个技能",
+                                text = "${state.visibleSkills.size} 个技能 · ${state.visibleSkills.count { it.enabled }} 个已启用",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -378,6 +439,7 @@ private fun M3eSkillListBody(
                                                 onOpen = { onOpenDetail(skill) },
                                                 onEdit = { onEdit(skill, "SKILL.md") },
                                                 onAttach = { onAttach(skill) },
+                                                onToggleEnabled = { onToggleEnabled(skill) },
                                                 onDelete = { onDelete(skill) },
                                             )
                                         }
@@ -389,8 +451,8 @@ private fun M3eSkillListBody(
                 }
 
                 Text(
-                    text = "技能按需加载：Agent 用 Skill 工具读取，你也可以把它附加到下一条消息。" +
-                        "SKILL.md 是技能本体，同目录的其它文件会跟着一起分发。",
+                    text = "新建写入 .pi/skills 与 /root/.pi/agent/skills；同时识别 .agents/skills。" +
+                        "对话中输入 /skill:<名称> 可显式调用。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier
@@ -437,6 +499,7 @@ private fun M3eSkillRowBody(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onAttach: () -> Unit,
+    onToggleEnabled: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -446,7 +509,7 @@ private fun M3eSkillRowBody(
             .fillMaxWidth()
             .padding(
                 start = M3eDimens.RowPaddingH,
-                end = 4.dp,
+                end = 8.dp,
                 top = M3eDimens.RowSpaceV,
                 bottom = M3eDimens.RowSpaceV,
             ),
@@ -455,7 +518,7 @@ private fun M3eSkillRowBody(
         Icon(
             painter = ZhiIcons.skill,
             contentDescription = null,
-            tint = scheme.primary,
+            tint = if (skill.enabled) scheme.primary else scheme.onSurfaceVariant,
             modifier = Modifier.size(M3eDimens.IconSmall),
         )
         Column(
@@ -467,7 +530,7 @@ private fun M3eSkillRowBody(
             Text(
                 text = skill.name,
                 style = MaterialTheme.typography.bodyLarge,
-                color = scheme.onSurface,
+                color = if (skill.enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.45f),
             )
             Text(
                 text = skill.summary,
@@ -476,20 +539,38 @@ private fun M3eSkillRowBody(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                M3ePillLabel(skill.scope.label)
+            skill.warning?.let { warn ->
+                Text(
+                    text = warn,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                M3ePillLabel(skill.origin.label)
+                if (skill.disableModelInvocation) {
+                    M3ePillLabel("仅 /skill:")
+                }
                 if (skill.sizeLabel.isNotBlank()) {
                     Text(
                         text = skill.sizeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onOpen) { Text("详情") }
+            Switch(
+                checked = skill.enabled,
+                onCheckedChange = { onToggleEnabled() },
+                modifier = Modifier.padding(end = 2.dp),
+            )
             Box2 {
                 TextButton(onClick = { menuOpen = true }) {
                     Icon(
@@ -500,11 +581,16 @@ private fun M3eSkillRowBody(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
+                        text = { Text("详情") },
+                        onClick = { menuOpen = false; onOpen() },
+                    )
+                    DropdownMenuItem(
                         text = { Text("编辑 SKILL.md") },
                         onClick = { menuOpen = false; onEdit() },
                     )
                     DropdownMenuItem(
-                        text = { Text("附加到下一步任务") },
+                        text = { Text("使用 /skill:${skill.name}") },
+                        enabled = skill.enabled,
                         onClick = { menuOpen = false; onAttach() },
                     )
                     DropdownMenuItem(
@@ -637,8 +723,8 @@ private fun M3eSkillDetailBody(
         }
 
         Text(
-            text = "SKILL.md 是技能本体，引擎的 Skill 工具按这个名字加载，所以它的 name 字段" +
-                "必须和技能名一致；同目录的其它文件（含子目录）会跟着技能一起分发。",
+            text = "SKILL.md 是技能本体，Pi 按 name 与 description 自动发现；" +
+                "同目录的脚本与参考文件可按相对路径读取。",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier
@@ -829,7 +915,7 @@ private fun M3eSkillCreateDialog(
 ) {
     val scheme = MaterialTheme.colorScheme
     val empty = draft.content.isBlank()
-    val nameBroken = (draft.nameMissing || draft.nameInvalid) && !empty
+    val metaBroken = !empty && (draft.nameMissing || draft.nameInvalid || draft.descriptionMissing || draft.descriptionTooLong)
     M3eDialogShell(
         title = "添加技能",
         onDismissRequest = onDismiss,
@@ -854,14 +940,16 @@ private fun M3eSkillCreateDialog(
             )
             Text(
                 text = when {
-                    empty -> "把 name 里的 <技能名> 换成你自己的名字（只能用字母、数字、. _ -）"
+                    empty -> "frontmatter 需包含小写连字符 name 与一句 description"
                     draft.nameMissing -> "找不到名称：frontmatter 里必须有一行 name: <技能名>"
-                    draft.nameInvalid -> "名称有非法字符：只能包含字母、数字、. _ -（1–64 个字符）"
+                    draft.nameInvalid -> "名称不合 Agent Skills 规范：仅允许小写字母 a-z、数字和单个连字符 -"
+                    draft.descriptionMissing -> "缺少 description：Pi 不会加载没有 description 的技能"
+                    draft.descriptionTooLong -> "description 不能超过 1024 个字符"
                     draft.name.isNotBlank() -> "技能名称：${draft.name}"
                     else -> "粘贴完整的 SKILL.md 文件内容"
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (nameBroken) scheme.error else scheme.onSurfaceVariant,
+                color = if (metaBroken) scheme.error else scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
             M3eScopeChoice(

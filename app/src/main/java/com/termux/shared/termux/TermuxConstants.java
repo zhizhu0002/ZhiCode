@@ -89,8 +89,11 @@ public final class TermuxConstants {
      */
     public static final String DATA_DIR_NAME = "." + BRAND_SLUG;
 
-    /** 记忆文件的名字（放在数据目录根下，或用户项目根下）。 */
-    public static final String MEMORY_FILE_NAME = "ZhiCode.md";
+    /** 记忆文件的名字（由 Pi 原生发现并注入）。 */
+    public static final String MEMORY_FILE_NAME = "AGENTS.md";
+
+    /** 旧版记忆文件名，仅用于兼容迁移。 */
+    public static final String LEGACY_MEMORY_FILE_NAME = "ZhiCode.md";
 
     /** HOME 下的数据目录。 */
     public static File dataDir() {

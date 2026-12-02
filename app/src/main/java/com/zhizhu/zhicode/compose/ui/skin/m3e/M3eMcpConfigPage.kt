@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.McpConfigState
+import com.zhizhu.zhicode.compose.model.McpExposure
 import com.zhizhu.zhicode.compose.model.McpScope
 import com.zhizhu.zhicode.compose.model.McpServer
 import com.zhizhu.zhicode.compose.model.McpServerDraft
@@ -70,12 +71,16 @@ internal fun M3eMcpConfigPage(
     onSave: () -> Unit,
     onCancelForm: () -> Unit,
     onTest: (String) -> Unit,
-    onToolOptionsChange: (String, String, Boolean, Boolean) -> Unit,
+    onLogin: (McpServer) -> Unit,
+    onLogout: (McpServer) -> Unit,
+    onToolExposureChange: (McpServer, String, McpExposure?) -> Unit,
     onOpenImport: () -> Unit,
+    onImportScopeChange: (McpScope) -> Unit,
     onImportTextChange: (String) -> Unit,
     onImportConfirm: () -> Unit,
     onImportCancel: () -> Unit,
     onTestAll: () -> Unit,
+    onTrustProject: () -> Unit,
     onQueryChange: (String) -> Unit,
 ) {
     if (config == null) return
@@ -116,7 +121,10 @@ internal fun M3eMcpConfigPage(
                         onToggle = onToggle,
                         onDelete = onDelete,
                         onTest = onTest,
+                        onLogin = onLogin,
+                        onLogout = onLogout,
                         onTestAll = onTestAll,
+                        onTrustProject = onTrustProject,
                         onQueryChange = onQueryChange,
                         onShowError = { name, detail -> errorDetail = name to detail },
                     )
@@ -124,6 +132,11 @@ internal fun M3eMcpConfigPage(
             }
         } else {
             var tab by remember { mutableIntStateOf(0) }
+            val savedServer = config.servers.firstOrNull {
+                it.name == (draft.originalName ?: draft.name) &&
+                    it.scope == (draft.originalScope ?: draft.scope)
+            } ?: config.servers.firstOrNull { it.name == draft.name }
+            val statusKey = savedServer?.name ?: draft.originalName ?: draft.name
             M3eSubPageScaffold(
                 title = if (draft.isEditing) "编辑 MCP 服务器" else "添加 MCP 服务器",
                 onBack = requestCancelForm,
@@ -156,12 +169,14 @@ internal fun M3eMcpConfigPage(
                     } else {
                         M3eToolsTab(
                             draft = draft,
-                            status = config.status[draft.name]
-                                ?: draft.originalName?.let { config.status[it] },
-                            testing = config.testing.contains(draft.name),
-                            onTest = { onTest(draft.name) },
-                            onToolOptionsChange = { tool, enabled, approval ->
-                                onToolOptionsChange(draft.name, tool, enabled, approval)
+                            savedServer = savedServer,
+                            status = config.status[statusKey],
+                            testing = config.testing.contains(statusKey),
+                            authBusy = config.authBusyServer == statusKey,
+                            onTest = { onTest(statusKey) },
+                            onLogin = { savedServer?.let(onLogin) },
+                            onToolExposureChange = { tool, exposure ->
+                                savedServer?.let { onToolExposureChange(it, tool, exposure) }
                             },
                         )
                     }
@@ -182,7 +197,9 @@ internal fun M3eMcpConfigPage(
         McpImportDialog(
             show = config.importText != null,
             text = text,
+            scope = config.importScope,
             error = config.importError,
+            onScopeChange = onImportScopeChange,
             onChange = onImportTextChange,
             onConfirm = onImportConfirm,
             onDismiss = onImportCancel,
@@ -217,20 +234,69 @@ private fun M3eServerList(
     onToggle: (McpServer) -> Unit,
     onDelete: (McpServer) -> Unit,
     onTest: (String) -> Unit,
+    onLogin: (McpServer) -> Unit,
+    onLogout: (McpServer) -> Unit,
     onTestAll: () -> Unit,
+    onTrustProject: () -> Unit,
     onQueryChange: (String) -> Unit,
     onShowError: (String, String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column {
         Text(
-            text = "配置文件：${config.filePath}",
+            text = buildString {
+                append("用户配置：").append(config.filePath)
+                if (config.projectFilePath.isNotBlank()) {
+                    append("\n项目配置：").append(config.projectFilePath)
+                }
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
         )
+
+        if (!config.projectTrusted && config.servers.any { it.scope == McpScope.PROJECT }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = 4.dp),
+                shape = m3eSegmentShape(0, 1),
+                color = scheme.errorContainer,
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "当前项目尚未加入 Pi 信任列表，项目级 .pi/mcp.json 中的服务器暂不会加载执行。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onErrorContainer,
+                    )
+                    Button(onClick = onTrustProject) {
+                        Text("信任项目并启用")
+                    }
+                }
+            }
+        }
+
+        if (config.parseErrors.isNotEmpty()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = 4.dp),
+                shape = m3eSegmentShape(0, 1),
+                color = scheme.errorContainer,
+            ) {
+                Text(
+                    text = config.parseErrors.joinToString("\n"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onErrorContainer,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        }
 
         if (config.loading) {
             Row(
@@ -279,7 +345,7 @@ private fun M3eServerList(
                 OutlinedTextField(
                     value = config.query,
                     onValueChange = onQueryChange,
-                    label = { Text("筛选服务器（名称 / 命令 / 地址）") },
+                    label = { Text("筛选服务器（名称 / 命令 / 地址 / 说明）") },
                     singleLine = true,
                     leadingIcon = {
                         Icon(
@@ -310,19 +376,21 @@ private fun M3eServerList(
                     server = server,
                     status = config.status[server.name],
                     testing = config.testing.contains(server.name),
+                    authBusy = config.authBusyServer == server.name,
                     onEdit = { onEdit(server) },
                     onToggle = { onToggle(server) },
                     onDelete = { onDelete(server) },
                     onTest = { onTest(server.name) },
+                    onLogin = { onLogin(server) },
+                    onLogout = { onLogout(server) },
                     onShowError = { detail -> onShowError(server.name, detail) },
                 )
             }
         }
 
         Text(
-            text = "测试连接会真的启动本地进程或访问远端地址（每台最长等 30 秒），" +
-                "所以只在点「测试连接」时才执行 —— 打开这一页不会自动跑。" +
-                "停用的服务器不会被 Agent 调用，也不会被测试。",
+            text = "测试连接会在容器内运行 pi mcp list --json（最长等 60 秒）；" +
+                "仅支持 stdio 与 Streamable HTTP（含 OAuth 登录）。停用或在未信任项目中的服务器不会被加载。",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier
@@ -366,14 +434,18 @@ private fun McpServerCard(
     server: McpServer,
     status: McpServerStatus?,
     testing: Boolean,
+    authBusy: Boolean,
     onEdit: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onTest: () -> Unit,
+    onLogin: () -> Unit,
+    onLogout: () -> Unit,
     onShowError: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
+    val busy = testing || authBusy
 
     Surface(
         modifier = Modifier
@@ -391,16 +463,16 @@ private fun McpServerCard(
         ) {
             Box(modifier = Modifier.size(M3eDimens.IconSmall), contentAlignment = Alignment.Center) {
                 when {
-                    testing -> LoadingIndicator(modifier = Modifier.size(M3eDimens.IconSmall))
+                    busy -> LoadingIndicator(modifier = Modifier.size(M3eDimens.IconSmall))
                     status?.connected == true -> Icon(
                         painter = ZhiIcons.done,
                         contentDescription = "已连接",
                         tint = scheme.primary,
                         modifier = Modifier.size(M3eDimens.IconSmall),
                     )
-                    status != null -> Icon(
+                    status != null && status.stateLabel != "disabled" -> Icon(
                         painter = ZhiIcons.failed,
-                        contentDescription = "连接失败",
+                        contentDescription = "未就绪",
                         tint = scheme.error,
                         modifier = Modifier.size(M3eDimens.IconSmall),
                     )
@@ -437,12 +509,24 @@ private fun McpServerCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     M3ePill(label = mcpTransportLabel(server.type))
                     M3ePill(label = if (server.scope == McpScope.PROJECT) "项目级" else "用户级")
+                    M3ePill(label = server.exposure.shortLabel)
                 }
                 McpStatusLine(
+                    server = server,
                     status = status,
                     testing = testing,
+                    authBusy = authBusy,
                     onShowError = onShowError,
                 )
+                if (server.description.isNotBlank()) {
+                    Text(
+                        text = server.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     text = server.summary,
                     style = MaterialTheme.typography.bodyMedium,
@@ -451,6 +535,10 @@ private fun McpServerCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Switch(
+                checked = server.enabled,
+                onCheckedChange = { onToggle() },
+            )
             Box {
                 TextButton(onClick = { menuOpen = true }) {
                     Icon(
@@ -461,11 +549,13 @@ private fun McpServerCard(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("测试连接") }, onClick = { menuOpen = false; onTest() })
+                    if (!server.type.needsCommand && server.enabled) {
+                        DropdownMenuItem(text = { Text("OAuth 登录") }, onClick = { menuOpen = false; onLogin() })
+                        if (status?.connected == true) {
+                            DropdownMenuItem(text = { Text("清除登录凭证") }, onClick = { menuOpen = false; onLogout() })
+                        }
+                    }
                     DropdownMenuItem(text = { Text("编辑") }, onClick = { menuOpen = false; onEdit() })
-                    DropdownMenuItem(
-                        text = { Text(if (server.enabled) "停用" else "启用") },
-                        onClick = { menuOpen = false; onToggle() },
-                    )
                     DropdownMenuItem(text = { Text("删除") }, onClick = { menuOpen = false; onDelete() })
                 }
             }
@@ -475,13 +565,25 @@ private fun McpServerCard(
 
 @Composable
 private fun McpStatusLine(
+    server: McpServer,
     status: McpServerStatus?,
     testing: Boolean,
+    authBusy: Boolean,
     onShowError: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     when {
+        authBusy -> Row(verticalAlignment = Alignment.CenterVertically) {
+            LoadingIndicator(modifier = Modifier.size(13.dp))
+            Text(
+                text = "正在进行 OAuth 授权…",
+                style = style,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+
         testing -> Row(verticalAlignment = Alignment.CenterVertically) {
             LoadingIndicator(modifier = Modifier.size(13.dp))
             Text(
@@ -492,17 +594,33 @@ private fun McpStatusLine(
             )
         }
 
+        !server.enabled || status?.stateLabel == "disabled" -> Text(
+            text = "已停用",
+            style = style,
+            color = scheme.onSurfaceVariant,
+        )
+
         status == null -> Text(
             text = "未测试 · 点 ⋮ 里的「测试连接」",
             style = style,
             color = scheme.onSurfaceVariant,
         )
 
+        status.needsAuth -> Text(
+            text = buildString {
+                append("需要 OAuth 登录鉴权")
+                if (status.authProvider.isNotBlank()) append("（").append(status.authProvider).append("）")
+            },
+            style = style,
+            color = scheme.error,
+        )
+
         status.connected -> Text(
             text = buildString {
-                append("已连接 · 提供 ${status.tools.size} 个工具")
-                val off = status.tools.count { !it.enabled }
-                if (off > 0) append("（其中 $off 个已停用）")
+                append("已连接 · ${status.tools.size} 个工具")
+                val overridden = status.tools.count { it.hasOverride }
+                if (overridden > 0) append("（$overridden 个独立覆盖）")
+                if (status.hasResources) append(" · 含资源")
             },
             style = style,
             color = scheme.primary,
@@ -539,7 +657,6 @@ private fun M3ePill(label: String) {
 private fun mcpTransportLabel(type: McpType): String = when (type) {
     McpType.STDIO -> "stdio"
     McpType.HTTP -> "HTTP"
-    McpType.SSE -> "SSE"
 }
 
 @Composable
@@ -551,6 +668,7 @@ private fun M3eConnectionForm(
     var nameTouched by remember(draft.originalName) { mutableStateOf(false) }
     var commandTouched by remember(draft.originalName) { mutableStateOf(false) }
     var urlTouched by remember(draft.originalName) { mutableStateOf(false) }
+    var timeoutTouched by remember(draft.originalName) { mutableStateOf(false) }
     var envTouched by remember(draft.originalName) { mutableStateOf(false) }
     var headersTouched by remember(draft.originalName) { mutableStateOf(false) }
 
@@ -571,10 +689,20 @@ private fun M3eConnectionForm(
         )
         McpFieldError(draft.nameError, nameTouched)
 
+        OutlinedTextField(
+            value = draft.description,
+            onValueChange = { v -> onChange { it.copy(description = v) } },
+            label = { Text("服务器说明 description（可选）") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
+        )
+
         M3eSegmentedColumn {
             M3eChoiceRow(
                 index = 0,
-                count = 3,
+                count = 4,
                 title = "连接方式",
                 options = McpType.entries.map { it.label },
                 selectedIndex = McpType.entries.indexOf(draft.type).coerceAtLeast(0),
@@ -584,20 +712,31 @@ private fun M3eConnectionForm(
             )
             M3eSwitchRow(
                 index = 1,
-                count = 3,
+                count = 4,
                 title = "启用",
-                summary = "停用后配置仍然保留，但 Agent 不会调用该服务器，也不会被测试。",
+                summary = "停用后配置仍保留，但 Agent 不会加载或连接该服务器。",
                 checked = draft.enabled,
                 onCheckedChange = { v -> onChange { it.copy(enabled = v) } },
             )
             M3eChoiceRow(
                 index = 2,
-                count = 3,
+                count = 4,
                 title = "作用范围",
+                summary = if (draft.scope == McpScope.PROJECT) "<project>/.pi/mcp.json" else "~/.pi/agent/mcp.json",
                 options = McpScope.entries.map { it.label },
                 selectedIndex = McpScope.entries.indexOf(draft.scope).coerceAtLeast(0),
                 onSelect = { index ->
                     McpScope.entries.getOrNull(index)?.let { scope -> onChange { it.copy(scope = scope) } }
+                },
+            )
+            M3eChoiceRow(
+                index = 3,
+                count = 4,
+                title = "工具暴露策略 (exposure)",
+                options = McpExposure.entries.map { it.label },
+                selectedIndex = McpExposure.entries.indexOf(draft.exposure).coerceAtLeast(0),
+                onSelect = { index ->
+                    McpExposure.entries.getOrNull(index)?.let { exposure -> onChange { it.copy(exposure = exposure) } }
                 },
             )
         }
@@ -623,6 +762,15 @@ private fun M3eConnectionForm(
                 onValueChange = { v -> onChange { it.copy(argsText = v) } },
                 label = { Text("命令参数（每行一个）") },
                 minLines = 3,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
+            )
+            OutlinedTextField(
+                value = draft.cwd,
+                onValueChange = { v -> onChange { it.copy(cwd = v) } },
+                label = { Text("工作目录 cwd（可选）") },
+                singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
@@ -670,9 +818,23 @@ private fun M3eConnectionForm(
             )
         }
 
+        OutlinedTextField(
+            value = draft.timeoutText,
+            onValueChange = { v ->
+                timeoutTouched = true
+                onChange { it.copy(timeoutText = v) }
+            },
+            label = { Text("请求超时秒数 timeout（可选，默认 60）") },
+            singleLine = true,
+            isError = timeoutTouched && draft.timeoutError != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = M3eDimens.RowPaddingH, vertical = 6.dp),
+        )
+        McpFieldError(draft.timeoutError, timeoutTouched)
+
         Text(
-            text = "「名称」用来在 Agent 调用时标识这台服务器，改动名称等于换了一台" +
-                "（原名称的记录会被覆盖）。",
+            text = "「名称」支持字母、数字、_ 和 -；修改已有条目的名称或作用域会在保存时同步迁移记录。",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier
@@ -685,17 +847,20 @@ private fun M3eConnectionForm(
 @Composable
 private fun M3eToolsTab(
     draft: McpServerDraft,
+    savedServer: McpServer?,
     status: McpServerStatus?,
     testing: Boolean,
+    authBusy: Boolean,
     onTest: () -> Unit,
-    onToolOptionsChange: (String, Boolean, Boolean) -> Unit,
+    onLogin: () -> Unit,
+    onToolExposureChange: (String, McpExposure?) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val defaultExposure = savedServer?.exposure ?: draft.exposure
     Column {
-        if (!draft.isEditing || !draft.saveable) {
+        if (!draft.isEditing || savedServer == null) {
             Text(
-                text = "先把上面的设置填完。工具开关要按服务器名写进配置，" +
-                    "所以名称与连接信息得先有效。",
+                text = "请先保存服务器配置，再测试连接或覆盖单个工具的暴露策略。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier
@@ -706,7 +871,7 @@ private fun M3eToolsTab(
 
         M3eSectionHeader("工具")
         when {
-            testing -> Row(
+            testing || authBusy -> Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = M3eDimens.RowPaddingH, vertical = 12.dp),
@@ -714,11 +879,25 @@ private fun M3eToolsTab(
             ) {
                 LoadingIndicator(modifier = Modifier.size(M3eDimens.IconSmall))
                 Text(
-                    text = "正在连接服务器，读取工具清单…",
+                    text = if (authBusy) "正在等待 OAuth 授权…" else "正在连接服务器，读取工具清单…",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 8.dp),
                 )
+            }
+
+            status?.needsAuth == true -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = M3eDimens.RowPaddingH, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "此服务器需要 OAuth 授权登录后才能获取工具清单。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.error,
+                )
+                Button(onClick = onLogin, enabled = savedServer != null) { Text("浏览器登录") }
             }
 
             status == null -> Column(
@@ -727,11 +906,11 @@ private fun M3eToolsTab(
                     .padding(horizontal = M3eDimens.RowPaddingH, vertical = 12.dp),
             ) {
                 Text(
-                    text = "还没有工具清单。工具由服务器自己声明，要先连上去才拿得到。",
+                    text = "还没有工具清单。请先运行一次「测试连接」。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                 )
-                TextButton(onClick = onTest) { Text("测试连接") }
+                TextButton(onClick = onTest, enabled = savedServer != null) { Text("测试连接") }
             }
 
             !status.connected -> Column(
@@ -744,7 +923,7 @@ private fun M3eToolsTab(
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.error,
                 )
-                TextButton(onClick = onTest) { Text("重试") }
+                TextButton(onClick = onTest, enabled = savedServer != null) { Text("重试") }
             }
 
             status.tools.isEmpty() -> Text(
@@ -764,22 +943,20 @@ private fun M3eToolsTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "共 ${status.tools.size} 个工具，" +
-                            "${status.tools.count { !it.enabled }} 个已停用。",
+                        text = "共 ${status.tools.size} 个工具 · 默认 ${defaultExposure.shortLabel}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    val allEnabled = status.tools.all { it.enabled }
-                    TextButton(
-                        onClick = {
-                            status.tools.forEach { tool ->
-                                if (tool.enabled == allEnabled) {
-                                    onToolOptionsChange(tool.name, !allEnabled, tool.approval)
+                    if (savedServer != null && status.tools.any { it.hasOverride }) {
+                        TextButton(
+                            onClick = {
+                                status.tools.forEach { tool ->
+                                    if (tool.hasOverride) onToolExposureChange(tool.name, null)
                                 }
-                            }
-                        },
-                    ) { Text(if (allEnabled) "全部停用" else "全部启用") }
+                            },
+                        ) { Text("全部恢复默认") }
+                    }
                 }
                 M3eSegmentedColumn {
                     status.tools.forEachIndexed { index, tool ->
@@ -787,8 +964,9 @@ private fun M3eToolsTab(
                             index = index,
                             count = status.tools.size,
                             tool = tool,
-                            onEnabledChange = { v -> onToolOptionsChange(tool.name, v, tool.approval) },
-                            onApprovalChange = { v -> onToolOptionsChange(tool.name, tool.enabled, v) },
+                            serverExposure = defaultExposure,
+                            canEdit = savedServer != null,
+                            onExposureChange = { exp -> onToolExposureChange(tool.name, exp) },
                         )
                     }
                 }
@@ -796,8 +974,8 @@ private fun M3eToolsTab(
         }
 
         Text(
-            text = "工具开关只影响本机：关掉的工具不会出现在 Agent 看到的清单里，也调用不了。" +
-                "「调用前需要确认」是让每次调用都弹一次确认框（停用的工具不会走到那一步）。",
+            text = "通过 Pi toolExposure 可为单个工具覆写暴露策略：" +
+                "CodeMode（通过 code tool 执行）、Deferred（按需检索）、Direct（直接作为工具暴露）、Hidden（隐藏不暴露）。",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier
@@ -812,11 +990,14 @@ private fun McpToolRow(
     index: Int,
     count: Int,
     tool: McpToolInfo,
-    onEnabledChange: (Boolean) -> Unit,
-    onApprovalChange: (Boolean) -> Unit,
+    serverExposure: McpExposure,
+    canEdit: Boolean,
+    onExposureChange: (McpExposure?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
+    val hidden = tool.effectiveExposure == McpExposure.HIDDEN
 
     M3eSegmentedItem(index = index, count = count, onClick = { expanded = !expanded }) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -844,7 +1025,7 @@ private fun McpToolRow(
                     Text(
                         text = tool.name,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (tool.enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
+                        color = if (!hidden) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
                     )
                     Text(
                         text = if (tool.parameters.isEmpty()) "无参数" else "${tool.parameters.size} 个参数",
@@ -852,29 +1033,41 @@ private fun McpToolRow(
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "审批",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                    Switch(
-                        checked = tool.approval,
-                        onCheckedChange = onApprovalChange,
-                        enabled = tool.enabled,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                    Text(
-                        text = "启用",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                    Switch(
-                        checked = tool.enabled,
-                        onCheckedChange = onEnabledChange,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (tool.hasOverride) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                        contentColor = if (tool.hasOverride) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                        onClick = { if (canEdit) menuOpen = true },
+                    ) {
+                        Text(
+                            text = if (tool.hasOverride) {
+                                "${tool.effectiveExposure.shortLabel} *"
+                            } else {
+                                "跟随 · ${tool.effectiveExposure.shortLabel}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("跟随服务器（${serverExposure.shortLabel}）") },
+                            onClick = {
+                                menuOpen = false
+                                onExposureChange(null)
+                            },
+                        )
+                        McpExposure.entries.forEach { exposure ->
+                            DropdownMenuItem(
+                                text = { Text(exposure.label) },
+                                onClick = {
+                                    menuOpen = false
+                                    onExposureChange(exposure)
+                                },
+                            )
+                        }
+                    }
                 }
             }
             if (expanded) {
@@ -907,10 +1100,10 @@ private fun McpToolRow(
                         )
                     }
                     Text(
-                        text = if (tool.enabled) {
-                            "「审批」开：每次调用这个工具都会弹出确认框。"
+                        text = if (tool.hasOverride) {
+                            "当前工具已独立覆盖为：${tool.effectiveExposure.label}"
                         } else {
-                            "工具已停用，「审批」开关暂时不起作用。"
+                            "当前工具继承服务器策略：${tool.effectiveExposure.label}"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.onSurfaceVariant,
@@ -955,7 +1148,9 @@ private fun McpTextDetailDialog(
 private fun McpImportDialog(
     show: Boolean,
     text: String,
+    scope: McpScope,
     error: String?,
+    onScopeChange: (McpScope) -> Unit,
     onChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -971,6 +1166,20 @@ private fun McpImportDialog(
         },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                McpScope.entries.forEachIndexed { index, item ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(index, McpScope.entries.size),
+                        selected = scope == item,
+                        onClick = { onScopeChange(item) },
+                        label = { Text(item.label, maxLines = 1) },
+                    )
+                }
+            }
             M3eDialogTextField(
                 value = text,
                 onValueChange = onChange,
@@ -979,9 +1188,9 @@ private fun McpImportDialog(
                 isError = error != null,
             )
             Text(
-                text = error ?: "粘贴 {\"mcpServers\": { … }} 形式的配置。" +
-                    "同名服务器会被跳过（不覆盖你已有的设置），" +
-                    "既没有 url 也没有 command 的条目会被拒绝。",
+                text = error ?: "粘贴 {\"mcpServers\": { … }} 配置。支持 stdio / http、" +
+                    "exposure、toolExposure、timeout、cwd 与 description；" +
+                    "同名或 -/_ 命名空间冲突条目会被跳过，sse 类型将被拒绝。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (error != null) scheme.error else scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
