@@ -716,17 +716,19 @@ internal class ZhiEngineController(
 
     private fun queueText(delta: String) {
         if (delta.isEmpty()) return
-        synchronized(deltaLock) {
+        val delayMs = synchronized(deltaLock) {
             val gen = currentGeneration()
-            if (pendingTextGeneration != gen) {
+            val firstDelta = pendingTextGeneration != gen
+            if (firstDelta) {
                 pendingText.setLength(0)
                 pendingTextGeneration = gen
             }
             pendingText.append(delta)
             if (flushPosted) return
             flushPosted = true
+            if (firstDelta) 0L else DELTA_MERGE_MS
         }
-        main.postDelayed(flushDelta, DELTA_MERGE_MS)
+        main.postDelayed(flushDelta, delayMs)
     }
 
     /** 主线程：把合并好的块交给界面。 */
@@ -781,16 +783,19 @@ internal class ZhiEngineController(
 
     override fun onThinkingDelta(thinking: String) {
         if (thinking.isNullOrEmpty()) return
-        synchronized(thinkingLock) {
-            if (thinkingGeneration != generation) {
+        val delayMs = synchronized(thinkingLock) {
+            val gen = currentGeneration()
+            val firstDelta = thinkingGeneration != gen
+            if (firstDelta) {
                 pendingThinking.setLength(0)
-                thinkingGeneration = generation
+                thinkingGeneration = gen
             }
             pendingThinking.append(thinking)
             if (thinkingFlushPosted) return
             thinkingFlushPosted = true
+            if (firstDelta) 0L else DELTA_MERGE_MS
         }
-        main.postDelayed(flushThinking, DELTA_MERGE_MS)
+        main.postDelayed(flushThinking, delayMs)
     }
 
     override fun onToolBatchStarted(batch: ZhiCodeEngine.ToolBatch?) {

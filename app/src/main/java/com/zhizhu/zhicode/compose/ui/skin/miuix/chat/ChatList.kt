@@ -540,7 +540,7 @@ fun ChatList(
                                 var fingerOffset by remember { mutableStateOf<DpOffset?>(null) }
                                 AnimatedMember(
                                     animate = remember(item.id) {
-                                        seenIds.add(item.id)
+                                        seenIds.add(item.id) && !item.streaming
                                     },
                                 ) {
                                 Box(modifier = Modifier.fillMaxWidth().then(finger.modifier)) {
@@ -730,7 +730,7 @@ private fun MessageDebugStrip(item: ChatItem) {
 
 /** 调试模式下的"全展开"视图。 */
 private fun ChatItem.fullyExpanded(): ChatItem = when (kind) {
-    ChatKind.ASSISTANT -> copy(thinkingExpanded = true, streaming = streaming)
+    ChatKind.ASSISTANT -> copy(thinkingExpandedOverride = true)
     ChatKind.TOOL_GROUP -> copy(
         groupCompleted = true,
         // 折叠组默认收起，调试模式要把**每一组**都摊开 —— 展开态记在

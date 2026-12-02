@@ -51,7 +51,7 @@ data class ChatItem(
     val title: String = "",
     val body: String = "",
     val thinking: String = "",
-    val thinkingExpanded: Boolean = false,
+    val thinkingExpandedOverride: Boolean? = null,
     val processSteps: List<String> = emptyList(),
     val tools: List<ToolActivity> = emptyList(),
     val groupCompleted: Boolean = false,
@@ -67,7 +67,10 @@ data class ChatItem(
     /** 本轮从提问到完成的耗时（毫秒，< 0 表示未知）。 */
     val elapsedMs: Long = -1L,
     val quietContext: Boolean = false,
-)
+) {
+    val thinkingExpanded: Boolean
+        get() = thinkingExpandedOverride ?: (streaming && body.isEmpty() && thinking.isNotBlank())
+}
 
 data class SessionSummary(
     val id: String,
