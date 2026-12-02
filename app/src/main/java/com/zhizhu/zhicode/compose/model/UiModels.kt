@@ -49,6 +49,7 @@ sealed interface ChatBlock {
         val startedAtMs: Long = 0L,
         val redacted: Boolean = false,
         val expandedOverride: Boolean? = null,
+        val isPlaceholder: Boolean = false,
     ) : ChatBlock {
         val expanded: Boolean
             get() = expandedOverride ?: streaming

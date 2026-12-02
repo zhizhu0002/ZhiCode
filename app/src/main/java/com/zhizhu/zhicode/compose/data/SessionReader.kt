@@ -397,7 +397,7 @@ internal object SessionReader {
     private const val OUTPUT_PREVIEW_MARKER = "\n…（输出过长，展开查看全文）"
 
     /** 历史里思考内容的字符上限。 */
-    private const val THINKING_PREVIEW_CHARS = 20_000
+    private const val THINKING_PREVIEW_CHARS = 160_000
 
     /** 取输出的有界预览；没超限时原样返回，不做任何拷贝。 */
     private fun previewOf(output: String): String =

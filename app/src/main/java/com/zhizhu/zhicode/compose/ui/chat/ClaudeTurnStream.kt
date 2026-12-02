@@ -2,16 +2,17 @@ package com.zhizhu.zhicode.compose.ui.chat
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import java.util.Locale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -191,6 +192,10 @@ internal fun ClaudeTurnStream(
     ZhiImageViewer(image = viewingImage, onDismiss = { viewingImage = null })
 }
 
+private fun formatThinkingElapsed(ms: Long): String =
+    if (ms < 60_000L) String.format(Locale.US, "%.1fs", maxOf(0L, ms) / 1000.0)
+    else formatElapsed(ms)
+
 @Composable
 private fun ClaudeThinkingRow(
     block: ChatBlock.Thinking,
@@ -198,15 +203,25 @@ private fun ClaudeThinkingRow(
     onToggle: () -> Unit,
 ) {
     val tokens = LocalSkinTokens.current
+    val nowMs = rememberRunningClock(block.streaming && block.startedAtMs > 0L, periodMs = 100L)
+    val shownElapsedMs = when {
+        block.streaming && block.startedAtMs > 0L && nowMs > 0L -> maxOf(0L, nowMs - block.startedAtMs)
+        block.elapsedMs >= 0L -> block.elapsedMs
+        else -> -1L
+    }
     val preview = remember(block.text) {
         block.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     }
-    val headerLabel = remember(block.redacted, block.streaming, block.elapsedMs) {
+    val headerLabel = remember(block.redacted, block.streaming, shownElapsedMs) {
         buildString {
-            append(if (block.redacted) "加密思考" else "思考过程")
             when {
-                block.streaming -> append(" · 思考中")
-                block.elapsedMs >= 0L -> append(" · ").append(formatElapsed(block.elapsedMs))
+                block.redacted -> append("加密思考")
+                block.streaming -> append("思考中")
+                shownElapsedMs >= 0L -> append("已思考")
+                else -> append("思考过程")
+            }
+            if (shownElapsedMs >= 0L) {
+                append(" · ").append(formatThinkingElapsed(shownElapsedMs))
             }
         }
     }
@@ -259,21 +274,15 @@ private fun ClaudeThinkingRow(
             }
         }
 
-        AnimatedContent(
-            targetState = block.expanded,
-            transitionSpec = {
-                if (block.expandedOverride == null) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    (expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) togetherWith
-                        shrinkVertically(animationSpec = ZhiMotion.sizeSpec, shrinkTowards = Alignment.Top)
-                        ).using(ZhiMotion.sizeTransform)
-                }
-            },
+        AnimatedVisibility(
+            visible = block.expanded,
+            enter = expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top) +
+                fadeIn(ZhiMotion.fadeInSpec),
+            exit = shrinkVertically(animationSpec = ZhiMotion.sizeSpec, shrinkTowards = Alignment.Top) +
+                fadeOut(ZhiMotion.fadeOutSpec),
             label = "claude-thinking-body",
-        ) { expanded ->
-            if (!expanded) return@AnimatedContent
-            if (block.text.isEmpty() && processSteps.isEmpty()) return@AnimatedContent
+        ) {
+            if (block.text.isEmpty() && processSteps.isEmpty() && !block.streaming) return@AnimatedVisibility
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -285,7 +294,7 @@ private fun ClaudeThinkingRow(
                         .width(2.dp)
                         .fillMaxHeight()
                         .background(
-                            tokens.primary.copy(alpha = 0.32f),
+                            tokens.primary.copy(alpha = if (block.streaming) 0.48f else 0.28f),
                             RoundedCornerShape(1.dp),
                         ),
                 )
@@ -304,15 +313,26 @@ private fun ClaudeThinkingRow(
                             ),
                         )
                     }
-                    if (block.text.isNotEmpty()) {
-                        BasicText(
-                            text = block.text,
-                            style = TextStyle(
-                                color = tokens.onSurfaceVariant,
-                                fontSize = tokens.labelSize,
-                                lineHeight = tokens.labelSize * 1.45f,
-                            ),
-                        )
+                    when {
+                        block.text.isNotEmpty() -> {
+                            BasicText(
+                                text = block.text,
+                                style = TextStyle(
+                                    color = tokens.onSurfaceVariant,
+                                    fontSize = tokens.labelSize,
+                                    lineHeight = tokens.labelSize * 1.45f,
+                                ),
+                            )
+                        }
+                        block.streaming -> {
+                            BasicText(
+                                text = if (block.redacted) "正在生成推理内容…" else "正在等待思考内容…",
+                                style = TextStyle(
+                                    color = tokens.onSurfaceVariant.copy(alpha = 0.65f),
+                                    fontSize = tokens.labelSize,
+                                ),
+                            )
+                        }
                     }
                 }
             }

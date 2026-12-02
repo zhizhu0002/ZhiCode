@@ -49,4 +49,25 @@ class PiBackendAndDecouplingTest {
         val blobIdx = prepareBlock.indexOf("BlobStore.THRESHOLD_BYTES")
         assertTrue("prepareBlock 必须在 Blob 早退前记录 C_TOOL_USE_ID", toolUseIdIdx in 0 until blobIdx)
     }
+
+    @Test
+    fun `immediate thinking placeholder and auto collapse contracts hold`() {
+        val vm = File(rootDir(), "java/com/zhizhu/zhicode/compose/state/WorkspaceViewModel.kt").readText()
+        assertTrue(vm.contains("private var placeholderThinkingBlockId: String? = null"))
+        assertTrue(vm.contains("private fun newImmediateThinkingAssistant("))
+        assertTrue(vm.contains("if (placeholderThinkingBlockId == null)"))
+        assertTrue(vm.contains("private const val THINKING_LIMIT = 160_000"))
+
+        val reader = File(rootDir(), "java/com/zhizhu/zhicode/compose/data/SessionReader.kt").readText()
+        assertTrue(reader.contains("THINKING_PREVIEW_CHARS = 160_000"))
+
+        val stream = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/chat/ClaudeTurnStream.kt").readText()
+        assertTrue(stream.contains("AnimatedVisibility("))
+        assertTrue(stream.contains("rememberRunningClock(block.streaming && block.startedAtMs > 0L"))
+        assertFalse(stream.contains("EnterTransition.None"))
+
+        val backend = File(rootDir(), "java/com/zhizhu/zhicode/pi/PiRpcBackend.kt").readText()
+        val messageEnd = backend.substringAfter("private fun handleMessageEnd(").substringBefore("private fun handleToolExecutionStart(")
+        assertTrue(messageEnd.contains("sink.onThinkingEnd("))
+    }
 }

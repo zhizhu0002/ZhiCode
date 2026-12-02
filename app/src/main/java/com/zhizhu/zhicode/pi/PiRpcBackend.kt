@@ -1130,7 +1130,7 @@ internal class PiRpcBackend(
                     -1L
                 }
                 if (elapsedMs > 0L) finishedThinkingElapsedByIndex[contentIndex] = elapsedMs
-                val content = nested.optString("content", "")
+                val content = nested.optString("content", nested.optString("thinking", ""))
                 sink.onThinkingEnd(contentIndex, content, elapsedMs, redacted = false)
             }
             "text_start" -> {
@@ -1213,6 +1213,8 @@ internal class PiRpcBackend(
                         if (i !in streamedIndicesInStep && (text.isNotEmpty() || redacted)) {
                             sink.onThinkingStart(i)
                             if (text.isNotEmpty()) sink.onThinkingBlockDelta(i, text)
+                            sink.onThinkingEnd(i, text, elapsed, redacted)
+                        } else if (text.isNotEmpty() || redacted) {
                             sink.onThinkingEnd(i, text, elapsed, redacted)
                         }
                         if (text.isNotEmpty() || redacted) {
