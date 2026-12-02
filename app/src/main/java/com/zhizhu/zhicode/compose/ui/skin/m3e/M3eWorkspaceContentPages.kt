@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.skin.miuix.TerminalPage
 
@@ -93,8 +94,9 @@ private fun M3eTerminalPlaceholder(
         if (autoFollow && lines.isNotEmpty()) listState.scrollToItem(lines.size - 1)
     }
 
+    val bottomBarInset = LocalBottomBarInset.current
     Surface(modifier = modifier.fillMaxSize(), color = scheme.surface) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(bottom = bottomBarInset)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

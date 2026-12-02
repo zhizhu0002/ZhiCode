@@ -84,6 +84,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiMaterialIcons
 import com.zhizhu.zhicode.compose.ui.ZhiNoticeBar
 import com.zhizhu.zhicode.compose.ui.ZhiNoticeTone
 import com.zhizhu.zhicode.compose.ui.Glass
+import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.panes.DeleteConfirmDialog
@@ -358,9 +359,10 @@ private fun FileBrowserList(
         )
     }
         Box(Modifier.fillMaxWidth().weight(1f)) {
+            val bottomBarInset = LocalBottomBarInset.current
             LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(bottom = (if (selectionMode) 96.dp else 16.dp)),
+            contentPadding = PaddingValues(bottom = bottomBarInset + (if (selectionMode) 96.dp else 16.dp)),
             modifier = Modifier.fillMaxSize().pointerInput(filePath) {
                 fun indexAt(y: Float): Int = listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index ?: -1
                 awaitEachGesture {
@@ -429,7 +431,7 @@ private fun FileBrowserList(
                 FileListRow(entry = entry, onOpen = { if (selectionMode) onToggleEntry(entry) else onOpen(entry) }, selected = entry.path in selection, selectionMode = selectionMode, modifier = animatedItem(skinMotion()))
             }
         }
-            if (entries.isEmpty()) Text(emptyNote.ifEmpty { "这个目录是空的" }, modifier = Modifier.align(Alignment.Center), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            if (entries.isEmpty()) Text(emptyNote.ifEmpty { "这个目录是空的" }, modifier = Modifier.align(Alignment.Center).padding(bottom = bottomBarInset), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
     }
 }

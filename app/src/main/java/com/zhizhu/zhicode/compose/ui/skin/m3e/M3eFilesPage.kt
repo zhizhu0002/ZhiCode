@@ -71,6 +71,7 @@ import com.zhizhu.zhicode.compose.model.FileSortKey
 import com.zhizhu.zhicode.compose.model.fileRangeSelection
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.animatedItem
 import com.zhizhu.zhicode.compose.ui.skinMotion
@@ -284,10 +285,11 @@ private fun M3eFileBrowser(
         }
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val bottomBarInset = LocalBottomBarInset.current
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    bottom = (if (selectionMode) 96.dp else 16.dp),
+                    bottom = bottomBarInset + (if (selectionMode) 96.dp else 16.dp),
                 ),
                 modifier = Modifier
                     .fillMaxSize()
@@ -435,7 +437,7 @@ private fun M3eFileBrowser(
                     text = state.fileNote.ifEmpty { "这个目录是空的" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.align(Alignment.Center).padding(bottom = bottomBarInset),
                 )
             }
         }

@@ -36,28 +36,31 @@ fun rememberPageBlurBackdrop(): LayerBackdrop? {
 @Composable
 fun PageBlurBar(
     backdrop: LayerBackdrop?,
+    modifier: Modifier = Modifier,
     blurActive: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier = if (blurActive && backdrop != null) {
-            Modifier.textureBlur(
-                backdrop = backdrop,
-                shape = RectangleShape,
-                blurRadius = ZhiGlass.FloatingBlur,
-                colors = BlurColors(
-                    blendColors = listOf(
-                        BlendColorEntry(
-                            color = MiuixTheme.colorScheme.surface.copy(
-                                if (LocalZhiDark.current) ZhiGlass.TopBarAlpha else 0.78f,
+        modifier = modifier.then(
+            if (blurActive && backdrop != null) {
+                Modifier.textureBlur(
+                    backdrop = backdrop,
+                    shape = RectangleShape,
+                    blurRadius = ZhiGlass.FloatingBlur,
+                    colors = BlurColors(
+                        blendColors = listOf(
+                            BlendColorEntry(
+                                color = MiuixTheme.colorScheme.surface.copy(
+                                    if (LocalZhiDark.current) ZhiGlass.TopBarAlpha else 0.78f,
+                                ),
                             ),
                         ),
                     ),
-                ),
-            )
-        } else {
-            Modifier
-        },
+                )
+            } else {
+                Modifier
+            },
+        ),
     ) {
         content()
     }

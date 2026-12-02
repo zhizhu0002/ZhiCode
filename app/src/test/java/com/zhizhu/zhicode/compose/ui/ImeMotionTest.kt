@@ -16,9 +16,20 @@ class ImeMotionTest {
     fun fixedBottomBarIsReservedByBothScaffolds() {
         for (page in listOf("m3e/M3eWorkspacePage.kt", "miuix/WorkspacePage.kt")) {
             val source = File(uiRoot, "ui/skin/$page").readText()
-            assertTrue(page, source.contains(".padding(bottom = bottomInset)"))
+            assertFalse(page, source.contains(".padding(bottom = bottomInset)"))
             assertTrue(page, source.contains("LocalBottomBarInset provides bottomInset"))
             assertFalse(page, source.contains("navBarHideOnVerticalDrag"))
+        }
+        for (consumer in listOf(
+            "m3e/M3eChatContent.kt",
+            "miuix/ChatPage.kt",
+            "m3e/M3eFilesPage.kt",
+            "miuix/FilesPage.kt",
+            "m3e/M3eWorkspaceContentPages.kt",
+            "miuix/TerminalPage.kt",
+        )) {
+            val source = File(uiRoot, "ui/skin/$consumer").readText()
+            assertTrue(consumer, source.contains("LocalBottomBarInset"))
         }
     }
 
