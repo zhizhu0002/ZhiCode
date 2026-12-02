@@ -58,6 +58,8 @@ import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.zhizhu.zhicode.compose.ui.settings.SettingsChoice
+import com.zhizhu.zhicode.compose.ui.settings.rememberAgentActivitySettings
+import com.zhizhu.zhicode.compose.ui.settings.rememberFluidCloudSettingsAction
 import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
@@ -304,6 +306,32 @@ private fun AgentSecurityPage(
         icon = ZhiIcons.refresh,
         plate = SettingsPlateColors.green,
     )
+
+    val (activitySettings, saveActivitySettings) = rememberAgentActivitySettings()
+    val openFluidCloudSettings = rememberFluidCloudSettingsAction()
+    SettingsToggle(
+        title = "后台任务实况",
+        checked = activitySettings.enabled,
+        onCheckedChange = { saveActivitySettings(activitySettings.copy(enabled = it)) },
+        icon = ZhiIcons.cloud,
+        plate = SettingsPlateColors.blue,
+    )
+    if (activitySettings.enabled) {
+        SettingsToggle(
+            title = "在通知中显示思考片段",
+            checked = activitySettings.showThinking,
+            onCheckedChange = { saveActivitySettings(activitySettings.copy(showThinking = it)) },
+            icon = ZhiIcons.cloud,
+            plate = SettingsPlateColors.blue,
+        )
+        if (openFluidCloudSettings != null) SettingsEntry(
+            title = "流体云提醒设置",
+            valueText = "",
+            onClick = openFluidCloudSettings,
+            icon = ZhiIcons.cloud,
+            plate = SettingsPlateColors.blue,
+        )
+    }
 
     // 输入法：两种输入类型各有代价，只能让用户按自己机型选（默认关 = 正常输入法）。
     SettingsToggle(

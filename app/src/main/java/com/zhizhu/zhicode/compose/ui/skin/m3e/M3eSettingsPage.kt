@@ -45,6 +45,8 @@ import com.zhizhu.zhicode.compose.model.WEB_TIMEOUT_MIN_SEC
 import com.zhizhu.zhicode.compose.model.formatTokenCountShort
 import com.zhizhu.zhicode.compose.model.parseTokenCount
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.settings.rememberAgentActivitySettings
+import com.zhizhu.zhicode.compose.ui.settings.rememberFluidCloudSettingsAction
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
 import rikka.shizuku.Shizuku
 
@@ -63,6 +65,8 @@ fun M3eSettingsPage(
 ) {
     if (draft == null) return
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val (activitySettings, saveActivitySettings) = rememberAgentActivitySettings()
+    val openFluidCloudSettings = rememberFluidCloudSettingsAction()
     var brandDialogOpen by remember { mutableStateOf(false) }
 
     M3eSubPageScaffold(
@@ -177,10 +181,11 @@ fun M3eSettingsPage(
 
             item(key = "agent") {
                 M3eSectionHeader("Agent 与安全")
+                val agentCount = if (!activitySettings.enabled) 7 else if (openFluidCloudSettings == null) 8 else 9
                 M3eSegmentedColumn {
                     M3eIntDialogRow(
                         index = 0,
-                        count = 6,
+                        count = agentCount,
                         title = "子 Agent 最大并发数",
                         value = draft.maxConcurrentSubagents,
                         min = MIN_CONCURRENT_SUBAGENTS,
@@ -192,7 +197,7 @@ fun M3eSettingsPage(
                     )
                     M3eSwitchRow(
                         index = 1,
-                        count = 6,
+                        count = agentCount,
                         title = "Agent Root 权限",
                         checked = draft.rootExecutionEnabled,
                         onCheckedChange = onToggleAgentRoot,
@@ -202,7 +207,7 @@ fun M3eSettingsPage(
                     )
                     M3eSwitchRow(
                         index = 2,
-                        count = 6,
+                        count = agentCount,
                         title = "Agent Shizuku 权限",
                         checked = draft.shizukuExecutionEnabled,
                         onCheckedChange = onToggleAgentShizuku,
@@ -210,10 +215,10 @@ fun M3eSettingsPage(
                         warn = true,
                         icon = ZhiIcons.terminal,
                     )
-                    M3eShizukuAccessRow(index = 3, count = 6)
+                    M3eShizukuAccessRow(index = 3, count = agentCount)
                     M3eSwitchRow(
                         index = 4,
-                        count = 6,
+                        count = agentCount,
                         title = "强制后台保活",
                         checked = draft.forcedKeepAliveEnabled,
                         onCheckedChange = { onChange(draft.copy(forcedKeepAliveEnabled = it)) },
@@ -222,13 +227,38 @@ fun M3eSettingsPage(
                     )
                     M3eSwitchRow(
                         index = 5,
-                        count = 6,
+                        count = agentCount,
                         title = "终端字符模式输入",
                         checked = draft.terminalCharMode,
                         onCheckedChange = { onChange(draft.copy(terminalCharMode = it)) },
                         summary = "仅在终端输入法兼容性异常时开启",
                         icon = ZhiIcons.keyboard,
                     )
+                    M3eSwitchRow(
+                        index = 6,
+                        count = agentCount,
+                        title = "后台任务实况",
+                        checked = activitySettings.enabled,
+                        onCheckedChange = { saveActivitySettings(activitySettings.copy(enabled = it)) },
+                        icon = ZhiIcons.cloud,
+                    )
+                    if (activitySettings.enabled) {
+                        M3eSwitchRow(
+                            index = 7,
+                            count = agentCount,
+                            title = "在通知中显示思考片段",
+                            checked = activitySettings.showThinking,
+                            onCheckedChange = { saveActivitySettings(activitySettings.copy(showThinking = it)) },
+                            icon = ZhiIcons.cloud,
+                        )
+                        if (openFluidCloudSettings != null) M3eNavigationRow(
+                            index = 8,
+                            count = agentCount,
+                            title = "流体云提醒设置",
+                            icon = ZhiIcons.cloud,
+                            onClick = openFluidCloudSettings,
+                        )
+                    }
                 }
             }
 

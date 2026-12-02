@@ -12,6 +12,8 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zhizhu.zhicode.compose.data.ApiConfigStore
+import com.zhizhu.zhicode.background.AgentActivityOutcome
+import com.zhizhu.zhicode.background.AgentLiveActivity
 import com.zhizhu.zhicode.background.KeepAliveService
 import com.zhizhu.zhicode.compose.data.AttachmentReader
 import com.zhizhu.zhicode.compose.data.Clipboard
@@ -207,6 +209,8 @@ class WorkspaceViewModel(
 
     /** 真实 ZhiCode 引擎。懒创建，第一次发消息时才初始化。 */
     private val engine = ZhiEngineController(application, this)
+    private val agentLiveActivity = AgentLiveActivity(application, ::stop)
+    private var initialSessionJob: Job? = null
 
     private val piPluginRuntime by lazy { PiPluginRuntime(application) }
     private var piExtensionCommands: List<SlashCommand> = emptyList()
@@ -419,6 +423,7 @@ class WorkspaceViewModel(
     }
 
     override fun onCleared() {
+        agentLiveActivity.dispose()
         runCatching { Shizuku.removeBinderDeadListener(shizukuBinderDead) }
         engine.shutdown()
         releaseTerminalPane()
@@ -493,7 +498,7 @@ class WorkspaceViewModel(
 
     /** 首次载入：列出磁盘上的真实会话，有历史就把最近一条打开。 */
     private fun initSessionState() {
-        viewModelScope.launch(Dispatchers.IO) {
+        initialSessionJob = viewModelScope.launch(Dispatchers.IO) {
             finishRuntimeStartup(StartupPhase.Loading, StartupPhase.Ready, StartupPhase.Failed) {
                 initializeSessionState()
             }
@@ -2351,6 +2356,7 @@ class WorkspaceViewModel(
         turnSessionId = _state.value.activeSessionId
         // 这一轮的起点，用于在回合结束时算出耗时（见 onEngineTurnComplete）。
         turnStartedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+        agentLiveActivity.begin(_state.value.activeSessionId)
         runCatching { engine.sendPrompt(prompt, extraContent, engineOverrides(), chatItemId) }.onFailure { error ->
             finishTurnWithError(ToolText.friendlyError(error.message, error))
         }
@@ -2418,6 +2424,7 @@ class WorkspaceViewModel(
         val attempt = stopAttempts + 1
         stopAttempts = attempt
         val firstAttempt = attempt == 1
+        agentLiveActivity.stopping()
         val queued = composerQueue.takeAll()
         restoreQueuedDrafts(queued)
 
@@ -2507,6 +2514,7 @@ class WorkspaceViewModel(
 
     /** 停止流程结束（引擎确认收尾、或者看门狗判定它已经不忙了）。 */
     private fun clearStopState(message: String? = null) {
+        agentLiveActivity.finish(AgentActivityOutcome.STOPPED, engine.sessionId())
         resetStopTracking()
         _state.update {
             if (!it.stopping) it
@@ -2524,6 +2532,7 @@ class WorkspaceViewModel(
     // ==================================================================
 
     override fun onEngineSessionStarted(model: String) {
+        agentLiveActivity.setSessionId(engine.sessionId())
         if (turnStartedAtElapsedMs <= 0L) {
             turnStartedAtElapsedMs = SystemClock.elapsedRealtime()
         }
@@ -2676,10 +2685,12 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineAssistantStepStart() {
+        agentLiveActivity.nextStep()
         clearStepBlockTracking()
     }
 
     override fun onEngineThinkingStart(contentIndex: Int) {
+        agentLiveActivity.thinking(contentIndex)
         val assistantId = ensureStreamingAssistant()
         val now = SystemClock.elapsedRealtime()
         val adoptedId = placeholderThinkingBlockId?.also { placeholderThinkingBlockId = null }
@@ -2718,6 +2729,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineThinkingEnd(contentIndex: Int, content: String, elapsedMs: Long, redacted: Boolean) {
+        agentLiveActivity.endThinking(contentIndex, redacted)
         val assistantId = streamingAssistantId ?: if (redacted) ensureStreamingAssistant() else return
         val adoptedId = placeholderThinkingBlockId?.also { placeholderThinkingBlockId = null }
         val blockId = blockIndexToId.getOrPut(contentIndex) { adoptedId ?: "$assistantId-${nextId("tb")}" }
@@ -2766,6 +2778,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineTextStart(contentIndex: Int) {
+        agentLiveActivity.answering()
         placeholderThinkingBlockId = null
         val assistantId = ensureStreamingAssistant()
         val blockId = blockIndexToId.getOrPut(contentIndex) { "$assistantId-${nextId("tx")}" }
@@ -2850,6 +2863,7 @@ class WorkspaceViewModel(
 
     override fun onEngineText(delta: String) {
         if (delta.isEmpty()) return
+        agentLiveActivity.answering()
         appendTextDelta(-1, delta)
     }
 
@@ -2859,6 +2873,7 @@ class WorkspaceViewModel(
     }
 
     private fun appendThinkingDelta(contentIndex: Int, delta: String) {
+        agentLiveActivity.appendThinking(contentIndex, delta)
         val id = ensureStreamingAssistant()
         val now = SystemClock.elapsedRealtime()
         val adoptedId = placeholderThinkingBlockId?.also { placeholderThinkingBlockId = null }
@@ -2951,6 +2966,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineToolUse(id: String, name: String, input: JSONObject?) {
+        agentLiveActivity.startTool(id, ToolText.userFacingName(name).take(40))
         if (ToolText.isWorkflowTool(name)) {
             _state.update { it.copy(workingStatus = "正在执行 $name…") }
             appendProcessStep("调用工具：$name")
@@ -3084,6 +3100,7 @@ class WorkspaceViewModel(
         previews: List<ChatImage>,
         durationMs: Long,
     ) {
+        agentLiveActivity.finishTool(id, isError)
         val live = liveTools.remove(id)
         progressBuffers.remove(id)
         val targetItemId = live?.itemId ?: findItemAndTool(id)?.first?.id
@@ -3172,6 +3189,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEnginePermissionRequest(requestId: String, tool: String, summary: String, highRisk: Boolean) {
+        agentLiveActivity.waitFor(requestId)
         pendingPermissionId = requestId
         _state.update {
             it.copy(
@@ -3188,6 +3206,7 @@ class WorkspaceViewModel(
 
     override fun onHostPermissionClosed(requestId: String) {
         if (pendingPermissionId != requestId) return
+        agentLiveActivity.resumeFrom(requestId)
         pendingPermissionId = null
         _state.update { it.copy(permissionRequest = null) }
     }
@@ -3199,6 +3218,7 @@ class WorkspaceViewModel(
             return
         }
         pendingQuestions = PendingQuestions(requestId = requestId, questions = questions)
+        agentLiveActivity.waitFor(requestId)
         showQuestionStep()
     }
 
@@ -3249,6 +3269,7 @@ class WorkspaceViewModel(
         val next = flow.index + 1
         if (next >= flow.questions.length()) {
             pendingQuestions = null
+            agentLiveActivity.resumeFrom(flow.requestId)
             _state.update { it.copy(choicePicker = null) }
             engine.respondQuestion(flow.requestId, flow.answers)
             return
@@ -3280,12 +3301,14 @@ class WorkspaceViewModel(
     private fun cancelQuestions() {
         val flow = pendingQuestions ?: return
         pendingQuestions = null
+        agentLiveActivity.resumeFrom(flow.requestId)
         _state.update { it.copy(choicePicker = null) }
         engine.respondQuestion(flow.requestId, JSONObject(), cancelled = true)
         appendInfo("已跳过提问", "ZhiCode 的提问被跳过，它会按「未选择」继续。")
     }
 
     override fun onEnginePlanApprovalRequest(request: EnginePlanApproval) {
+        agentLiveActivity.waitFor(request.requestId)
         _state.update { it.copy(planApproval = request.toUiPlanApproval()) }
     }
 
@@ -3337,6 +3360,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineResponseRetry() {
+        agentLiveActivity.nextStep()
         clearStepBlockTracking()
         discardStreamingAssistant()
         val retryAssistant = newImmediateThinkingAssistant()
@@ -3350,6 +3374,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineInterruptedBySteering() {
+        agentLiveActivity.nextStep()
         clearStepBlockTracking()
         discardStreamingAssistant()
         val steeringAssistant = newImmediateThinkingAssistant()
@@ -3392,6 +3417,8 @@ class WorkspaceViewModel(
 
     override fun onEngineTurnComplete(stopReason: String) {
         activeComposerMessage = null
+        val stopped = _state.value.stopping || stopReason.equals("cancelled", ignoreCase = true) ||
+            stopReason.equals("aborted", ignoreCase = true)
         val canSendQueued = _state.value.sessionSendBlockReason == null && !_state.value.stopping &&
             !stopReason.equals("cancelled", ignoreCase = true) && !stopReason.equals("aborted", ignoreCase = true)
         finalizeStreaming(keepIfEmpty = false)
@@ -3434,7 +3461,12 @@ class WorkspaceViewModel(
         // 第一轮结束后会话才真正落库（引擎在 sendPrompt 里创建 SessionStore），
         // 所以这里必须重读列表，否则新会话在侧栏里不存在。
         syncActiveSessionFromDisk()
-        if (canSendQueued) composerQueue.takeNext()?.let(::dispatchComposerMessage)
+        val queued = if (canSendQueued) composerQueue.takeNext() else null
+        if (queued != null) dispatchComposerMessage(queued)
+        else agentLiveActivity.finish(
+            if (stopped) AgentActivityOutcome.STOPPED else AgentActivityOutcome.COMPLETED,
+            engine.sessionId(),
+        )
     }
 
     /** 回合结束后把当前会话对齐到库里状态。 */
@@ -3470,6 +3502,7 @@ class WorkspaceViewModel(
         turnSessionId = null
         turnStartedAtElapsedMs = 0L
         if (owner != null && owner != _state.value.activeSessionId) return
+        agentLiveActivity.finish(AgentActivityOutcome.FAILED, engine.sessionId())
         val errorId = nextId("e")
         activeComposerMessage?.let { composerQueue.rememberFailure(errorId, it, _state.value.transcript) }
         activeComposerMessage = null
@@ -3550,6 +3583,7 @@ class WorkspaceViewModel(
     /** 回执一次权限请求。 */
     fun resolvePermission(requestId: String, allow: Boolean, alwaysAllow: Boolean) {
         if (pendingPermissionId != requestId) return
+        agentLiveActivity.resumeFrom(requestId)
         pendingPermissionId = null
         val accepted = engine.respondPermission(requestId, allow)
         if (!accepted && requestId.startsWith("pi-host-")) {
@@ -3952,6 +3986,7 @@ class WorkspaceViewModel(
     /** `/plan` 进入计划模式。 */
     private fun enterPlanMode(arg: String) {
         if (arg == "off" || arg == "exit") {
+            _state.value.planApproval?.let { agentLiveActivity.resumeFrom(it.id) }
             runCatching { engine.cancelPlanModeFromUi("") }
             _state.update { it.copy(planApproval = null, message = "已退出计划模式") }
             return
@@ -3980,6 +4015,7 @@ class WorkspaceViewModel(
     /** 批准 / 退回计划。 */
     fun resolvePlan(approved: Boolean) {
         val plan = _state.value.planApproval ?: return
+        agentLiveActivity.resumeFrom(plan.id)
         engine.respondPlanApproval(
             plan.id,
             if (approved) PlanApprovalGate.Decision.APPROVE else PlanApprovalGate.Decision.KEEP_PLANNING,
@@ -3996,6 +4032,7 @@ class WorkspaceViewModel(
     /** 「继续规划」并带上用户填写的反馈。 */
     fun resolvePlanWithFeedback(feedback: String) {
         val plan = _state.value.planApproval ?: return
+        agentLiveActivity.resumeFrom(plan.id)
         val trimmed = feedback.trim()
         // 空反馈等价于"退回"：把 KEEP_PLANNING 与空 feedback 一起发过去，
         // 引擎会重新进入规划并等待下一版计划。
@@ -6369,6 +6406,7 @@ class WorkspaceViewModel(
 
     /** 新建会话。 */
     fun newSession() {
+        agentLiveActivity.closeRun()
         openSessionSeq++
         restoringSession = false
         composerQueue.clear()
@@ -6418,6 +6456,27 @@ class WorkspaceViewModel(
         viewModelScope.launch { restoreSession(session) }
     }
 
+    internal fun setAgentActivityForeground(visible: Boolean) {
+        agentLiveActivity.setForeground(visible)
+    }
+
+    internal fun openAgentActivity(runId: String?, sessionId: String?) {
+        if (runId != null && agentLiveActivity.owns(runId)) {
+            _state.update { it.copy(tab = WorkspaceTab.CHAT, sidebarOpen = false, settingsOpen = false) }
+            return
+        }
+        if (sessionId.isNullOrBlank()) return
+        viewModelScope.launch {
+            initialSessionJob?.join()
+            if (_state.value.activeSessionId == sessionId) {
+                _state.update { it.copy(tab = WorkspaceTab.CHAT, sidebarOpen = false, settingsOpen = false) }
+            } else if (!engine.isBusy() && !_state.value.composerBusy) {
+                val session = withContext(Dispatchers.IO) { SessionReader.listAll().firstOrNull { it.id == sessionId } }
+                if (session != null && !engine.isBusy() && !_state.value.composerBusy) restoreSession(session)
+            }
+        }
+    }
+
     private suspend fun restoreSession(session: SessionSummary) {
         if (session.id.isEmpty()) {
             _state.update { it.copy(message = "会话标识为空，无法打开", messageIsError = true) }
@@ -6426,6 +6485,7 @@ class WorkspaceViewModel(
         }
         // 切会话必须先把引擎这一轮停掉：否则旧会话的回调还会继续往新的
         // transcript 里写（引擎的 cancel 会连带取消三个门控）。
+        agentLiveActivity.closeRun()
         engine.cancel()
         composerQueue.clear()
         activeComposerMessage = null
@@ -6720,6 +6780,7 @@ class WorkspaceViewModel(
             val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val wasActive = _state.value.activeSessionId == id
             if (wasActive) {
+                agentLiveActivity.closeRun()
                 engine.resetConversation()
                 discardStreamingAssistant()
             }
