@@ -54,6 +54,7 @@ fun AgentProgressCard(
     maxTasks: Int = 2,
     /** 为真时表示外层已经有悬浮外壳（`FloatingToolbar`），本卡不再画自己的底板。 */
     embedded: Boolean = false,
+    isPlanMode: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
 
@@ -71,7 +72,7 @@ fun AgentProgressCard(
             pressFeedbackType = PressFeedbackType.Sink,
             holdDownState = true,
         ) {
-            CardBody(status = status, tasks = tasks, maxTasks = maxTasks)
+            CardBody(status = status, tasks = tasks, maxTasks = maxTasks, isPlanMode = isPlanMode)
         }
     } else {
         // 悬浮形态：整块壳已经提供了圆角与背景，这里只铺内容。
@@ -87,7 +88,7 @@ fun AgentProgressCard(
             pressFeedbackType = PressFeedbackType.Sink,
             holdDownState = true,
         ) {
-            CardBody(status = status, tasks = tasks, maxTasks = maxTasks, compact = true)
+            CardBody(status = status, tasks = tasks, maxTasks = maxTasks, compact = true, isPlanMode = isPlanMode)
         }
     }
 }
@@ -98,6 +99,7 @@ private fun CardBody(
     tasks: List<AgentTask>,
     maxTasks: Int,
     compact: Boolean = false,
+    isPlanMode: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
     val done = tasks.count { it.state == TaskState.DONE }
@@ -180,7 +182,7 @@ private fun CardBody(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "计划模式",
+                    text = if (isPlanMode) "计划模式" else "当前状态",
                     color = scheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                 )

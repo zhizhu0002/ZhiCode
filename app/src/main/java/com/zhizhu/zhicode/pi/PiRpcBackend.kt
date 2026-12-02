@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.termux.app.zhicode.core.PermissionModePolicy
+import com.termux.app.zhicode.core.PlanApprovalGate
 import com.termux.app.zhicode.model.PlanWorkflowState
 import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.model.ToolCall
@@ -63,11 +64,24 @@ internal class PiRpcBackend(
 ) {
     interface Sink {
         fun onSessionStarted(model: String)
-        fun onTextDelta(delta: String)
+        fun onTurnStepStart() {}
+        fun onAssistantStepStart() {}
+        fun onThinkingStart(contentIndex: Int) {}
         fun onThinkingDelta(delta: String)
-        fun onToolBatchStarted(toolIds: List<String>)
+        fun onThinkingBlockDelta(contentIndex: Int, delta: String) { onThinkingDelta(delta) }
+        fun onThinkingEnd(contentIndex: Int, content: String, elapsedMs: Long, redacted: Boolean) {}
+        fun onTextStart(contentIndex: Int) {}
+        fun onTextDelta(delta: String)
+        fun onTextBlockDelta(contentIndex: Int, delta: String) { onTextDelta(delta) }
+        fun onTextEnd(contentIndex: Int, content: String) {}
+        fun onToolCallPrepare(contentIndex: Int, toolId: String, toolName: String) {}
+        fun onToolCallPrepared(contentIndex: Int, call: ToolCall) {}
+        fun onToolBatchStarted(toolIds: List<String>) {}
         fun onToolUse(call: ToolCall)
         fun onToolProgress(toolId: String, chunk: String, isError: Boolean, elapsedMs: Long)
+        fun onToolProgress(toolId: String, chunk: String, isError: Boolean, elapsedMs: Long, replaceSnapshot: Boolean) {
+            onToolProgress(toolId, chunk, isError, elapsedMs)
+        }
         fun onToolResult(
             id: String,
             name: String,
@@ -79,10 +93,15 @@ internal class PiRpcBackend(
             deletedLines: Int,
             command: String,
             previews: List<ChatImage>,
+            durationMs: Long = -1L,
         )
-        fun onToolBatchCompleted(toolIds: List<String>)
+        fun onToolBatchCompleted(toolIds: List<String>) {}
         fun onPermissionRequest(requestId: String, toolName: String, summary: String, highRisk: Boolean)
         fun onHostPermissionClosed(requestId: String)
+        fun onQuestionRequest(requestId: String, questionsJson: String) {}
+        fun onPlanApprovalRequest(requestId: String, body: String, revision: Int, path: String) {}
+        fun onPlanWorkflowSynced(state: PlanWorkflowState) {}
+        fun onAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {}
         fun onResponseRetry()
         fun onUsage(inputTokens: Long, outputTokens: Long)
         fun onContextStats(stats: ContextStats) {}
@@ -104,11 +123,15 @@ internal class PiRpcBackend(
     private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "pi-rpc-io").apply { isDaemon = true }
     }
+    private val storeWriteExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pi-store-io").apply { isDaemon = true }
+    }
     private val hostToolExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "pi-host-tool").apply { isDaemon = true }
     }
 
     private val pendingRpcResponses = PiRpcResponses()
+    private val pendingUiInputs = ConcurrentHashMap<String, Process>()
     private data class CachedHistory(val size: Long, val modifiedAt: Long, val history: PiSessionHistory)
     private val historyCache = object : LinkedHashMap<String, CachedHistory>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedHistory>): Boolean = size > 8
@@ -116,11 +139,13 @@ internal class PiRpcBackend(
     private val rpcTimeouts = Handler(Looper.getMainLooper())
     private val activeTools = ConcurrentHashMap<String, ToolCall>()
     private val activeToolStartMs = ConcurrentHashMap<String, Long>()
+    private val thinkingStartMsByIndex = ConcurrentHashMap<Int, Long>()
+    private val finishedThinkingElapsedByIndex = ConcurrentHashMap<Int, Long>()
+    private val streamedIndicesInStep = HashSet<Int>()
     private val stderrTail = ArrayDeque<String>(STDERR_TAIL_LIMIT)
 
     private val processLock = Any()
     private val stdinLock = Any()
-    private val pendingAssistantLock = Any()
 
     @Volatile
     private var process: Process? = null
@@ -170,15 +195,14 @@ internal class PiRpcBackend(
     @Volatile
     private var lastAssistantDurationMs: Long = -1L
 
-    private val pendingAssistantText = StringBuilder()
-    private val pendingAssistantThinking = StringBuilder()
-    private val pendingAssistantToolUses = mutableListOf<JSONObject>()
     private val statsAccumulator = PiContextStatsAccumulator()
 
     @Volatile
     private var lastStatsEmitElapsedMs: Long = 0L
 
     fun isBusy(): Boolean = busyFlag.get()
+
+    fun isProcessAlive(): Boolean = process?.isAlive == true
 
     fun sessionId(): String? = sessionStore?.sessionId
 
@@ -299,9 +323,10 @@ internal class PiRpcBackend(
         ioExecutor.execute {
             try {
                 if (synchronized(hostToolCalls) { hostTurn != turn }) return@execute
+                awaitStoreWrites()
                 val store = ensureSessionStore(config)
                 val input = PiTurnInput.prepare(prompt, extraContent, store.loadQuietMessages(), config.visionEnabled)
-                if (!input.includesQuietContext) recordUserMessage(store, prompt, images, chatItemId)
+                if (!input.includesQuietContext) persistOnStore { s -> recordUserMessage(s, prompt, images, chatItemId) }
                 val synced = PiConfigSync.syncToContainer(appContext, config)
                 activeProviderKey = synced.providerId
                 activeModelId = synced.modelId
@@ -331,7 +356,7 @@ internal class PiRpcBackend(
                     if (input.includesQuietContext && reply.optBoolean("success") &&
                         reply.optJSONObject("data")?.optString("disposition") == "started"
                     ) {
-                        recordUserMessage(store, prompt, images, chatItemId, SessionStore.QUIET_CONTEXT_TURN)
+                        persistOnStore { s -> recordUserMessage(s, prompt, images, chatItemId, SessionStore.QUIET_CONTEXT_TURN) }
                     }
                 }
                 if (!resp.optBoolean("success", false)) {
@@ -365,10 +390,13 @@ internal class PiRpcBackend(
 
     fun cancel() {
         cancelHostTools()
+        cancelPendingUiInputs()
         busyFlag.set(false)
         turnStartedAtElapsedMs = 0L
         lastAssistantDurationMs = -1L
         activeToolStartMs.clear()
+        thinkingStartMsByIndex.clear()
+        finishedThinkingElapsedByIndex.clear()
         statsAccumulator.onCancel()
         sink.onContextStats(statsAccumulator.snapshot())
         if (process?.isAlive != true) return
@@ -383,6 +411,7 @@ internal class PiRpcBackend(
 
     fun resetConversation() {
         cancelHostTools()
+        cancelPendingUiInputs()
         busyFlag.set(false)
         ioExecutor.submit {
             if (process?.isAlive == true) {
@@ -394,6 +423,7 @@ internal class PiRpcBackend(
                 }.getOrDefault(false)
                 if (!reset) stopProcessQuietly()
             }
+            awaitStoreWrites()
             sessionStore?.flush()
             sessionStore = null
             piSessionFile = ""
@@ -402,6 +432,8 @@ internal class PiRpcBackend(
             statsAccumulator.reset()
             sink.onContextStats(statsAccumulator.snapshot())
             activeTools.clear()
+            thinkingStartMsByIndex.clear()
+            finishedThinkingElapsedByIndex.clear()
             clearPendingAssistant()
         }.get()
     }
@@ -416,6 +448,7 @@ internal class PiRpcBackend(
 
     fun forkBeforeMessage(sessionId: String, chatItemId: String, config: SessionConfig): String =
         ioExecutor.submit<String> {
+            awaitStoreWrites()
             val original = checkNotNull(sessionStore?.takeIf { it.sessionId == sessionId }) { "原会话已切换" }
             check(!isBusy() && original.flush()) { "原会话尚未保存" }
             val anchor = SessionStore.findForkAnchor(sessionId, chatItemId)
@@ -460,6 +493,7 @@ internal class PiRpcBackend(
 
     fun resumeConversation(sessionId: String, restoredConfig: SessionConfig, preparedHistory: PiSessionHistory? = null) {
         cancel()
+        awaitStoreWrites()
         sessionStore?.flush()
         sessionStore = SessionStore.resume(sessionId)
         val history = preparedHistory ?: sessionHistory(sessionId)
@@ -557,6 +591,61 @@ internal class PiRpcBackend(
         return true
     }
 
+    fun respondQuestion(requestId: String, answers: JSONObject, cancelled: Boolean = false): Boolean {
+        val source = pendingUiInputs.remove(requestId) ?: return false
+        if (process !== source || process?.isAlive != true) return false
+        ioExecutor.execute {
+            runCatching {
+                val reply = JSONObject().put("type", "extension_ui_response").put("id", requestId)
+                if (cancelled) {
+                    reply.put("cancelled", true)
+                } else {
+                    reply.put("value", JSONObject().put("answers", answers).toString())
+                }
+                sendRawJson(reply)
+            }
+        }
+        return true
+    }
+
+    fun respondPlanApproval(requestId: String, decision: PlanApprovalGate.Decision, feedback: String): Boolean {
+        val source = pendingUiInputs.remove(requestId) ?: return false
+        if (process !== source || process?.isAlive != true) return false
+        val decisionWire = when (decision) {
+            PlanApprovalGate.Decision.APPROVE -> "approve"
+            PlanApprovalGate.Decision.KEEP_PLANNING -> "keep_planning"
+            PlanApprovalGate.Decision.CANCEL -> "cancel"
+        }
+        ioExecutor.execute {
+            runCatching {
+                val payload = JSONObject()
+                    .put("decision", decisionWire)
+                    .put("feedback", feedback)
+                sendRawJson(
+                    JSONObject()
+                        .put("type", "extension_ui_response")
+                        .put("id", requestId)
+                        .put("value", payload.toString()),
+                )
+            }
+        }
+        return true
+    }
+
+    private fun cancelPendingUiInputs() {
+        if (pendingUiInputs.isEmpty()) return
+        val ids = pendingUiInputs.keys.toList()
+        pendingUiInputs.clear()
+        if (process?.isAlive != true) return
+        ioExecutor.execute {
+            for (id in ids) {
+                runCatching {
+                    sendRawJson(JSONObject().put("type", "extension_ui_response").put("id", id).put("cancelled", true))
+                }
+            }
+        }
+    }
+
     fun isHostPermissionPending(requestId: String): Boolean = hostToolCalls.isAwaitingApproval(requestId)
 
     fun cancelHostTools() {
@@ -580,8 +669,10 @@ internal class PiRpcBackend(
         val after = data.optInt("estimatedTokensAfter", -1)
         val before = data.optInt("tokensBefore", -1)
         if (after > 0) lastMeasuredContextTokens = after.toLong()
-        sessionStore?.appendCompaction(summary, 0, 0, before, after, "manual", currentConfig.model)
-        sessionStore?.flush()
+        persistOnStore { store ->
+            store.appendCompaction(summary, 0, 0, before, after, "manual", currentConfig.model)
+            store.flush()
+        }
         syncCompositionAfterCompaction(summary)
         sink.onContextStats(statsAccumulator.snapshot())
         return summary
@@ -596,7 +687,9 @@ internal class PiRpcBackend(
         if (!state.isPlanning && !state.isAwaitingApproval) {
             next.permissionModeBeforePlan = PermissionModePolicy.normalize(next.permissionMode)
             next.planWorkflowState = PlanWorkflowState.planning(next.permissionModeBeforePlan)
-            configure(next)
+            currentConfig = next
+            runCatching { PiConfigSync.syncRuntimeStateOnly(next) }
+            sink.onPlanWorkflowSynced(next.planWorkflowState)
         }
         return ToolExecutionResult.ok("已进入只读计划模式")
     }
@@ -611,7 +704,9 @@ internal class PiRpcBackend(
             if (state.isActive) {
                 next.planWorkflowState = state.cancelled(feedback)
             }
-            configure(next)
+            currentConfig = next
+            runCatching { PiConfigSync.syncRuntimeStateOnly(next) }
+            next.planWorkflowState?.let { sink.onPlanWorkflowSynced(it) }
         }
         val reason = feedback.trim()
         return ToolExecutionResult.ok(if (reason.isEmpty()) "已退出计划模式" else "已退出计划模式：$reason")
@@ -620,15 +715,19 @@ internal class PiRpcBackend(
     fun shutdown() {
         shutdownFlag.set(true)
         cancelHostTools()
+        cancelPendingUiInputs()
         stopProcessQuietly()
+        awaitStoreWrites()
         runCatching { sessionStore?.flush() }
+        storeWriteExecutor.shutdownNow()
         ioExecutor.shutdownNow()
         hostToolExecutor.shutdownNow()
     }
 
     fun prewarm(config: SessionConfig) {
+        if (shutdownFlag.get() || busyFlag.get() || isProcessAlive()) return
         ioExecutor.submit {
-            if (shutdownFlag.get() || busyFlag.get()) return@submit
+            if (shutdownFlag.get() || busyFlag.get() || isProcessAlive()) return@submit
             try {
                 ensureProcessStarted(
                     recordInitialSessionFile = piSessionFile.isNotBlank(),
@@ -737,36 +836,38 @@ internal class PiRpcBackend(
                     recordPiSessionFile(sessionFile, sessionStore)
                 }
             }
-            refreshCommandsBestEffort()
+        }
+        refreshCommandsAsync()
+    }
+
+    private fun refreshCommandsAsync() {
+        runCatching {
+            sendCommandAsync(JSONObject().put("type", "get_commands")).thenAccept { resp ->
+                if (!resp.optBoolean("success", false)) return@thenAccept
+                val arr = resp.optJSONObject("data")?.optJSONArray("commands") ?: return@thenAccept
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val name = obj.optString("name", "").trim()
+                        val source = obj.optString("source", "").trim()
+                        if (name.isNotEmpty() && (source == "extension" || source == "prompt" || source == "skill")) {
+                            add(
+                                PiSlashCommandMeta(
+                                    name = name,
+                                    description = obj.optString("description", "").trim(),
+                                    source = source,
+                                ),
+                            )
+                        }
+                    }
+                }
+                sink.onCommandsChanged(list)
+            }
         }
     }
 
-    private fun refreshCommandsBestEffort() {
-        val list = runCatching {
-            val resp = sendCommandBlocking(JSONObject().put("type", "get_commands"), CMD_TIMEOUT_MS)
-            if (!resp.optBoolean("success", false)) return@runCatching emptyList()
-            val arr = resp.optJSONObject("data")?.optJSONArray("commands") ?: return@runCatching emptyList()
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val name = obj.optString("name", "").trim()
-                    val source = obj.optString("source", "").trim()
-                    if (name.isNotEmpty() && (source == "extension" || source == "prompt" || source == "skill")) {
-                        add(
-                            PiSlashCommandMeta(
-                                name = name,
-                                description = obj.optString("description", "").trim(),
-                                source = source,
-                            ),
-                        )
-                    }
-                }
-            }
-        }.getOrDefault(emptyList())
-        sink.onCommandsChanged(list)
-    }
-
     private fun stopProcessQuietly() {
+        cancelPendingUiInputs()
         synchronized(processLock) {
             val running = process
             process = null
@@ -914,8 +1015,22 @@ internal class PiRpcBackend(
         }
 
         when (type) {
-            "turn_start" -> statsAccumulator.onTurnStart()
-            "message_start" -> event.optJSONObject("message")?.let { statsAccumulator.onMessageStart(it) }
+            "turn_start" -> {
+                statsAccumulator.onTurnStart()
+                sink.onTurnStepStart()
+            }
+            "message_start" -> {
+                val msg = event.optJSONObject("message")
+                if (msg != null) {
+                    statsAccumulator.onMessageStart(msg)
+                    if (msg.optString("role", "") == "assistant") {
+                        streamedIndicesInStep.clear()
+                        thinkingStartMsByIndex.clear()
+                        finishedThinkingElapsedByIndex.clear()
+                        sink.onAssistantStepStart()
+                    }
+                }
+            }
             "message_update" -> handleMessageUpdate(event)
             "message_end" -> handleMessageEnd(event)
             "tool_execution_start" -> handleToolStart(event)
@@ -928,18 +1043,44 @@ internal class PiRpcBackend(
             }
             "auto_retry_start" -> {
                 statsAccumulator.onAutoRetryStart()
+                val attempt = event.optInt("attempt", 1)
+                val maxAttempts = event.optInt("maxAttempts", 0)
+                val retryHint = if (maxAttempts > 0) "请求重试中（$attempt/$maxAttempts）…" else "请求失败，正在重试…"
+                sink.onStatus(retryHint)
                 sink.onResponseRetry()
+            }
+            "auto_retry_end" -> {
+                if (event.optBoolean("success", false)) {
+                    sink.onStatus("")
+                } else {
+                    val finalErr = event.optString("finalError", "").ifBlank { event.optString("error", "") }
+                    if (finalErr.isNotBlank()) sink.onError(finalErr, null)
+                }
             }
             "compaction_start" -> sink.onStatus("正在压缩上下文…")
             "compaction_end" -> {
                 sink.onStatus("")
                 val aborted = event.optBoolean("aborted", false)
+                val reason = event.optString("reason", "")
                 val result = event.optJSONObject("result")
                 val after = result?.optInt("estimatedTokensAfter", -1) ?: -1
+                val before = result?.optInt("tokensBefore", -1) ?: -1
                 if (after > 0) lastMeasuredContextTokens = after.toLong()
                 if (!aborted && result != null) {
-                    syncCompositionAfterCompaction(result.optString("summary", ""))
-                    sink.onContextStats(statsAccumulator.snapshot())
+                    val summary = result.optString("summary", "")
+                    storeWriteExecutor.execute {
+                        if (reason != "manual") {
+                            sessionStore?.appendCompaction(summary, 0, 0, before, after, reason.ifBlank { "threshold" }, currentConfig.model)
+                        }
+                        syncCompositionAfterCompaction(summary)
+                        sink.onContextStats(statsAccumulator.snapshot())
+                    }
+                    if (reason != "manual") {
+                        sink.onAutoCompactionCompleted(summary, before, after)
+                    }
+                } else if (!aborted) {
+                    val err = event.optString("errorMessage", "").trim()
+                    if (err.isNotEmpty()) sink.onStatus("上下文压缩未完成：$err")
                 }
             }
             "agent_settled" -> handleAgentSettled(event)
@@ -966,14 +1107,63 @@ internal class PiRpcBackend(
             sink.onContextStats(statsAccumulator.snapshot())
         }
         val nested = event.optJSONObject("assistantMessageEvent") ?: return
+        val contentIndex = nested.optInt("contentIndex", 0)
         when (nested.optString("type", "")) {
-            "text_delta" -> {
-                val delta = nested.optString("delta", "")
-                if (delta.isNotEmpty()) sink.onTextDelta(delta)
+            "thinking_start" -> {
+                streamedIndicesInStep.add(contentIndex)
+                thinkingStartMsByIndex[contentIndex] = android.os.SystemClock.elapsedRealtime()
+                sink.onThinkingStart(contentIndex)
             }
             "thinking_delta" -> {
                 val delta = nested.optString("delta", "")
-                if (delta.isNotEmpty()) sink.onThinkingDelta(delta)
+                if (delta.isNotEmpty()) {
+                    streamedIndicesInStep.add(contentIndex)
+                    thinkingStartMsByIndex.putIfAbsent(contentIndex, android.os.SystemClock.elapsedRealtime())
+                    sink.onThinkingBlockDelta(contentIndex, delta)
+                }
+            }
+            "thinking_end" -> {
+                val started = thinkingStartMsByIndex.remove(contentIndex)
+                val elapsedMs = if (started != null && started > 0L) {
+                    maxOf(1L, android.os.SystemClock.elapsedRealtime() - started)
+                } else {
+                    -1L
+                }
+                if (elapsedMs > 0L) finishedThinkingElapsedByIndex[contentIndex] = elapsedMs
+                val content = nested.optString("content", "")
+                sink.onThinkingEnd(contentIndex, content, elapsedMs, redacted = false)
+            }
+            "text_start" -> {
+                streamedIndicesInStep.add(contentIndex)
+                sink.onTextStart(contentIndex)
+            }
+            "text_delta" -> {
+                val delta = nested.optString("delta", "")
+                if (delta.isNotEmpty()) {
+                    streamedIndicesInStep.add(contentIndex)
+                    sink.onTextBlockDelta(contentIndex, delta)
+                }
+            }
+            "text_end" -> {
+                sink.onTextEnd(contentIndex, nested.optString("content", ""))
+            }
+            "toolcall_start" -> {
+                val id = nested.optString("id", "")
+                val toolName = nested.optString("toolName", "")
+                if (id.isNotEmpty() || toolName.isNotEmpty()) {
+                    streamedIndicesInStep.add(contentIndex)
+                    sink.onToolCallPrepare(contentIndex, id, toolName)
+                }
+            }
+            "toolcall_end" -> {
+                val tc = nested.optJSONObject("toolCall")
+                if (tc != null) {
+                    val args = tc.optJSONObject("arguments") ?: JSONObject()
+                    sink.onToolCallPrepared(
+                        contentIndex,
+                        ToolCall(tc.optString("id", ""), tc.optString("name", "tool"), args),
+                    )
+                }
             }
         }
     }
@@ -982,7 +1172,7 @@ internal class PiRpcBackend(
         val message = event.optJSONObject("message") ?: return
         val recordedTtft = statsAccumulator.onMessageEnd(message)
         if (recordedTtft != null && recordedTtft >= 0L) {
-            sessionStore?.appendEvent("turn_ttft", JSONObject().put("ttft_ms", recordedTtft))
+            persistOnStore { s -> s.appendEvent("turn_ttft", JSONObject().put("ttft_ms", recordedTtft)) }
         }
         lastStatsEmitElapsedMs = android.os.SystemClock.elapsedRealtime()
         sink.onContextStats(statsAccumulator.snapshot())
@@ -1006,28 +1196,65 @@ internal class PiRpcBackend(
 
         val content = message.optJSONArray("content")
         if (content != null) {
-            synchronized(pendingAssistantLock) {
-                for (i in 0 until content.length()) {
-                    val block = content.optJSONObject(i) ?: continue
-                    when (block.optString("type", "")) {
-                        "text" -> pendingAssistantText.append(block.optString("text", ""))
-                        "thinking" -> pendingAssistantThinking.append(block.optString("thinking", ""))
-                        "toolCall" -> {
-                            val toolId = block.optString("id", "")
-                            val toolName = block.optString("name", "")
-                            val args = block.optJSONObject("arguments") ?: JSONObject()
-                            pendingAssistantToolUses.add(
+            val blocksJson = JSONArray()
+            for (i in 0 until content.length()) {
+                val block = content.optJSONObject(i) ?: continue
+                when (block.optString("type", "")) {
+                    "thinking" -> {
+                        val text = block.optString("thinking", "")
+                        val redacted = text.isEmpty() && (
+                            block.optBoolean("redacted", false) ||
+                                block.optString("thinkingSignature", "").isNotEmpty() ||
+                                block.optString("signature", "").isNotEmpty()
+                            )
+                        val elapsed = finishedThinkingElapsedByIndex.remove(i)
+                            ?: thinkingStartMsByIndex.remove(i)?.let { maxOf(1L, android.os.SystemClock.elapsedRealtime() - it) }
+                            ?: -1L
+                        if (i !in streamedIndicesInStep && (text.isNotEmpty() || redacted)) {
+                            sink.onThinkingStart(i)
+                            if (text.isNotEmpty()) sink.onThinkingBlockDelta(i, text)
+                            sink.onThinkingEnd(i, text, elapsed, redacted)
+                        }
+                        if (text.isNotEmpty() || redacted) {
+                            blocksJson.put(
                                 JSONObject()
-                                    .put("type", "tool_use")
-                                    .put("id", toolId)
-                                    .put("name", toolName)
-                                    .put("input", args),
+                                    .put("type", "thinking")
+                                    .put("thinking", text)
+                                    .apply {
+                                        if (elapsed > 0L) put("elapsed_ms", elapsed)
+                                        if (redacted) put("redacted", true)
+                                    },
                             )
                         }
                     }
+                    "text" -> {
+                        val text = block.optString("text", "")
+                        if (i !in streamedIndicesInStep && text.isNotEmpty()) {
+                            sink.onTextStart(i)
+                            sink.onTextBlockDelta(i, text)
+                            sink.onTextEnd(i, text)
+                        }
+                        if (text.isNotEmpty()) {
+                            blocksJson.put(JSONObject().put("type", "text").put("text", text))
+                        }
+                    }
+                    "toolCall" -> {
+                        val toolId = block.optString("id", "")
+                        val toolName = block.optString("name", "")
+                        val args = block.optJSONObject("arguments") ?: JSONObject()
+                        blocksJson.put(
+                            JSONObject()
+                                .put("type", "tool_use")
+                                .put("id", toolId)
+                                .put("name", toolName)
+                                .put("input", args),
+                        )
+                    }
                 }
             }
-            flushPendingAssistantToStore()
+            if (blocksJson.length() > 0) {
+                persistOnStore { s -> s.appendMessage("assistant", blocksJson) }
+            }
         }
 
         val stopReason = message.optString("stopReason", "")
@@ -1046,7 +1273,6 @@ internal class PiRpcBackend(
         activeTools[id] = call
         if (rawName in AndroidHostBridge.allowedTools) hostToolCalls.register(call)
         if (id.isNotEmpty()) activeToolStartMs[id] = android.os.SystemClock.elapsedRealtime()
-        sink.onToolBatchStarted(listOf(id))
         sink.onToolUse(call)
     }
 
@@ -1056,7 +1282,7 @@ internal class PiRpcBackend(
         val text = extractContentText(partial.optJSONArray("content"))
         if (text.isNotEmpty()) {
             val elapsedMs = activeToolStartMs[id]?.let { maxOf(0L, android.os.SystemClock.elapsedRealtime() - it) } ?: 0L
-            sink.onToolProgress(id, text, false, elapsedMs)
+            sink.onToolProgress(id, text, false, elapsedMs, replaceSnapshot = true)
         }
     }
 
@@ -1065,7 +1291,13 @@ internal class PiRpcBackend(
         val rawName = event.optString("toolName", "tool")
         val call = activeTools.remove(id) ?: ToolCall(id, rawName, JSONObject())
         if (rawName in AndroidHostBridge.allowedTools) hostToolCalls.finish(id)
-        activeToolStartMs.remove(id)
+        val startedAt = activeToolStartMs.remove(id)
+        val eventDurationMs = event.optLong("durationMs", -1L)
+        val durationMs = when {
+            eventDurationMs > 0L -> eventDurationMs
+            startedAt != null && startedAt > 0L -> maxOf(1L, android.os.SystemClock.elapsedRealtime() - startedAt)
+            else -> -1L
+        }
         val isError = event.optBoolean("isError", false)
         val resultObj = event.optJSONObject("result") ?: JSONObject()
         val contentArr = resultObj.optJSONArray("content")
@@ -1077,32 +1309,119 @@ internal class PiRpcBackend(
         val (added, deleted) = countDiffLines(diff)
         val command = call.input?.optString("command", "").orEmpty()
 
-        sink.onToolResult(id, call.name ?: rawName, isError, exitCode, text, diff, added, deleted, command, previews)
-        sink.onToolBatchCompleted(listOf(id))
-
-        recordToolResult(call, isError, text, diff, added, deleted)
+        sink.onToolResult(id, call.name ?: rawName, isError, exitCode, text, diff, added, deleted, command, previews, durationMs)
+        persistOnStore { s -> recordToolResult(s, call, isError, exitCode, durationMs, text, diff, added, deleted) }
     }
 
     private fun handleExtensionUiRequest(event: JSONObject, source: Process) {
         val reqId = event.optString("id", "")
         val method = event.optString("method", "")
-        if (method == "input" && event.optString("title") == "zhicode_host_tool" && reqId.isNotEmpty()) {
-            handleHostToolRequest(source, reqId, event.optString("placeholder"))
-        } else if (method == "confirm" && reqId.isNotEmpty()) {
-            val title = event.optString("title", "")
-            val message = event.optString("message", "")
-            val (toolName, highRisk) = parseExtensionConfirmTitle(title)
-            sink.onPermissionRequest(reqId, toolName, message, highRisk)
-        } else if (method == "notify") {
-            val message = event.optString("message", "").trim()
-            if (message.isNotEmpty()) sink.onStatus(message)
-        } else if ((method == "select" || method == "input" || method == "editor") && reqId.isNotEmpty()) {
-            ioExecutor.execute {
-                runCatching {
-                    sendRawJson(JSONObject().put("type", "extension_ui_response").put("id", reqId).put("cancelled", true))
+        val title = event.optString("title", "")
+        when {
+            method == "input" && title == "zhicode_host_tool" && reqId.isNotEmpty() -> {
+                handleHostToolRequest(source, reqId, event.optString("placeholder"))
+            }
+            method == "input" && title == "zhicode_question" && reqId.isNotEmpty() -> {
+                val payload = runCatching { JSONObject(event.optString("placeholder")) }.getOrNull()
+                val questions = payload?.optJSONArray("questions")?.toString() ?: "[]"
+                pendingUiInputs[reqId] = source
+                sink.onQuestionRequest(reqId, questions)
+            }
+            method == "input" && title == "zhicode_plan_approval" && reqId.isNotEmpty() -> {
+                val payload = runCatching { JSONObject(event.optString("placeholder")) }.getOrNull()
+                val body = payload?.optString("plan", "").orEmpty()
+                val revision = payload?.optInt("revision", 1) ?: 1
+                val path = payload?.optString("path", "").orEmpty()
+                pendingUiInputs[reqId] = source
+                sink.onPlanApprovalRequest(reqId, body, revision, path)
+            }
+            method == "setStatus" && event.optString("statusKey") == "zhicode_plan" -> {
+                handleSyncedPlanStatus(event.optString("statusText"))
+            }
+            method == "confirm" && reqId.isNotEmpty() -> {
+                val message = event.optString("message", "")
+                val (toolName, highRisk) = parseExtensionConfirmTitle(title)
+                sink.onPermissionRequest(reqId, toolName, message, highRisk)
+            }
+            method == "notify" -> {
+                val message = event.optString("message", "").trim()
+                if (message.isNotEmpty()) sink.onStatus(message)
+            }
+            (method == "select" || method == "input" || method == "editor") && reqId.isNotEmpty() -> {
+                ioExecutor.execute {
+                    runCatching {
+                        sendRawJson(JSONObject().put("type", "extension_ui_response").put("id", reqId).put("cancelled", true))
+                    }
                 }
             }
         }
+    }
+
+    private fun handleSyncedPlanStatus(raw: String) {
+        val payload = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val status = payload.optString("status", "")
+        val revision = payload.optInt("revision", 0)
+        val planFile = payload.optString("planFile", "")
+        val permissionMode = payload.optString("permissionMode", "")
+        val previousPermissionMode = payload.optString("previousPermissionMode", "")
+        val planText = payload.optString("planText", "")
+
+        val next = currentConfig.copy()
+        if (permissionMode.isNotBlank()) {
+            next.permissionMode = PermissionModePolicy.normalize(permissionMode)
+        }
+        val basePlan = next.planWorkflowState ?: PlanWorkflowState.idle()
+        val prevSafe = previousPermissionMode.ifBlank { basePlan.previousPermissionMode ?: next.permissionModeBeforePlan }
+        val nextPlan = when (status) {
+            "planning" -> PlanWorkflowState.restore(
+                PlanWorkflowState.PLANNING,
+                next.workflowId,
+                maxOf(1L, revision.toLong()),
+                prevSafe,
+                "",
+                planFile,
+                planText,
+                "",
+                System.currentTimeMillis(),
+            )
+            "awaiting_approval" -> PlanWorkflowState.restore(
+                PlanWorkflowState.AWAITING_APPROVAL,
+                next.workflowId,
+                maxOf(1L, revision.toLong()),
+                prevSafe,
+                "",
+                planFile,
+                planText,
+                "",
+                System.currentTimeMillis(),
+            )
+            "executing" -> PlanWorkflowState.restore(
+                PlanWorkflowState.EXECUTING,
+                next.workflowId,
+                maxOf(1L, revision.toLong()),
+                prevSafe,
+                next.permissionMode,
+                planFile,
+                planText,
+                "",
+                System.currentTimeMillis(),
+            )
+            "cancelled" -> PlanWorkflowState.restore(
+                PlanWorkflowState.CANCELLED,
+                next.workflowId,
+                revision.toLong(),
+                prevSafe,
+                "",
+                planFile,
+                planText,
+                "",
+                System.currentTimeMillis(),
+            )
+            else -> basePlan
+        }
+        next.planWorkflowState = nextPlan
+        currentConfig = next
+        sink.onPlanWorkflowSynced(nextPlan)
     }
 
     private fun handleHostToolRequest(source: Process, rpcId: String, payload: String) {
@@ -1152,6 +1471,7 @@ internal class PiRpcBackend(
 
     private fun handleAgentSettled(event: JSONObject) {
         hostToolCalls.endTurn()
+        cancelPendingUiInputs()
         busyFlag.set(false)
         val elapsed = when {
             turnStartedAtElapsedMs > 0L -> maxOf(1L, android.os.SystemClock.elapsedRealtime() - turnStartedAtElapsedMs)
@@ -1160,16 +1480,17 @@ internal class PiRpcBackend(
         }
         turnStartedAtElapsedMs = 0L
         lastAssistantDurationMs = -1L
-        flushPendingAssistantToStore()
-        if (elapsed > 0L) {
-            sessionStore?.appendEvent("turn_elapsed", JSONObject().put("elapsed_ms", elapsed))
-        }
         val settledStore = sessionStore
-        settledStore?.flush()
+        persistOnStore { store ->
+            if (elapsed > 0L) {
+                store.appendEvent("turn_elapsed", JSONObject().put("elapsed_ms", elapsed))
+            }
+            store.flush()
+        }
         runCatching {
             sendCommandAsync(JSONObject().put("type", "get_state")).thenAccept { resp ->
                 val sf = resp.optJSONObject("data")?.optString("sessionFile", "") ?: ""
-                if (sf.isNotEmpty()) recordPiSessionFile(sf, settledStore)
+                if (sf.isNotEmpty()) persistOnStore { store -> recordPiSessionFile(sf, store) }
             }
         }
         val aborted = event.optBoolean("aborted", false)
@@ -1179,6 +1500,17 @@ internal class PiRpcBackend(
     }
 
     // ------------------------------------------------------------------ 会话存储桥接
+
+    private fun persistOnStore(action: (SessionStore) -> Unit) {
+        val store = sessionStore ?: return
+        storeWriteExecutor.execute {
+            runCatching { action(store) }
+        }
+    }
+
+    private fun awaitStoreWrites() {
+        runCatching { storeWriteExecutor.submit { }.get() }
+    }
 
     private fun ensureSessionStore(config: SessionConfig): SessionStore {
         sessionStore?.let { return it }
@@ -1227,54 +1559,25 @@ internal class PiRpcBackend(
         store.appendMessage("user", content, chatItemId, turnId, "human")
     }
 
-    private fun flushPendingAssistantToStore() {
-        val store = sessionStore ?: return
-        val content: JSONArray = synchronized(pendingAssistantLock) {
-            if (pendingAssistantText.isEmpty() && pendingAssistantThinking.isEmpty() && pendingAssistantToolUses.isEmpty()) {
-                return
-            }
-            JSONArray().apply {
-                if (pendingAssistantThinking.isNotEmpty()) {
-                    put(JSONObject().put("type", "thinking").put("thinking", pendingAssistantThinking.toString()))
-                }
-                if (pendingAssistantText.isNotEmpty()) {
-                    put(JSONObject().put("type", "text").put("text", pendingAssistantText.toString()))
-                }
-                for (use in pendingAssistantToolUses) {
-                    put(use)
-                }
-                pendingAssistantText.setLength(0)
-                pendingAssistantThinking.setLength(0)
-                pendingAssistantToolUses.clear()
-            }
-        }
-        store.appendMessage("assistant", content)
-    }
-
     private fun clearPendingAssistant() {
-        synchronized(pendingAssistantLock) {
-            pendingAssistantText.setLength(0)
-            pendingAssistantThinking.setLength(0)
-            pendingAssistantToolUses.clear()
-        }
+        thinkingStartMsByIndex.clear()
+        finishedThinkingElapsedByIndex.clear()
+        streamedIndicesInStep.clear()
     }
 
     private fun recordToolResult(
+        store: SessionStore,
         call: ToolCall,
         isError: Boolean,
+        exitCode: Int,
+        durationMs: Long,
         content: String,
         diff: String,
         addedLines: Int,
         deletedLines: Int,
     ) {
-        val store = sessionStore ?: return
-        val block = JSONObject()
-            .put("type", "tool_result")
-            .put("tool_use_id", call.id ?: "")
-            .put("content", content)
-            .put("is_error", isError)
-        store.appendMessage("user", JSONArray().put(block))
-        if (diff.isNotEmpty()) {
+        // 先落盘 tool_diff，保证按 seq 顺序回放时在 tool_result 之前可用。
+        if (diff.isNotEmpty() || addedLines > 0 || deletedLines > 0) {
             store.appendEvent(
                 "tool_diff",
                 JSONObject()
@@ -1284,6 +1587,14 @@ internal class PiRpcBackend(
                     .put("diff", diff),
             )
         }
+        val block = JSONObject()
+            .put("type", "tool_result")
+            .put("tool_use_id", call.id ?: "")
+            .put("content", content)
+            .put("is_error", isError)
+            .put("exit_code", exitCode)
+            .apply { if (durationMs > 0L) put("duration_ms", durationMs) }
+        store.appendMessage("user", JSONArray().put(block))
     }
 
     private fun resolveSessionHistoryForRestart(): PiSessionHistory {

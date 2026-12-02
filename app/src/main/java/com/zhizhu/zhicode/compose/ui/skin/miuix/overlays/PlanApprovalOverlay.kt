@@ -95,7 +95,7 @@ fun PlanApprovalOverlay(
     ) {
         val p = shownPlan ?: return@OverlayDialog
         DialogShell(
-            title = "${p.title} · revision ${p.revision}",
+            title = if (p.title.contains("revision")) p.title else "${p.title} · revision ${p.revision}",
             // 计划文件路径是固定说明，放在底板外面
             prompt = if (p.path.isEmpty()) null else {
                 {

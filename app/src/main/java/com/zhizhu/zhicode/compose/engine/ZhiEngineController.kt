@@ -92,11 +92,34 @@ data class EnginePlanApproval(
 /** 引擎事件。 */
 interface EngineEvents {
     fun onEngineSessionStarted(model: String)
+    fun onEngineStepStart() {}
+    fun onEngineAssistantStepStart() {}
+    fun onEngineThinkingStart(contentIndex: Int) {}
+    fun onEngineThinkingBlock(contentIndex: Int, delta: String) {
+        onEngineThinking(delta)
+    }
+    fun onEngineThinkingEnd(contentIndex: Int, content: String, elapsedMs: Long, redacted: Boolean) {}
+    fun onEngineTextStart(contentIndex: Int) {}
+    fun onEngineTextBlock(contentIndex: Int, delta: String) {
+        onEngineText(delta)
+    }
+    fun onEngineTextEnd(contentIndex: Int, content: String) {}
+    fun onEngineToolPrepare(contentIndex: Int, toolId: String, toolName: String) {}
+    fun onEngineToolPrepared(contentIndex: Int, id: String, name: String, input: JSONObject?) {}
     fun onEngineText(delta: String)
     fun onEngineThinking(delta: String)
     fun onEngineToolBatchStarted(toolIds: List<String>)
     fun onEngineToolUse(id: String, name: String, input: JSONObject?)
     fun onEngineToolProgress(id: String, chunk: String, stderr: Boolean, elapsedMs: Long)
+    fun onEngineToolProgressSnapshot(
+        id: String,
+        snapshot: String,
+        stderr: Boolean,
+        elapsedMs: Long,
+        replaceSnapshot: Boolean,
+    ) {
+        onEngineToolProgress(id, snapshot, stderr, elapsedMs)
+    }
     fun onEngineToolResult(
         id: String,
         name: String,
@@ -108,18 +131,21 @@ interface EngineEvents {
         deletedLines: Int,
         command: String,
         previews: List<ChatImage>,
+        durationMs: Long = -1L,
     )
     fun onEngineToolBatchCompleted(toolIds: List<String>)
     fun onEnginePermissionRequest(requestId: String, tool: String, summary: String, highRisk: Boolean)
     fun onHostPermissionClosed(requestId: String)
     fun onEngineQuestionRequest(requestId: String, questionsJson: String)
     fun onEnginePlanApprovalRequest(request: EnginePlanApproval)
+    fun onEnginePlanWorkflowSynced(state: PlanWorkflowState) {}
     fun onEngineTasksChanged(tasks: List<AgentTask>)
     fun onEngineProjectDirectoryChanged(directory: String)
     fun onEngineInterruptedBySteering()
     fun onEngineResponseRetry()
     fun onEngineUsage(inputTokens: Long, outputTokens: Long)
     fun onEngineContextStats(stats: ContextStats) {}
+    fun onEngineAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {}
     fun onEngineStatus(status: String)
     fun onEngineTurnComplete(stopReason: String)
     fun onEngineError(message: String, error: Throwable?)
@@ -135,15 +161,30 @@ internal class ZhiEngineController(
     private val appContext: Context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
 
-    /** 待合并的流式文本。引擎线程写、主线程读，必须加锁。 */
-    private val deltaLock = Any()
-    private val pendingText = StringBuilder()
-    private var flushPosted = false
-    private var pendingTextGeneration = 0L
-    private val thinkingLock = Any()
-    private val pendingThinking = StringBuilder()
-    private var thinkingFlushPosted = false
-    private var thinkingGeneration = 0L
+    private enum class StreamDeltaKind { THINKING, TEXT }
+
+    private data class StreamDeltaKey(
+        val gen: Long,
+        val step: Long,
+        val kind: StreamDeltaKind,
+        val contentIndex: Int,
+    )
+
+    private data class StreamDeltaChunk(
+        val gen: Long,
+        val step: Long,
+        val kind: StreamDeltaKind,
+        val contentIndex: Int,
+        val text: StringBuilder,
+    )
+
+    /** 统一有序增量队列，避免 Thinking 与 Text 分锁竞争乱序。 */
+    private val streamDeltaLock = Any()
+    private val pendingStreamDeltas = ArrayList<StreamDeltaChunk>()
+    private val seenStreamBlockKeys = HashSet<StreamDeltaKey>()
+    private var streamFlushPosted = false
+    private var currentStreamStep = 0L
+
     private val toolProgressLock = Any()
     private val pendingToolProgress = LinkedHashMap<String, ToolProgressBuffer>()
     private var toolProgressFlushPosted = false
@@ -166,18 +207,95 @@ internal class ZhiEngineController(
             onMainForGeneration(gen) { events.onEngineSessionStarted(model) }
         }
 
+        override fun onTurnStepStart() {
+            val gen = generation
+            advanceStreamStep(gen)
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineStepStart()
+            }
+        }
+
+        override fun onAssistantStepStart() {
+            val gen = generation
+            advanceStreamStep(gen)
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineAssistantStepStart()
+            }
+        }
+
+        override fun onThinkingStart(contentIndex: Int) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineThinkingStart(contentIndex)
+            }
+        }
+
+        override fun onThinkingBlockDelta(contentIndex: Int, delta: String) {
+            if (delta.isNotEmpty()) queueStreamDelta(StreamDeltaKind.THINKING, contentIndex, delta)
+        }
+
+        override fun onThinkingEnd(contentIndex: Int, content: String, elapsedMs: Long, redacted: Boolean) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineThinkingEnd(contentIndex, content, elapsedMs, redacted)
+            }
+        }
+
+        override fun onTextStart(contentIndex: Int) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineTextStart(contentIndex)
+            }
+        }
+
+        override fun onTextBlockDelta(contentIndex: Int, delta: String) {
+            if (delta.isNotEmpty()) queueStreamDelta(StreamDeltaKind.TEXT, contentIndex, delta)
+        }
+
+        override fun onTextEnd(contentIndex: Int, content: String) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineTextEnd(contentIndex, content)
+            }
+        }
+
         override fun onTextDelta(delta: String) {
-            if (delta.isNotEmpty()) queueText(delta)
+            if (delta.isNotEmpty()) queueStreamDelta(StreamDeltaKind.TEXT, -1, delta)
         }
 
         override fun onThinkingDelta(delta: String) {
-            this@ZhiEngineController.onThinkingDelta(delta)
+            if (delta.isNotEmpty()) queueStreamDelta(StreamDeltaKind.THINKING, -1, delta)
+        }
+
+        override fun onToolCallPrepare(contentIndex: Int, toolId: String, toolName: String) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineToolPrepare(contentIndex, toolId, toolName)
+            }
+        }
+
+        override fun onToolCallPrepared(contentIndex: Int, call: ToolCall) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineToolPrepared(contentIndex, call.id ?: "", call.name ?: "工具", call.input)
+            }
         }
 
         override fun onToolBatchStarted(toolIds: List<String>) {
             if (toolIds.isEmpty()) return
             val gen = generation
-            onMainForGeneration(gen) { events.onEngineToolBatchStarted(toolIds) }
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineToolBatchStarted(toolIds)
+            }
         }
 
         override fun onToolUse(call: ToolCall) {
@@ -185,19 +303,18 @@ internal class ZhiEngineController(
         }
 
         override fun onToolProgress(toolId: String, chunk: String, isError: Boolean, elapsedMs: Long) {
-            if (chunk.isEmpty()) return
-            synchronized(toolProgressLock) {
-                val existing = pendingToolProgress[toolId]
-                if (existing == null || existing.stderr != isError) {
-                    pendingToolProgress[toolId] = ToolProgressBuffer(toolId, isError, StringBuilder(chunk), elapsedMs)
-                } else {
-                    existing.chunk.append(chunk)
-                    existing.elapsedMs = maxOf(existing.elapsedMs, elapsedMs)
-                }
-                if (toolProgressFlushPosted) return
-                toolProgressFlushPosted = true
-            }
-            main.postDelayed(flushToolProgress, TOOL_PROGRESS_MERGE_MS)
+            onToolProgress(toolId, chunk, isError, elapsedMs, replaceSnapshot = false)
+        }
+
+        override fun onToolProgress(
+            toolId: String,
+            chunk: String,
+            isError: Boolean,
+            elapsedMs: Long,
+            replaceSnapshot: Boolean,
+        ) {
+            if (chunk.isEmpty() && !replaceSnapshot) return
+            enqueueToolProgress(toolId, chunk, isError, elapsedMs, replaceSnapshot)
         }
 
         override fun onToolResult(
@@ -211,10 +328,12 @@ internal class ZhiEngineController(
             deletedLines: Int,
             command: String,
             previews: List<ChatImage>,
+            durationMs: Long,
         ) {
             val gen = generation
             onMainForGeneration(gen) {
-                flushTextNow()
+                flushDeltasNow()
+                clearToolProgress(id)
                 events.onEngineToolResult(
                     id = id,
                     name = name,
@@ -226,6 +345,7 @@ internal class ZhiEngineController(
                     deletedLines = deletedLines,
                     command = command,
                     previews = previews,
+                    durationMs = durationMs,
                 )
             }
         }
@@ -233,7 +353,10 @@ internal class ZhiEngineController(
         override fun onToolBatchCompleted(toolIds: List<String>) {
             if (toolIds.isEmpty()) return
             val gen = generation
-            onMainForGeneration(gen) { events.onEngineToolBatchCompleted(toolIds) }
+            onMainForGeneration(gen) {
+                flushToolProgressNow()
+                events.onEngineToolBatchCompleted(toolIds)
+            }
         }
 
         override fun onPermissionRequest(requestId: String, toolName: String, summary: String, highRisk: Boolean) {
@@ -242,13 +365,49 @@ internal class ZhiEngineController(
                 if (requestId.startsWith("pi-host-") && piBackend?.isHostPermissionPending(requestId) != true) {
                     return@onMainForGeneration
                 }
-                flushTextNow()
+                flushDeltasNow()
                 events.onEnginePermissionRequest(requestId, toolName, summary, highRisk)
             }
         }
 
         override fun onHostPermissionClosed(requestId: String) {
             onMain { events.onHostPermissionClosed(requestId) }
+        }
+
+        override fun onQuestionRequest(requestId: String, questionsJson: String) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEngineQuestionRequest(requestId, questionsJson)
+            }
+        }
+
+        override fun onPlanApprovalRequest(requestId: String, body: String, revision: Int, path: String) {
+            val payload = EnginePlanApproval(
+                requestId = requestId,
+                title = "实现计划",
+                body = body,
+                revision = revision,
+                path = path,
+                permissionNote = "批准只确认计划；后续操作仍按你的权限模式",
+            )
+            val gen = generation
+            onMainForGeneration(gen) {
+                flushDeltasNow()
+                events.onEnginePlanApprovalRequest(payload)
+            }
+        }
+
+        override fun onPlanWorkflowSynced(state: PlanWorkflowState) {
+            val gen = generation
+            onMainForGeneration(gen) { events.onEnginePlanWorkflowSynced(state) }
+        }
+
+        override fun onAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {
+            val gen = generation
+            onMainForGeneration(gen) {
+                events.onEngineAutoCompactionCompleted(summary, tokensBefore, tokensAfter)
+            }
         }
 
         override fun onResponseRetry() {
@@ -306,20 +465,23 @@ internal class ZhiEngineController(
         private set
     private var lastConfiguredFingerprint: String? = null
 
-    private val flushDelta = Runnable { flushPendingText() }
-    private val flushThinking = Runnable { flushPendingThinking() }
+    private val flushDeltas = Runnable { flushPendingDeltas() }
     private val flushToolProgress = Runnable { flushPendingToolProgress() }
 
     private data class ToolProgressBuffer(
         val id: String,
-        val stderr: Boolean,
+        var stderr: Boolean,
         val chunk: StringBuilder,
         var elapsedMs: Long,
+        var replaceSnapshot: Boolean,
     )
 
     /** 引擎**生命周期**调用的串行后台线程。 */
     private val engineOps = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "zhi-engine-ops").apply { isDaemon = true }
+    }
+    private val prewarmOps = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "zhi-engine-prewarm").apply { isDaemon = true }
     }
 
 
@@ -367,7 +529,7 @@ internal class ZhiEngineController(
     fun prewarm(overrides: EngineOverrides): Deferred<Result<Unit>> {
         val expected = generation
         val result = CompletableDeferred<Result<Unit>>()
-        engineOps.execute {
+        prewarmOps.execute {
             result.complete(runCatching {
                 if (!closed.get() && generation == expected && !isBusy()) {
                     val store = ApiSettingsStore(appContext)
@@ -401,6 +563,7 @@ internal class ZhiEngineController(
     /** 发送一轮请求。 */
     fun sendPrompt(prompt: String, extraContent: JSONArray?, overrides: EngineOverrides, chatItemId: String = "") {
         val genAtSubmit = ++generation
+        clearStreamBuffers(resetStep = true)
         engineOps.execute {
             if (generation != genAtSubmit) return@execute
             runCatching {
@@ -440,23 +603,7 @@ internal class ZhiEngineController(
     fun cancel() {
         piBackend?.cancelHostTools()
         generation++
-        synchronized(deltaLock) {
-            pendingText.setLength(0)
-            flushPosted = false
-            pendingTextGeneration = generation
-        }
-        main.removeCallbacks(flushDelta)
-        main.removeCallbacks(flushThinking)
-        main.removeCallbacks(flushToolProgress)
-        synchronized(thinkingLock) {
-            pendingThinking.setLength(0)
-            thinkingFlushPosted = false
-            thinkingGeneration = generation
-        }
-        synchronized(toolProgressLock) {
-            pendingToolProgress.clear()
-            toolProgressFlushPosted = false
-        }
+        clearStreamBuffers(resetStep = true)
         val genAtSubmit = generation
         engineOps.execute {
             if (generation != genAtSubmit) return@execute
@@ -473,23 +620,7 @@ internal class ZhiEngineController(
         require(sessionId.isNotBlank()) { "会话标识为空" }
         piBackend?.cancelHostTools()
         generation++
-        synchronized(deltaLock) {
-            pendingText.setLength(0)
-            flushPosted = false
-            pendingTextGeneration = generation
-        }
-        main.removeCallbacks(flushDelta)
-        main.removeCallbacks(flushThinking)
-        main.removeCallbacks(flushToolProgress)
-        synchronized(thinkingLock) {
-            pendingThinking.setLength(0)
-            thinkingFlushPosted = false
-            thinkingGeneration = generation
-        }
-        synchronized(toolProgressLock) {
-            pendingToolProgress.clear()
-            toolProgressFlushPosted = false
-        }
+        clearStreamBuffers(resetStep = true)
         val genAtSubmit = generation
         val future = CompletableDeferred<Result<Unit>>()
         engineOps.execute {
@@ -559,23 +690,7 @@ internal class ZhiEngineController(
     fun resetConversation() {
         piBackend?.cancelHostTools()
         generation++
-        synchronized(deltaLock) {
-            pendingText.setLength(0)
-            flushPosted = false
-            pendingTextGeneration = generation
-        }
-        main.removeCallbacks(flushDelta)
-        main.removeCallbacks(flushThinking)
-        main.removeCallbacks(flushToolProgress)
-        synchronized(thinkingLock) {
-            pendingThinking.setLength(0)
-            thinkingFlushPosted = false
-            thinkingGeneration = generation
-        }
-        synchronized(toolProgressLock) {
-            pendingToolProgress.clear()
-            toolProgressFlushPosted = false
-        }
+        clearStreamBuffers(resetStep = true)
         engineOps.execute {
             runCatching { piBackend?.resetConversation() }
             runCatching { engine?.resetConversation() }
@@ -585,6 +700,7 @@ internal class ZhiEngineController(
     fun shutdown() {
         if (!closed.compareAndSet(false, true)) return
         generation++
+        clearStreamBuffers(resetStep = true)
         main.removeCallbacksAndMessages(null)
         piBackend?.cancelHostTools()
         engineOps.execute {
@@ -596,6 +712,7 @@ internal class ZhiEngineController(
             }
         }
         engineOps.shutdown()
+        prewarmOps.shutdown()
     }
 
 
@@ -603,11 +720,13 @@ internal class ZhiEngineController(
         if (usePiBackend()) runCatching { piBackend?.respondPermission(requestId, allow) ?: false }.getOrDefault(false)
         else runCatching { engine?.respondPermission(requestId, allow) ?: false }.getOrDefault(false)
 
-    fun respondQuestion(requestId: String, answers: JSONObject): Boolean =
-        runCatching { engine?.respondQuestion(requestId, answers) ?: false }.getOrDefault(false)
+    fun respondQuestion(requestId: String, answers: JSONObject, cancelled: Boolean = false): Boolean =
+        if (usePiBackend()) runCatching { piBackend?.respondQuestion(requestId, answers, cancelled) ?: false }.getOrDefault(false)
+        else runCatching { engine?.respondQuestion(requestId, answers) ?: false }.getOrDefault(false)
 
     fun respondPlanApproval(requestId: String, decision: PlanApprovalGate.Decision, feedback: String): Boolean =
-        runCatching { engine?.respondPlanApproval(requestId, decision, feedback) ?: false }.getOrDefault(false)
+        if (usePiBackend()) runCatching { piBackend?.respondPlanApproval(requestId, decision, feedback) ?: false }.getOrDefault(false)
+        else runCatching { engine?.respondPlanApproval(requestId, decision, feedback) ?: false }.getOrDefault(false)
 
     fun planWorkflowState(): PlanWorkflowState =
         if (usePiBackend()) piBackend?.planWorkflowState() ?: PlanWorkflowState.idle()
@@ -735,42 +854,140 @@ internal class ZhiEngineController(
     }.getOrDefault(0)
 
 
-    private fun queueText(delta: String) {
-        if (delta.isEmpty()) return
-        val delayMs = synchronized(deltaLock) {
-            val gen = currentGeneration()
-            val firstDelta = pendingTextGeneration != gen
-            if (firstDelta) {
-                pendingText.setLength(0)
-                pendingTextGeneration = gen
+    private fun clearStreamBuffers(resetStep: Boolean) {
+        synchronized(streamDeltaLock) {
+            pendingStreamDeltas.clear()
+            streamFlushPosted = false
+            if (resetStep) {
+                currentStreamStep++
+                seenStreamBlockKeys.clear()
             }
-            pendingText.append(delta)
-            if (flushPosted) return
-            flushPosted = true
-            if (firstDelta) 0L else DELTA_MERGE_MS
         }
-        main.postDelayed(flushDelta, delayMs)
+        synchronized(toolProgressLock) {
+            pendingToolProgress.clear()
+            toolProgressFlushPosted = false
+        }
+        main.removeCallbacks(flushDeltas)
+        main.removeCallbacks(flushToolProgress)
     }
 
-    /** 主线程：把合并好的块交给界面。 */
-    private fun flushPendingText() {
+    private fun advanceStreamStep(gen: Long) {
+        synchronized(streamDeltaLock) {
+            if (gen != generation) return
+            currentStreamStep++
+            seenStreamBlockKeys.clear()
+        }
+    }
+
+    private fun queueStreamDelta(kind: StreamDeltaKind, contentIndex: Int, delta: String) {
+        if (delta.isEmpty()) return
+        val postAction: Long? = synchronized(streamDeltaLock) {
+            val gen = currentGeneration()
+            val step = currentStreamStep
+            val key = StreamDeltaKey(gen, step, kind, contentIndex)
+            val firstForBlock = seenStreamBlockKeys.add(key)
+            val tail = pendingStreamDeltas.lastOrNull()
+            if (tail != null && tail.gen == gen && tail.step == step && tail.kind == kind && tail.contentIndex == contentIndex) {
+                tail.text.append(delta)
+            } else {
+                pendingStreamDeltas.add(
+                    StreamDeltaChunk(gen, step, kind, contentIndex, StringBuilder(delta))
+                )
+            }
+            when {
+                !streamFlushPosted -> {
+                    streamFlushPosted = true
+                    if (firstForBlock) 0L else DELTA_MERGE_MS
+                }
+                firstForBlock -> -1L
+                else -> null
+            }
+        }
+        if (postAction == -1L) {
+            main.removeCallbacks(flushDeltas)
+            main.post(flushDeltas)
+        } else if (postAction != null) {
+            main.postDelayed(flushDeltas, postAction)
+        }
+    }
+
+    /** 主线程：按严格顺序把待冲刷的思考/正文增量块交给界面。 */
+    private fun flushPendingDeltas() {
         if (closed.get()) return
-        val chunk: String
-        val gen: Long
-        synchronized(deltaLock) {
-            chunk = pendingText.toString()
-            pendingText.setLength(0)
-            flushPosted = false
-            gen = pendingTextGeneration
+        val chunks: List<StreamDeltaChunk>
+        synchronized(streamDeltaLock) {
+            if (pendingStreamDeltas.isEmpty()) {
+                streamFlushPosted = false
+                return
+            }
+            chunks = ArrayList(pendingStreamDeltas)
+            pendingStreamDeltas.clear()
+            streamFlushPosted = false
         }
-        if (chunk.isEmpty() || gen != generation) return
-        events.onEngineText(chunk)
+        val gen = generation
+        for (chunk in chunks) {
+            if (chunk.gen != gen) continue
+            val text = chunk.text.toString()
+            if (text.isEmpty()) continue
+            when (chunk.kind) {
+                StreamDeltaKind.THINKING -> {
+                    if (chunk.contentIndex >= 0) events.onEngineThinkingBlock(chunk.contentIndex, text)
+                    else events.onEngineThinking(text)
+                }
+                StreamDeltaKind.TEXT -> {
+                    if (chunk.contentIndex >= 0) events.onEngineTextBlock(chunk.contentIndex, text)
+                    else events.onEngineText(text)
+                }
+            }
+        }
     }
 
-    /** 立即把缓冲里的文本交给界面。 */
-    private fun flushTextNow() {
-        main.removeCallbacks(flushDelta)
-        flushPendingText()
+    /** 立即冲刷当前排队的流式增量，保证块切换与工具事件先后有序。 */
+    private fun flushDeltasNow() {
+        main.removeCallbacks(flushDeltas)
+        flushPendingDeltas()
+    }
+
+    private fun enqueueToolProgress(
+        toolId: String,
+        chunk: String,
+        isError: Boolean,
+        elapsedMs: Long,
+        replaceSnapshot: Boolean,
+    ) {
+        synchronized(toolProgressLock) {
+            val existing = pendingToolProgress[toolId]
+            if (replaceSnapshot) {
+                if (existing == null) {
+                    pendingToolProgress[toolId] = ToolProgressBuffer(toolId, isError, StringBuilder(chunk), elapsedMs, true)
+                } else {
+                    existing.stderr = isError
+                    existing.chunk.setLength(0)
+                    existing.chunk.append(chunk)
+                    existing.elapsedMs = maxOf(existing.elapsedMs, elapsedMs)
+                    existing.replaceSnapshot = true
+                }
+            } else if (existing == null || existing.stderr != isError || existing.replaceSnapshot) {
+                pendingToolProgress[toolId] = ToolProgressBuffer(toolId, isError, StringBuilder(chunk), elapsedMs, false)
+            } else {
+                existing.chunk.append(chunk)
+                existing.elapsedMs = maxOf(existing.elapsedMs, elapsedMs)
+            }
+            if (toolProgressFlushPosted) return
+            toolProgressFlushPosted = true
+        }
+        main.postDelayed(flushToolProgress, TOOL_PROGRESS_MERGE_MS)
+    }
+
+    private fun clearToolProgress(toolId: String) {
+        synchronized(toolProgressLock) {
+            pendingToolProgress.remove(toolId)
+        }
+    }
+
+    private fun flushToolProgressNow() {
+        main.removeCallbacks(flushToolProgress)
+        flushPendingToolProgress()
     }
 
     private fun currentGeneration(): Long = generation
@@ -799,46 +1016,39 @@ internal class ZhiEngineController(
 
     override fun onTextDelta(text: String) {
         if (text.isNullOrEmpty()) return
-        queueText(text)
+        queueStreamDelta(StreamDeltaKind.TEXT, -1, text)
     }
 
     override fun onThinkingDelta(thinking: String) {
         if (thinking.isNullOrEmpty()) return
-        val delayMs = synchronized(thinkingLock) {
-            val gen = currentGeneration()
-            val firstDelta = thinkingGeneration != gen
-            if (firstDelta) {
-                pendingThinking.setLength(0)
-                thinkingGeneration = gen
-            }
-            pendingThinking.append(thinking)
-            if (thinkingFlushPosted) return
-            thinkingFlushPosted = true
-            if (firstDelta) 0L else DELTA_MERGE_MS
-        }
-        main.postDelayed(flushThinking, delayMs)
+        queueStreamDelta(StreamDeltaKind.THINKING, -1, thinking)
     }
 
     override fun onToolBatchStarted(batch: ZhiCodeEngine.ToolBatch?) {
         val ids = batch?.toolCalls?.filterNotNull()?.map { it.id ?: "" } ?: return
         if (ids.isEmpty()) return
         val gen = generation
-        onMainForGeneration(gen) { events.onEngineToolBatchStarted(ids) }
+        onMainForGeneration(gen) {
+            flushDeltasNow()
+            events.onEngineToolBatchStarted(ids)
+        }
     }
 
     override fun onToolBatchCompleted(batch: ZhiCodeEngine.ToolBatch?) {
         val ids = batch?.toolCalls?.filterNotNull()?.map { it.id ?: "" } ?: return
         if (ids.isEmpty()) return
         val gen = generation
-        onMainForGeneration(gen) { events.onEngineToolBatchCompleted(ids) }
+        onMainForGeneration(gen) {
+            flushToolProgressNow()
+            events.onEngineToolBatchCompleted(ids)
+        }
     }
 
     override fun onToolUse(call: ToolCall?) {
         if (call == null) return
         val gen = generation
         onMainForGeneration(gen) {
-            // 引擎保证工具卡插在已有文本之后，所以这里先落盘再发工具事件。
-            flushTextNow()
+            flushDeltasNow()
             events.onEngineToolUse(call.id ?: "", call.name ?: "工具", call.input)
         }
     }
@@ -846,31 +1056,7 @@ internal class ZhiEngineController(
     override fun onToolProgress(call: ToolCall?, chunk: String?, stderr: Boolean, elapsedMs: Long) {
         val id = call?.id ?: return
         if (chunk.isNullOrEmpty()) return
-        synchronized(toolProgressLock) {
-            val existing = pendingToolProgress[id]
-            if (existing == null || existing.stderr != stderr) {
-                pendingToolProgress[id] = ToolProgressBuffer(id, stderr, StringBuilder(chunk), elapsedMs)
-            } else {
-                existing.chunk.append(chunk)
-                existing.elapsedMs = maxOf(existing.elapsedMs, elapsedMs)
-            }
-            if (toolProgressFlushPosted) return
-            toolProgressFlushPosted = true
-        }
-        main.postDelayed(flushToolProgress, TOOL_PROGRESS_MERGE_MS)
-    }
-
-    private fun flushPendingThinking() {
-        if (closed.get()) return
-        val text: String
-        val gen: Long
-        synchronized(thinkingLock) {
-            text = pendingThinking.toString()
-            pendingThinking.setLength(0)
-            thinkingFlushPosted = false
-            gen = thinkingGeneration
-        }
-        if (text.isNotEmpty() && gen == generation) events.onEngineThinking(text)
+        enqueueToolProgress(id, chunk, stderr, elapsedMs, replaceSnapshot = false)
     }
 
     private fun flushPendingToolProgress() {
@@ -882,14 +1068,23 @@ internal class ZhiEngineController(
             toolProgressFlushPosted = false
         }
         if (rows.isEmpty()) return
-        rows.forEach { row -> events.onEngineToolProgress(row.id, row.chunk.toString(), row.stderr, row.elapsedMs) }
+        rows.forEach { row ->
+            events.onEngineToolProgressSnapshot(
+                id = row.id,
+                snapshot = row.chunk.toString(),
+                stderr = row.stderr,
+                elapsedMs = row.elapsedMs,
+                replaceSnapshot = row.replaceSnapshot,
+            )
+        }
     }
 
     override fun onToolResult(call: ToolCall?, result: ToolExecutionResult?) {
         if (call == null || result == null) return
         val gen = generation
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
+            clearToolProgress(call.id ?: "")
             events.onEngineToolResult(
                 id = call.id ?: "",
                 name = call.name ?: "工具",
@@ -916,7 +1111,7 @@ internal class ZhiEngineController(
             .getOrDefault(false)
         val summary = ToolText.summary(name, call?.input) ?: ""
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
             events.onEnginePermissionRequest(request.requestId, name, summary, highRisk)
         }
     }
@@ -926,13 +1121,15 @@ internal class ZhiEngineController(
         val gen = generation
         val json = request.questions?.toString() ?: "[]"
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
             events.onEngineQuestionRequest(request.requestId, json)
         }
     }
 
     override fun onPlanStateChanged(state: PlanWorkflowState?) {
-        // 计划状态本身由引擎持有，界面按需查询；这里不需要推事件。
+        if (state == null) return
+        val gen = generation
+        onMainForGeneration(gen) { events.onEnginePlanWorkflowSynced(state) }
     }
 
     override fun onPlanApprovalRequest(request: PlanApprovalGate.ApprovalRequest?) {
@@ -940,7 +1137,7 @@ internal class ZhiEngineController(
         val plan = request.plan
         val payload = EnginePlanApproval(
             requestId = request.requestId,
-            title = "实现计划 · revision ${plan.revision}",
+            title = "实现计划",
             body = plan.planText ?: "",
             revision = plan.revision.toInt(),
             path = plan.planFile ?: "",
@@ -948,7 +1145,7 @@ internal class ZhiEngineController(
         )
         val gen = generation
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
             events.onEnginePlanApprovalRequest(payload)
         }
     }
@@ -969,7 +1166,7 @@ internal class ZhiEngineController(
     override fun onResponseInterruptedBySteering() {
         val gen = generation
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
             events.onEngineInterruptedBySteering()
         }
     }
@@ -977,10 +1174,7 @@ internal class ZhiEngineController(
     override fun onResponseRetry() {
         val gen = generation
         onMainForGeneration(gen) {
-            // 重试会重发整段回复：缓冲里属于上一次失败尝试的残片必须丢掉，
-            // 否则界面上会留下"半句话 + 重新开始的完整回复"。
-            synchronized(deltaLock) { pendingText.setLength(0) }
-            main.removeCallbacks(flushDelta)
+            clearStreamBuffers(resetStep = true)
             events.onEngineResponseRetry()
         }
     }
@@ -998,7 +1192,8 @@ internal class ZhiEngineController(
     override fun onTurnComplete(stopReason: String?) {
         val gen = generation
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
+            flushToolProgressNow()
             events.onEngineTurnComplete(stopReason ?: "end_turn")
         }
     }
@@ -1006,7 +1201,8 @@ internal class ZhiEngineController(
     override fun onError(message: String?, error: Throwable?) {
         val gen = generation
         onMainForGeneration(gen) {
-            flushTextNow()
+            flushDeltasNow()
+            flushToolProgressNow()
             events.onEngineError(message ?: error?.message ?: "未知错误", error)
         }
     }
@@ -1032,8 +1228,7 @@ internal class ZhiEngineController(
     }
 
     private companion object {
-        /** 流式文本合并窗口。原版 `queueStreamingDelta` 用的是 32ms。 */
-        const val DELTA_MERGE_MS = 32L
+        const val DELTA_MERGE_MS = 16L
         const val TOOL_PROGRESS_MERGE_MS = 48L
     }
 }

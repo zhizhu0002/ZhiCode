@@ -74,4 +74,94 @@ object TurnLayout {
         is Block.Standalone -> block.id == id
         is Block.Turn -> block.ids.contains(id)
     }
+
+    /** 助手回合时间线上的渲染节点（按事件发生顺序交错排列，相邻只读工具跨步自动归组）。 */
+    sealed interface TimelineNode {
+        val key: String
+
+        data class Thinking(val itemId: String, val block: ChatBlock.Thinking) : TimelineNode {
+            override val key: String get() = "${itemId}:${block.id}"
+        }
+
+        data class Text(val itemId: String, val block: ChatBlock.Text) : TimelineNode {
+            override val key: String get() = "${itemId}:${block.id}"
+        }
+
+        data class SingleTool(val itemId: String, val block: ChatBlock.Tool) : TimelineNode {
+            override val key: String get() = "${itemId}:${block.id}"
+        }
+
+        data class ToolGroup(
+            val itemId: String,
+            val group: ToolGrouping.Segment.Group,
+            val tools: List<Pair<String, ChatBlock.Tool>>,
+        ) : TimelineNode {
+            override val key: String get() = "group:${group.key}"
+        }
+
+        data class Notice(val item: ChatItem) : TimelineNode {
+            override val key: String get() = item.id
+        }
+    }
+
+    /** 将一个助手回合内所有非用户条目按真实块序列展开，并把连续可折叠只读工具自动归并。 */
+    fun timeline(members: List<ChatItem>): List<TimelineNode> {
+        if (members.isEmpty()) return emptyList()
+        val out = ArrayList<TimelineNode>(members.size * 2)
+        val pendingTools = ArrayList<Pair<String, ChatBlock.Tool>>()
+
+        fun flushTools() {
+            if (pendingTools.isEmpty()) return
+            val byId = pendingTools.associateBy { it.second.activity.id }
+            val entries = pendingTools.map { (_, block) ->
+                val a = block.activity
+                ToolGrouping.Entry(
+                    toolId = a.id,
+                    name = a.toolName,
+                    hint = a.hint,
+                    readRequests = a.readRequests,
+                    completed = a.completed,
+                    failed = a.failed,
+                )
+            }
+            for (seg in ToolGrouping.group(entries)) {
+                when (seg) {
+                    is ToolGrouping.Segment.Single -> {
+                        val pair = byId[seg.entry.toolId]
+                            ?: pendingTools.first { it.second.activity.id == seg.entry.toolId }
+                        out += TimelineNode.SingleTool(pair.first, pair.second)
+                    }
+                    is ToolGrouping.Segment.Group -> {
+                        val groupTools = seg.members.mapNotNull { m -> byId[m.toolId] }
+                        val hostItemId = groupTools.firstOrNull()?.first ?: ""
+                        out += TimelineNode.ToolGroup(hostItemId, seg, groupTools)
+                    }
+                }
+            }
+            pendingTools.clear()
+        }
+
+        for (item in members) {
+            if (item.kind == ChatKind.ERROR || item.kind == ChatKind.INFO) {
+                flushTools()
+                out += TimelineNode.Notice(item)
+                continue
+            }
+            for (block in item.effectiveBlocks()) {
+                when (block) {
+                    is ChatBlock.Thinking -> {
+                        flushTools()
+                        out += TimelineNode.Thinking(item.id, block)
+                    }
+                    is ChatBlock.Text -> {
+                        flushTools()
+                        out += TimelineNode.Text(item.id, block)
+                    }
+                    is ChatBlock.Tool -> pendingTools.add(item.id to block)
+                }
+            }
+        }
+        flushTools()
+        return out
+    }
 }

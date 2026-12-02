@@ -49,6 +49,9 @@ internal object PiConfigSync {
 
     internal val settingsFileLock = Any()
 
+    @Volatile
+    private var lastSyncedSettingsKey: String = ""
+
     internal fun mutateSettingsJson(settingsFile: File, mutator: (JSONObject) -> Unit): JSONObject =
         synchronized(settingsFileLock) {
             awaitProperLockReleased(settingsFile)
@@ -107,22 +110,21 @@ internal object PiConfigSync {
 
         val settingsFile = File(piAgentDir, "settings.json")
         val compactionReserveTokens = computeCompactionReserveTokens(config)
-        mutateSettingsJson(settingsFile) { existing ->
-            val updated = buildSettingsJson(config, existing, compactionReserveTokens)
-            val keys = updated.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                existing.put(k, updated.get(k))
+        val settingsKey = "${config.autoCompact}:$compactionReserveTokens:${settingsFile.absolutePath}"
+        if (!settingsFile.isFile || lastSyncedSettingsKey != settingsKey) {
+            mutateSettingsJson(settingsFile) { existing ->
+                val updated = buildSettingsJson(config, existing, compactionReserveTokens)
+                val keys = updated.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    existing.put(k, updated.get(k))
+                }
             }
+            lastSyncedSettingsKey = settingsKey
         }
 
         val effectiveMode = PermissionModePolicy.effective(config.permissionMode, config.planWorkflowState)
-        val runtimeState = JSONObject()
-            .put("permissionMode", effectiveMode)
-            .put("rootEnabled", config.rootExecutionEnabled)
-            .put("shizukuEnabled", config.shizukuExecutionEnabled)
-            .put("webSearchEnabled", config.webSearchEnabled)
-        writeAtomic(File(etcDir, "runtime-state.json"), runtimeState.toString(2))
+        writeAtomic(File(etcDir, "runtime-state.json"), buildRuntimeStateJson(config, effectiveMode).toString(2))
 
         val projectDir = File(config.projectDirectory)
         val appendSystem = buildAppendSystemPrompt(config, projectDir)
@@ -153,6 +155,28 @@ internal object PiConfigSync {
             activeModelConfig = activeModelCfg,
             env = buildProcessEnv(config, effectiveMode, snapshots),
         )
+    }
+
+    /** 仅更新权限/Plan 运行时状态文件，避免触发完整容器同步与进程重启。 */
+    fun syncRuntimeStateOnly(config: SessionConfig) {
+        val etcDir = File(ContainerPaths.rootfsDir(), "etc/zhicode")
+        etcDir.mkdirs()
+        val effectiveMode = PermissionModePolicy.effective(config.permissionMode, config.planWorkflowState)
+        writeAtomic(File(etcDir, "runtime-state.json"), buildRuntimeStateJson(config, effectiveMode).toString(2))
+    }
+
+    private fun buildRuntimeStateJson(config: SessionConfig, effectiveMode: String): JSONObject {
+        val prevMode = config.planWorkflowState?.previousPermissionMode
+            ?.takeIf { it.isNotBlank() && it != PermissionModePolicy.PLAN }
+            ?: PermissionModePolicy.normalize(config.permissionMode).let {
+                if (it == PermissionModePolicy.PLAN) PermissionModePolicy.DEFAULT else it
+            }
+        return JSONObject()
+            .put("permissionMode", effectiveMode)
+            .put("previousPermissionMode", prevMode)
+            .put("rootEnabled", config.rootExecutionEnabled)
+            .put("shizukuEnabled", config.shizukuExecutionEnabled)
+            .put("webSearchEnabled", config.webSearchEnabled)
     }
 
     internal fun collectProviderSnapshots(

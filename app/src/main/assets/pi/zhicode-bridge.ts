@@ -1,20 +1,26 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import * as fs from "node:fs";
+import * as path from "node:path";
 
 const RUNTIME_STATE_PATH = "/etc/zhicode/runtime-state.json";
+const PLANS_DIR = "/etc/zhicode/plans";
 const HOST_TOOLS = new Set(["AndroidShell", "Root", "Shizuku", "AndroidIntent", "Sandbox", "Debug", "ui_canvas", "WebSearch", "WebFetch"]);
+const INTERNAL_INTERACTION_TOOLS = new Set(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]);
 
 interface RuntimeState {
   permissionMode: string;
+  previousPermissionMode: string;
   rootEnabled: boolean;
   shizukuEnabled: boolean;
   webSearchEnabled: boolean;
 }
 
 function readRuntimeState(): RuntimeState {
+  const fallbackMode = process.env.ZHICODE_PERMISSION_MODE || "default";
   const fallback: RuntimeState = {
-    permissionMode: process.env.ZHICODE_PERMISSION_MODE || "default",
+    permissionMode: fallbackMode,
+    previousPermissionMode: fallbackMode === "plan" ? "default" : fallbackMode,
     rootEnabled: process.env.ZHICODE_ROOT_ENABLED === "1",
     shizukuEnabled: process.env.ZHICODE_SHIZUKU_ENABLED === "1",
     webSearchEnabled: process.env.ZHICODE_WEB_SEARCH_ENABLED !== "0",
@@ -22,14 +28,41 @@ function readRuntimeState(): RuntimeState {
   try {
     const raw = fs.readFileSync(RUNTIME_STATE_PATH, "utf8");
     const parsed = JSON.parse(raw);
+    const mode = String(parsed.permissionMode || fallback.permissionMode);
+    const prev = String(parsed.previousPermissionMode || (mode === "plan" ? fallback.previousPermissionMode : mode));
     return {
-      permissionMode: String(parsed.permissionMode || fallback.permissionMode),
+      permissionMode: mode,
+      previousPermissionMode: prev === "plan" ? "default" : prev,
       rootEnabled: Boolean(parsed.rootEnabled ?? fallback.rootEnabled),
       shizukuEnabled: Boolean(parsed.shizukuEnabled ?? fallback.shizukuEnabled),
       webSearchEnabled: Boolean(parsed.webSearchEnabled ?? fallback.webSearchEnabled),
     };
   } catch {
     return fallback;
+  }
+}
+
+function writeRuntimePermissionMode(permissionMode: string, previousPermissionMode: string) {
+  try {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(fs.readFileSync(RUNTIME_STATE_PATH, "utf8")) as Record<string, unknown>;
+    } catch {
+      const live = readRuntimeState();
+      parsed = {
+        rootEnabled: live.rootEnabled,
+        shizukuEnabled: live.shizukuEnabled,
+        webSearchEnabled: live.webSearchEnabled,
+      };
+    }
+    parsed.permissionMode = permissionMode;
+    parsed.previousPermissionMode = previousPermissionMode === "plan" ? "default" : previousPermissionMode;
+    fs.mkdirSync(path.dirname(RUNTIME_STATE_PATH), { recursive: true });
+    const tmp = `${RUNTIME_STATE_PATH}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(parsed, null, 2), "utf8");
+    fs.renameSync(tmp, RUNTIME_STATE_PATH);
+  } catch {
+    // 宿主侧仍会在下次配置同步时刷新状态。
   }
 }
 
@@ -96,16 +129,34 @@ async function callBridge(
 
 export default function (pi: ExtensionAPI) {
   const state = readRuntimeState();
+  let planStatus: "idle" | "planning" | "awaiting_approval" | "executing" | "cancelled" =
+    state.permissionMode === "plan" ? "planning" : "idle";
+  let planRevision = 0;
+  let planFile = "";
+  let previousPermissionMode = state.previousPermissionMode || "default";
+
+  function notifyPlanStatus(ctx: ExtensionContext, permissionMode: string, text?: string) {
+    ctx.ui.setStatus("zhicode_plan", JSON.stringify({
+      status: planStatus,
+      revision: planRevision,
+      planFile,
+      permissionMode,
+      previousPermissionMode,
+      planText: text ?? "",
+    }));
+  }
 
   pi.on("tool_call", async (event, ctx) => {
-    if (HOST_TOOLS.has(event.toolName)) return;
+    if (HOST_TOOLS.has(event.toolName) || INTERNAL_INTERACTION_TOOLS.has(event.toolName)) return;
     const live = readRuntimeState();
     const input = (event.input ?? {}) as Record<string, unknown>;
     const info = classifyTool(event.toolName, input);
 
     if (info.kind === "read") return;
 
-    const mode = live.permissionMode || "default";
+    const mode = (planStatus === "planning" || planStatus === "awaiting_approval")
+      ? "plan"
+      : (live.permissionMode || "default");
     if (mode === "plan") {
       return { block: true, reason: `Plan 只读模式已拦截 ${event.toolName}` };
     }
@@ -118,6 +169,181 @@ export default function (pi: ExtensionAPI) {
     if (!allowed) {
       return { block: true, reason: "用户拒绝了本次操作" };
     }
+  });
+
+  pi.registerTool({
+    name: "AskUserQuestion",
+    label: "向用户提问",
+    description: "Ask the user one or more structured or open-ended clarifying questions and wait for their answers.",
+    promptSnippet: "Ask the user clarifying questions via an interactive card when requirements or trade-offs are ambiguous",
+    parameters: Type.Object({
+      questions: Type.Array(
+        Type.Object({
+          question: Type.String({ description: "Clear question text for the user" }),
+          header: Type.Optional(Type.String({ description: "Short header label" })),
+          multiSelect: Type.Optional(Type.Boolean()),
+          options: Type.Optional(
+            Type.Array(
+              Type.Object({
+                label: Type.String(),
+                description: Type.Optional(Type.String()),
+              }),
+            ),
+          ),
+        }),
+        { minItems: 1 },
+      ),
+    }),
+    async execute(id, params, signal, _onUpdate, ctx) {
+      const raw = await ctx.ui.input(
+        "zhicode_question",
+        JSON.stringify({ toolCallId: id, questions: params.questions }),
+        { signal },
+      );
+      if (!raw) {
+        return { content: [{ type: "text", text: "User cancelled answering questions." }], isError: true };
+      }
+      try {
+        const reply = JSON.parse(raw) as { cancelled?: boolean; answers?: Record<string, unknown> };
+        if (reply.cancelled || !reply.answers) {
+          return { content: [{ type: "text", text: "User cancelled answering questions." }], isError: true };
+        }
+        const entries = Object.entries(reply.answers);
+        const formatted = entries.length === 0
+          ? "User submitted empty answers."
+          : "User answers:\n" + entries.map(([q, a]) => `- ${q}: ${Array.isArray(a) ? a.join(", ") : String(a)}`).join("\n");
+        return { content: [{ type: "text", text: formatted }], details: { answers: reply.answers } };
+      } catch {
+        return { content: [{ type: "text", text: raw }] };
+      }
+    },
+  });
+
+  pi.registerTool({
+    name: "EnterPlanMode",
+    label: "进入规划模式",
+    description: "Switch to read-only planning mode to explore the codebase before proposing an implementation plan via ExitPlanMode.",
+    promptSnippet: "Enter read-only plan mode before proposing a complex implementation plan",
+    parameters: Type.Object({}),
+    async execute(_id, _params, _signal, _onUpdate, ctx) {
+      const live = readRuntimeState();
+      if (live.permissionMode !== "plan") {
+        previousPermissionMode = live.permissionMode || "default";
+      } else if (live.previousPermissionMode) {
+        previousPermissionMode = live.previousPermissionMode;
+      }
+      if (planStatus === "planning" || planStatus === "awaiting_approval") {
+        return {
+          content: [{ type: "text", text: `Already in plan mode. Continue read-only exploration and submit the complete plan with ExitPlanMode.\nPlan file: ${planFile || `${PLANS_DIR}/plan.md`}` }],
+        };
+      }
+      planStatus = "planning";
+      planRevision = Math.max(1, planRevision + 1);
+      fs.mkdirSync(PLANS_DIR, { recursive: true });
+      planFile = path.join(PLANS_DIR, `plan-${Date.now()}.md`);
+      writeRuntimePermissionMode("plan", previousPermissionMode);
+      notifyPlanStatus(ctx, "plan");
+      return {
+        content: [{
+          type: "text",
+          text: `Entered plan mode (read-only). Explore with read/grep/find/ls, clarify if needed via AskUserQuestion, then call ExitPlanMode with the full markdown plan.\nPlan file: ${planFile}`,
+        }],
+      };
+    },
+  });
+
+  pi.registerTool({
+    name: "ExitPlanMode",
+    label: "提交实施计划",
+    description: "Submit the complete implementation plan for user approval and exit read-only planning mode once approved.",
+    promptSnippet: "Submit the finished markdown implementation plan for user approval",
+    parameters: Type.Object({
+      plan: Type.String({ description: "Complete implementation plan in Markdown" }),
+    }),
+    async execute(id, params, signal, _onUpdate, ctx) {
+      const planText = String(params.plan ?? "").trim();
+      if (!planText) {
+        return { content: [{ type: "text", text: "ExitPlanMode requires a non-empty implementation plan." }], isError: true };
+      }
+      const live = readRuntimeState();
+      if (live.permissionMode !== "plan" && planStatus !== "planning" && planStatus !== "awaiting_approval") {
+        return { content: [{ type: "text", text: "ExitPlanMode requires an active planning workflow (call EnterPlanMode first)." }], isError: true };
+      }
+      if (!planFile) {
+        fs.mkdirSync(PLANS_DIR, { recursive: true });
+        planFile = path.join(PLANS_DIR, `plan-${Date.now()}.md`);
+      }
+      fs.mkdirSync(path.dirname(planFile), { recursive: true });
+      fs.writeFileSync(planFile, planText, "utf8");
+      planRevision = Math.max(1, planRevision);
+      planStatus = "awaiting_approval";
+      notifyPlanStatus(ctx, "plan", planText);
+
+      const raw = await ctx.ui.input(
+        "zhicode_plan_approval",
+        JSON.stringify({ toolCallId: id, plan: planText, revision: planRevision, path: planFile }),
+        { signal },
+      );
+      if (!raw) {
+        planStatus = "cancelled";
+        const restoreMode = previousPermissionMode || "default";
+        writeRuntimePermissionMode(restoreMode, restoreMode);
+        notifyPlanStatus(ctx, restoreMode);
+        return { content: [{ type: "text", text: "Plan approval request was cancelled." }], isError: true };
+      }
+
+      let decision = "cancel";
+      let feedback = "";
+      try {
+        const reply = JSON.parse(raw) as { cancelled?: boolean; decision?: string; feedback?: string };
+        if (reply.cancelled) {
+          decision = "cancel";
+        } else {
+          decision = String(reply.decision || "cancel");
+          feedback = String(reply.feedback || "").trim();
+        }
+      } catch {
+        decision = raw === "approve" ? "approve" : "cancel";
+      }
+
+      if (decision === "approve") {
+        planStatus = "executing";
+        const restoreMode = previousPermissionMode || "default";
+        writeRuntimePermissionMode(restoreMode, restoreMode);
+        notifyPlanStatus(ctx, restoreMode, planText);
+        return {
+          content: [{
+            type: "text",
+            text: `The user approved the plan (revision ${planRevision}). Continue implementation under permission mode "${restoreMode}".\nPlan file: ${planFile}`,
+          }],
+        };
+      }
+
+      if (decision === "keep_planning") {
+        planRevision += 1;
+        planStatus = "planning";
+        writeRuntimePermissionMode("plan", previousPermissionMode);
+        notifyPlanStatus(ctx, "plan", planText);
+        return {
+          content: [{
+            type: "text",
+            text: `The user requested plan revisions (remain in read-only plan mode and call ExitPlanMode again after revising).\nFeedback: ${feedback || "(no extra feedback)"}`,
+          }],
+        };
+      }
+
+      planStatus = "cancelled";
+      const restoreMode = previousPermissionMode || "default";
+      writeRuntimePermissionMode(restoreMode, restoreMode);
+      notifyPlanStatus(ctx, restoreMode);
+      return {
+        content: [{
+          type: "text",
+          text: `The user cancelled the plan workflow.${feedback ? `\nFeedback: ${feedback}` : ""}`,
+        }],
+        isError: true,
+      };
+    },
   });
 
   if (state.rootEnabled) {

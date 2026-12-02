@@ -350,7 +350,7 @@ internal fun M3eAttachOverlay(
 @Composable
 internal fun M3eOverlayHost(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
     M3eCopyOverlay(state.copySheet, viewModel::closeCopySheet, viewModel::copySheetAll)
-    M3eChoiceOverlay(state.choicePicker?.takeUnless { it.isActionMenu }, viewModel::onSubmitSelection, viewModel::closeChoicePicker, viewModel::onSubmitFreeForm)
+    M3eChoiceOverlay(state.choicePicker?.takeUnless { it.isActionMenu || it.isInlineDock }, viewModel::onSubmitSelection, viewModel::closeChoicePicker, viewModel::onSubmitFreeForm)
     M3eAttachOverlay(state.attachPickerOpen, state.attachBrowser, viewModel::updateAttachFilter, viewModel::attachNavigateTo, viewModel::attachSwitchRoot, { viewModel.attachProjectFile(it.path) }, viewModel::closeAttachPicker)
     M3eTaskOverlay(state.tasks, state.taskListOpen, viewModel::closeTaskList)
     M3eEnvironmentOverlay(

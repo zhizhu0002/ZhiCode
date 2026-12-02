@@ -66,6 +66,7 @@ import com.zhizhu.zhicode.compose.model.ApiProfile
 import com.zhizhu.zhicode.compose.model.ApiProfileDraft
 import com.zhizhu.zhicode.compose.model.Attachment
 import com.zhizhu.zhicode.compose.model.ChatAttachment
+import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ContextStats
@@ -166,6 +167,7 @@ import com.zhizhu.zhicode.sandbox.SandboxDashboardActivity
 import com.termux.app.zhicode.core.FileOps
 import com.termux.app.zhicode.core.PlanApprovalGate
 import com.termux.app.zhicode.core.StorageLinks
+import com.termux.app.zhicode.model.PlanWorkflowState
 import com.termux.app.zhicode.storage.ApiSettingsStore
 import com.termux.app.zhicode.storage.SessionStore
 import com.termux.app.zhicode.storage.ZhiMemory
@@ -233,17 +235,29 @@ class WorkspaceViewModel(
     /** 当前正在流式输出的助手气泡 id。为 null 表示还没有任何 delta。 */
     private var streamingAssistantId: String? = null
 
-    /** 当前回合的工具分组 id。一个工具批次 = 一张分组卡。 */
+    /** 当前步骤的 Pi contentIndex 到块 id 的映射。 */
+    private val blockIndexToId = mutableMapOf<Int, String>()
+    private val thinkingStartedAtMs = mutableMapOf<Int, Long>()
+
+    /** 旧核心批工具分组 id。 */
     private var currentGroupId: String? = null
 
-    /** 引擎给的工具 id → 它落在哪个分组卡里。用于把结果/进度写回正确的位置。 */
-    private data class LiveTool(val groupId: String, val name: String, val command: String)
+    /** 工具 id 到所属对话条目定位。 */
+    private data class LiveTool(val itemId: String, val name: String, val command: String)
 
     private val liveTools = mutableMapOf<String, LiveTool>()
 
-    /** 工具实时输出的合并缓冲。 */
+    /** 工具实时输出缓冲。 */
     private val progressBuffers = mutableMapOf<String, LiveOutput.Buffer>()
-    private val progressLastFlush = mutableMapOf<String, Long>()
+
+    private fun clearTurnStreamingState() {
+        streamingAssistantId = null
+        blockIndexToId.clear()
+        thinkingStartedAtMs.clear()
+        currentGroupId = null
+        liveTools.clear()
+        progressBuffers.clear()
+    }
 
     /** 正在等待用户回执的权限请求 id。 */
     private var pendingPermissionId: String? = null
@@ -2189,11 +2203,12 @@ class WorkspaceViewModel(
 
     private fun dispatchComposerMessage(message: ComposerQueue.Message) {
         activeComposerMessage = message
+        val promptEstimate = maxOf(1, (message.prompt.length + 3) / 4)
         _state.update {
             it.copy(
                 pendingInputs = composerQueue.preview(),
                 transcript = it.transcript + message.item,
-                contextTokens = it.contextTokens + 1_100,
+                contextTokens = it.contextTokens + promptEstimate,
                 composerBusy = true,
                 workingStatus = "正在思考…",
                 busySessionIds = it.busySessionIds + it.activeSessionId,
@@ -2380,11 +2395,10 @@ class WorkspaceViewModel(
         engine.cancel()
         if (firstAttempt) {
             pendingPermissionId = null
-            // 在途的流式残片与工具进度缓冲全部丢弃：它们属于已经作废的这一轮。
             progressBuffers.clear()
-            progressLastFlush.clear()
             liveTools.clear()
             currentGroupId = null
+            clearStepBlockTracking()
         }
         _state.update {
             // 停止时把还在排队的预输入**还原回输入框**（拼成多行逐条显示）
@@ -2482,11 +2496,7 @@ class WorkspaceViewModel(
         if (turnStartedAtElapsedMs <= 0L) {
             turnStartedAtElapsedMs = SystemClock.elapsedRealtime()
         }
-        streamingAssistantId = null
-        currentGroupId = null
-        liveTools.clear()
-        progressBuffers.clear()
-        progressLastFlush.clear()
+        clearTurnStreamingState()
         // 新回合开跑，上一轮的停止流程自动作废：看门狗若还挂着，
         // 它几秒后会去问"停了没有"，而那时候已经在跑新任务了。
         resetStopTracking()
@@ -2519,43 +2529,321 @@ class WorkspaceViewModel(
         return id
     }
 
+    private fun updateTranscriptItem(
+        itemId: String,
+        workingStatus: String? = null,
+        bumpRevision: Boolean = false,
+        transform: (ChatItem) -> ChatItem,
+    ) {
+        _state.update { s ->
+            val idx = s.transcript.indexOfLast { it.id == itemId }
+            if (idx < 0) return@update s
+            val updated = s.transcript.toMutableList()
+            updated[idx] = transform(updated[idx])
+            s.copy(
+                transcript = updated,
+                workingStatus = workingStatus ?: s.workingStatus,
+                transcriptRevision = if (bumpRevision) s.transcriptRevision + 1 else s.transcriptRevision,
+            )
+        }
+    }
+
+    private fun updateToolInItem(
+        item: ChatItem,
+        toolId: String,
+        transform: (ToolActivity) -> ToolActivity,
+    ): ChatItem = when (item.kind) {
+        ChatKind.TOOL_GROUP -> item.copy(
+            tools = item.tools.map { if (it.id == toolId) transform(it) else it },
+        )
+        ChatKind.ASSISTANT -> item.copy(
+            blocks = item.blocks.map { block ->
+                if (block is ChatBlock.Tool && block.id == toolId) {
+                    block.copy(activity = transform(block.activity))
+                } else block
+            },
+        )
+        else -> item
+    }
+
+    private fun settleStreamingBlocks(item: ChatItem, nowMs: Long = SystemClock.elapsedRealtime()): ChatItem {
+        if (item.blocks.isEmpty()) return item
+        var changed = false
+        val settled = item.blocks.map { block ->
+            when (block) {
+                is ChatBlock.Thinking -> if (!block.streaming) block else {
+                    changed = true
+                    val elapsed = if (block.elapsedMs > 0L) block.elapsedMs
+                    else block.startedAtMs.takeIf { it > 0L }?.let { maxOf(0L, nowMs - it) } ?: -1L
+                    block.copy(streaming = false, elapsedMs = elapsed)
+                }
+                is ChatBlock.Text -> if (!block.streaming) block else {
+                    changed = true
+                    block.copy(streaming = false)
+                }
+                is ChatBlock.Tool -> block
+            }
+        }
+        return if (changed) item.copy(blocks = settled) else item
+    }
+
+    private fun findItemAndTool(toolId: String): Pair<ChatItem, ToolActivity>? {
+        val transcript = _state.value.transcript
+        for (i in transcript.lastIndex downTo 0) {
+            val item = transcript[i]
+            val found = item.findTool(toolId)
+            if (found != null) return item to found
+        }
+        return null
+    }
+
     private fun sealStreamingAssistant() {
         val id = streamingAssistantId ?: return
+        clearStepBlockTracking()
         streamingAssistantId = null
         _state.update { s ->
             s.copy(
                 transcript = s.transcript.mapNotNull { item ->
                     when {
                         item.id != id -> item
-                        // 一个字都没说过、也没思考过：这是延迟创建出来的空壳，
-                        // 留着就是一块空白卡，直接丢掉。
-                        item.body.isBlank() && item.thinking.isBlank() -> null
-                        else -> item.copy(streaming = false)
+                        item.blocks.isEmpty() && item.body.isBlank() && item.thinking.isBlank() -> null
+                        else -> settleStreamingBlocks(item).copy(streaming = false)
                     }
                 },
             )
         }
     }
 
-    override fun onEngineText(delta: String) {
-        val id = ensureStreamingAssistant()
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map {
-                    if (it.id == id) it.copy(body = it.body + delta) else it
-                },
-                workingStatus = "正在回复…",
+    private fun clearStepBlockTracking() {
+        blockIndexToId.clear()
+        thinkingStartedAtMs.clear()
+    }
+
+    override fun onEngineStepStart() {
+        clearStepBlockTracking()
+    }
+
+    override fun onEngineAssistantStepStart() {
+        clearStepBlockTracking()
+    }
+
+    override fun onEngineThinkingStart(contentIndex: Int) {
+        val assistantId = ensureStreamingAssistant()
+        val now = SystemClock.elapsedRealtime()
+        thinkingStartedAtMs[contentIndex] = now
+        val blockId = blockIndexToId.getOrPut(contentIndex) { "$assistantId-${nextId("tb")}" }
+        updateTranscriptItem(assistantId, workingStatus = "正在思考…") { item ->
+            val settled = settleStreamingBlocks(item, now)
+            val existing = settled.blocks.indexOfFirst { it.id == blockId }
+            val nextBlocks = if (existing >= 0) {
+                settled.blocks.toMutableList().also { list ->
+                    val prev = list[existing] as? ChatBlock.Thinking
+                    if (prev != null) list[existing] = prev.copy(streaming = true, startedAtMs = now)
+                }
+            } else {
+                settled.blocks + ChatBlock.Thinking(
+                    id = blockId,
+                    text = "",
+                    streaming = true,
+                    startedAtMs = now,
+                )
+            }
+            settled.copy(blocks = nextBlocks)
+        }
+    }
+
+    override fun onEngineThinkingBlock(contentIndex: Int, delta: String) {
+        if (delta.isEmpty()) return
+        appendThinkingDelta(contentIndex, delta)
+    }
+
+    override fun onEngineThinkingEnd(contentIndex: Int, content: String, elapsedMs: Long, redacted: Boolean) {
+        val assistantId = streamingAssistantId ?: if (redacted) ensureStreamingAssistant() else return
+        val blockId = blockIndexToId.getOrPut(contentIndex) { "$assistantId-${nextId("tb")}" }
+        val startedAt = thinkingStartedAtMs.remove(contentIndex) ?: 0L
+        val finalElapsed = when {
+            elapsedMs > 0L -> elapsedMs
+            startedAt > 0L -> maxOf(0L, SystemClock.elapsedRealtime() - startedAt)
+            else -> -1L
+        }
+        updateTranscriptItem(assistantId, bumpRevision = true) { item ->
+            val idx = item.blocks.indexOfFirst { it.id == blockId }
+            val nextBlocks = if (idx >= 0) {
+                item.blocks.toMutableList().also { list ->
+                    val prev = list[idx] as? ChatBlock.Thinking
+                    if (prev != null) {
+                        val finalText = content.takeIf { it.length > prev.text.length } ?: prev.text
+                        list[idx] = prev.copy(
+                            text = finalText.takeLast(THINKING_LIMIT),
+                            streaming = false,
+                            elapsedMs = maxOf(prev.elapsedMs, finalElapsed),
+                            redacted = redacted || prev.redacted,
+                        )
+                    }
+                }
+            } else if (redacted || content.isNotBlank()) {
+                item.blocks + ChatBlock.Thinking(
+                    id = blockId,
+                    text = content.takeLast(THINKING_LIMIT),
+                    streaming = false,
+                    elapsedMs = finalElapsed,
+                    redacted = redacted,
+                )
+            } else item.blocks
+            item.copy(
+                blocks = nextBlocks,
+                thinking = (content.ifBlank { item.thinking }).takeLast(THINKING_LIMIT),
             )
         }
     }
 
+    override fun onEngineTextStart(contentIndex: Int) {
+        val assistantId = ensureStreamingAssistant()
+        val blockId = blockIndexToId.getOrPut(contentIndex) { "$assistantId-${nextId("tx")}" }
+        updateTranscriptItem(assistantId, workingStatus = "正在回复…") { item ->
+            val settled = settleStreamingBlocks(item)
+            val exists = settled.blocks.any { it.id == blockId }
+            if (exists) settled else settled.copy(
+                blocks = settled.blocks + ChatBlock.Text(id = blockId, text = "", streaming = true),
+            )
+        }
+    }
+
+    override fun onEngineTextBlock(contentIndex: Int, delta: String) {
+        if (delta.isEmpty()) return
+        appendTextDelta(contentIndex, delta)
+    }
+
+    override fun onEngineTextEnd(contentIndex: Int, content: String) {
+        val assistantId = streamingAssistantId ?: return
+        val blockId = blockIndexToId[contentIndex] ?: return
+        updateTranscriptItem(assistantId) { item ->
+            val idx = item.blocks.indexOfFirst { it.id == blockId }
+            if (idx < 0) item else {
+                val updated = item.blocks.toMutableList()
+                val prev = updated[idx] as? ChatBlock.Text
+                if (prev != null) {
+                    val finalText = content.takeIf { it.length > prev.text.length } ?: prev.text
+                    updated[idx] = prev.copy(text = finalText, streaming = false)
+                }
+                item.copy(blocks = updated)
+            }
+        }
+    }
+
+    override fun onEngineToolPrepare(contentIndex: Int, toolId: String, toolName: String) {
+        if (ToolText.isWorkflowTool(toolName)) {
+            _state.update { it.copy(workingStatus = "正在执行 $toolName…") }
+            return
+        }
+        val assistantId = ensureStreamingAssistant()
+        val id = toolId.ifBlank { blockIndexToId.getOrPut(contentIndex) { nextId("t") } }
+        blockIndexToId[contentIndex] = id
+        val now = SystemClock.elapsedRealtime()
+        val placeholder = ToolActivity(
+            id = id,
+            toolName = toolName,
+            displayName = ToolText.userFacingName(toolName),
+            kind = ToolText.kindOf(toolName),
+            startedAtMs = now,
+            streamingArgs = true,
+        )
+        updateTranscriptItem(assistantId, workingStatus = "正在准备 $toolName…") { item ->
+            val settled = settleStreamingBlocks(item, now)
+            if (settled.blocks.any { it.id == id }) settled
+            else settled.copy(blocks = settled.blocks + ChatBlock.Tool(id = id, activity = placeholder))
+        }
+    }
+
+    override fun onEngineToolPrepared(contentIndex: Int, id: String, name: String, input: JSONObject?) {
+        val previousPlaceholderId = blockIndexToId[contentIndex]
+        if (ToolText.isWorkflowTool(name)) {
+            if (previousPlaceholderId != null) {
+                streamingAssistantId?.let { assistantId ->
+                    updateTranscriptItem(assistantId) { item ->
+                        item.copy(blocks = item.blocks.filterNot { it.id == previousPlaceholderId || it.id == id })
+                    }
+                }
+            }
+            _state.update { it.copy(workingStatus = "正在执行 $name…") }
+            return
+        }
+        upsertPiToolBlock(id, name, input, placeholderId = previousPlaceholderId, stillPreparing = false)
+    }
+
+    override fun onEngineText(delta: String) {
+        if (delta.isEmpty()) return
+        appendTextDelta(-1, delta)
+    }
+
     override fun onEngineThinking(delta: String) {
+        if (delta.isEmpty()) return
+        appendThinkingDelta(-1, delta)
+    }
+
+    private fun appendThinkingDelta(contentIndex: Int, delta: String) {
         val id = ensureStreamingAssistant()
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map {
-                    if (it.id == id) it.copy(thinking = (it.thinking + delta).takeLast(THINKING_LIMIT)) else it
-                },
+        val now = SystemClock.elapsedRealtime()
+        if (contentIndex >= 0 && !thinkingStartedAtMs.containsKey(contentIndex)) {
+            thinkingStartedAtMs[contentIndex] = now
+        }
+        val mappedId = if (contentIndex >= 0) blockIndexToId.getOrPut(contentIndex) { "$id-${nextId("tb")}" } else null
+        updateTranscriptItem(id, workingStatus = "正在思考…") { item ->
+            val targetIdx = when {
+                mappedId != null -> item.blocks.indexOfFirst { it.id == mappedId }
+                else -> {
+                    val lastIdx = item.blocks.lastIndex
+                    if (lastIdx >= 0 && item.blocks[lastIdx] is ChatBlock.Thinking && (item.blocks[lastIdx] as ChatBlock.Thinking).streaming) lastIdx else -1
+                }
+            }
+            val nextBlocks = if (targetIdx >= 0) {
+                item.blocks.toMutableList().also { list ->
+                    val prev = list[targetIdx] as ChatBlock.Thinking
+                    list[targetIdx] = prev.copy(text = (prev.text + delta).takeLast(THINKING_LIMIT))
+                }
+            } else {
+                val base = settleStreamingBlocks(item, now).blocks
+                base + ChatBlock.Thinking(
+                    id = mappedId ?: "$id-${nextId("tb")}",
+                    text = delta.takeLast(THINKING_LIMIT),
+                    streaming = true,
+                    startedAtMs = now,
+                )
+            }
+            item.copy(
+                blocks = nextBlocks,
+                thinking = (item.thinking + delta).takeLast(THINKING_LIMIT),
+            )
+        }
+    }
+
+    private fun appendTextDelta(contentIndex: Int, delta: String) {
+        val id = ensureStreamingAssistant()
+        val mappedId = if (contentIndex >= 0) blockIndexToId.getOrPut(contentIndex) { "$id-${nextId("tx")}" } else null
+        updateTranscriptItem(id, workingStatus = "正在回复…") { item ->
+            val targetIdx = when {
+                mappedId != null -> item.blocks.indexOfFirst { it.id == mappedId }
+                else -> {
+                    val lastIdx = item.blocks.lastIndex
+                    if (lastIdx >= 0 && item.blocks[lastIdx] is ChatBlock.Text) lastIdx else -1
+                }
+            }
+            val nextBlocks = if (targetIdx >= 0) {
+                item.blocks.toMutableList().also { list ->
+                    val prev = list[targetIdx] as ChatBlock.Text
+                    list[targetIdx] = prev.copy(text = prev.text + delta, streaming = true)
+                }
+            } else {
+                val base = settleStreamingBlocks(item).blocks
+                base + ChatBlock.Text(
+                    id = mappedId ?: "$id-${nextId("tx")}",
+                    text = delta,
+                    streaming = true,
+                )
+            }
+            item.copy(
+                blocks = nextBlocks,
+                body = item.body + delta,
             )
         }
     }
@@ -2576,53 +2864,81 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineToolUse(id: String, name: String, input: JSONObject?) {
-        // 工作流类工具（任务清单/计划模式）不产生工具卡，只更新进度与步骤，
-        // 与原版一致：它们的效果体现在任务面板和计划窗口上。
         if (ToolText.isWorkflowTool(name)) {
             _state.update { it.copy(workingStatus = "正在执行 $name…") }
             appendProcessStep("调用工具：$name")
             return
         }
-
-        // 防御路径：引擎没发批次开始事件就来了工具调用，这里自己开一张分组卡。
-        var groupId = currentGroupId
-        if (groupId == null) {
-            sealStreamingAssistant()
-            groupId = nextId("g")
-            currentGroupId = groupId
+        val groupId = currentGroupId
+        if (groupId != null) {
+            appendToolToLegacyGroup(groupId, id, name, input)
+            return
         }
-        val summary = ToolText.summary(name, input) ?: ""
-        val command = input?.optString("command", "") ?: ""
+        upsertPiToolBlock(id, name, input, placeholderId = null, stillPreparing = false)
+        appendProcessStep("调用工具：$name")
+    }
+
+    private fun buildToolActivity(id: String, name: String, input: JSONObject?, streamingArgs: Boolean = false): ToolActivity {
         val (added, deleted) = ToolText.delta(name, input)
-        val activity = ToolActivity(
+        return ToolActivity(
             id = id,
             toolName = name,
             displayName = ToolText.userFacingName(name),
-            summary = summary,
+            summary = ToolText.summary(name, input) ?: "",
             additions = added,
             deletions = deleted,
-            kind = kindOf(name),
+            kind = ToolText.kindOf(name),
             startedAtMs = SystemClock.elapsedRealtime(),
-            // 原始命令行（未截断）：折叠态用 summary，展开态要看完整的那一份。
-            command = command,
-            // 折叠组副行要显示的路径/模式。规则与 `summary` **不同**（见 ToolText.activityHint），
-            // 所以在这里按参考实现的 `toolActivityHint` 算好存下来。
+            command = input?.optString("command", "") ?: "",
             hint = ToolText.activityHint(name, input),
-            // `ReadMany` 读了几个文件 —— 组表头要按实际条数计入"读取 N 个文件"。
             readRequests = ToolText.readRequestCount(name, input),
+            streamingArgs = streamingArgs,
         )
-        liveTools[id] = LiveTool(groupId, name, command)
+    }
 
+    private fun upsertPiToolBlock(
+        id: String,
+        name: String,
+        input: JSONObject?,
+        placeholderId: String?,
+        stillPreparing: Boolean,
+    ) {
+        val assistantId = ensureStreamingAssistant()
+        val activity = buildToolActivity(id, name, input, streamingArgs = stillPreparing)
+        liveTools[id] = LiveTool(assistantId, name, activity.command)
+        updateTranscriptItem(assistantId, workingStatus = "正在执行 $name…") { item ->
+            val settled = settleStreamingBlocks(item)
+            val idx = settled.blocks.indexOfFirst {
+                it is ChatBlock.Tool && (it.id == id || (placeholderId != null && it.id == placeholderId))
+            }
+            val nextBlocks = if (idx >= 0) {
+                settled.blocks.toMutableList().also { list ->
+                    val old = (list[idx] as ChatBlock.Tool).activity
+                    list[idx] = ChatBlock.Tool(
+                        id = id,
+                        activity = activity.copy(
+                            startedAtMs = old.startedAtMs.takeIf { it > 0L } ?: activity.startedAtMs,
+                            output = old.output,
+                            expanded = old.expanded,
+                        ),
+                    )
+                }
+            } else {
+                settled.blocks + ChatBlock.Tool(id = id, activity = activity)
+            }
+            settled.copy(blocks = nextBlocks)
+        }
+    }
+
+    private fun appendToolToLegacyGroup(groupId: String, id: String, name: String, input: JSONObject?) {
+        val activity = buildToolActivity(id, name, input)
+        liveTools[id] = LiveTool(groupId, name, activity.command)
         _state.update { s ->
-            val text = if (s.transcript.any { it.id == groupId }) s.transcript
+            val list = if (s.transcript.any { it.id == groupId }) s.transcript
             else s.transcript + ChatItem(id = groupId, kind = ChatKind.TOOL_GROUP)
             s.copy(
-                transcript = text.map { item ->
-                    if (item.id != groupId) item
-                    else {
-                        val tools = item.tools + activity
-                        item.copy(tools = tools)
-                    }
+                transcript = list.map { item ->
+                    if (item.id != groupId) item else item.copy(tools = item.tools + activity)
                 },
                 workingStatus = "正在执行 $name…",
             )
@@ -2631,42 +2947,39 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineToolProgress(id: String, chunk: String, stderr: Boolean, elapsedMs: Long) {
-        if (liveTools[id] == null) return
-        val buffer = LiveOutput.append(
-            previous = progressBuffers[id] ?: LiveOutput.Buffer(),
-            chunk = chunk,
-            stderr = stderr,
-            keep = LIVE_OUTPUT_LIMIT,
-        )
-        progressBuffers[id] = buffer
+        onEngineToolProgressSnapshot(id, chunk, stderr, elapsedMs, replaceSnapshot = false)
+    }
 
-        val now = System.currentTimeMillis()
-        val last = progressLastFlush[id] ?: 0L
-        if (now - last < PROGRESS_FLUSH_MS) return
-        progressLastFlush[id] = now
-        val text = buffer.text
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { item ->
-                    if (item.kind != ChatKind.TOOL_GROUP) item
-                    else item.copy(
-                        tools = item.tools.map {
-                            if (it.id == id) {
-                                it.copy(
-                                    output = text,
-                                    // 运行标签要显示"错误输出有多少"，所以两个计数
-                                    // 要跟着文本一起落进 state。
-                                    stdoutChars = buffer.stdoutChars,
-                                    stderrChars = buffer.stderrChars,
-                                    elapsedMs = maxOf(it.elapsedMs, elapsedMs),
-                                )
-                            } else {
-                                it
-                            }
-                        },
-                    )
-                },
+    override fun onEngineToolProgressSnapshot(
+        id: String,
+        snapshot: String,
+        stderr: Boolean,
+        elapsedMs: Long,
+        replaceSnapshot: Boolean,
+    ) {
+        val live = liveTools[id] ?: return
+        val buffer = if (replaceSnapshot) {
+            LiveOutput.replace(snapshot, stderr = stderr, keep = LIVE_OUTPUT_LIMIT)
+        } else {
+            LiveOutput.append(
+                previous = progressBuffers[id] ?: LiveOutput.Buffer(),
+                chunk = snapshot,
+                stderr = stderr,
+                keep = LIVE_OUTPUT_LIMIT,
             )
+        }
+        progressBuffers[id] = buffer
+        val text = buffer.text
+        updateTranscriptItem(live.itemId) { item ->
+            updateToolInItem(item, id) { tool ->
+                tool.copy(
+                    output = text,
+                    stdoutChars = buffer.stdoutChars,
+                    stderrChars = buffer.stderrChars,
+                    elapsedMs = maxOf(tool.elapsedMs, elapsedMs),
+                    streamingArgs = false,
+                )
+            }
         }
     }
 
@@ -2681,61 +2994,47 @@ class WorkspaceViewModel(
         deletedLines: Int,
         command: String,
         previews: List<ChatImage>,
+        durationMs: Long,
     ) {
         val live = liveTools.remove(id)
         progressBuffers.remove(id)
-        progressLastFlush.remove(id)
+        val targetItemId = live?.itemId ?: findItemAndTool(id)?.first?.id
+        var changedSummary = ""
 
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { item ->
-                    if (item.kind != ChatKind.TOOL_GROUP) item
-                    else item.copy(
-                        tools = item.tools.map { tool ->
-                            if (tool.id != id) tool
-                            else tool.copy(
-                                completed = true,
-                                failed = isError,
-                                exitCode = exitCode,
-                                output = content,
-                                diff = diff,
-                                // 同 `diff`：漏了这行，沙箱截图就停在这一层，工具卡里什么都不显示
-                                // （模型那边照样看得到图），且**编译器不会提醒**。
-                                previews = previews,
-                                elapsedMs = maxOf(
-                                    tool.elapsedMs,
-                                    if (tool.startedAtMs > 0L) maxOf(0L, SystemClock.elapsedRealtime() - tool.startedAtMs) else 0L,
-                                ),
-                                additions = if (addedLines > 0) addedLines else tool.additions,
-                                deletions = if (deletedLines > 0) deletedLines else tool.deletions,
-                                // 包管理器命令失败时默认展开：报错信息通常很长，
-                                // 折叠着用户只能看到"退出码 1"，等于没说。
-                                expanded = tool.expanded ||
-                                    (isError && ToolText.isPackageManagerTool(command)),
-                            )
-                        },
+        if (targetItemId != null) {
+            updateTranscriptItem(targetItemId, workingStatus = "正在继续处理…") { item ->
+                updateToolInItem(item, id) { tool ->
+                    changedSummary = tool.summary.trim()
+                    val computedElapsed = when {
+                        durationMs > 0L -> durationMs
+                        tool.startedAtMs > 0L -> maxOf(0L, SystemClock.elapsedRealtime() - tool.startedAtMs)
+                        else -> 0L
+                    }
+                    val shortDiff = diff.isNotBlank() &&
+                        !isError &&
+                        ToolText.kindOf(name) == ToolKind.EDIT &&
+                        diff.count { it == '\n' } <= 20
+                    tool.copy(
+                        completed = true,
+                        failed = isError,
+                        exitCode = exitCode,
+                        output = content,
+                        diff = diff,
+                        previews = previews,
+                        elapsedMs = maxOf(tool.elapsedMs, computedElapsed),
+                        additions = if (addedLines > 0) addedLines else tool.additions,
+                        deletions = if (deletedLines > 0) deletedLines else tool.deletions,
+                        streamingArgs = false,
+                        expanded = tool.expanded || shortDiff || (isError && ToolText.isPackageManagerTool(command)),
                     )
-                },
-                workingStatus = "正在继续处理…",
-            )
+                }
+            }
         }
         appendProcessStep("工具完成：$name")
 
-        /* 收集"这一轮改了哪些文件"，写到最后一条助手消息上（元信息行用）。 */
-        val changedFile = runCatching {
-            if (diff.isNotBlank() || addedLines > 0 || deletedLines > 0) {
-                val summary = _state.value.transcript
-                    .asSequence()
-                    .filter { it.kind == ChatKind.TOOL_GROUP }
-                    .flatMap { it.tools.asSequence() }
-                    .firstOrNull { it.id == id }
-                    ?.summary
-                    ?.trim()
-                    .orEmpty()
-                // summary 可能带着动词前缀，取最后一段更像路径的部分。
-                summary.substringAfterLast(' ').ifBlank { null }
-            } else null
-        }.getOrNull()
+        val changedFile = if (diff.isNotBlank() || addedLines > 0 || deletedLines > 0) {
+            changedSummary.substringAfterLast(' ').ifBlank { null }
+        } else null
         if (changedFile != null) {
             _state.update { s ->
                 val index = s.transcript.indexOfLast { it.kind == ChatKind.ASSISTANT }
@@ -2743,12 +3042,8 @@ class WorkspaceViewModel(
                 else s.copy(
                     transcript = s.transcript.toMutableList().also { list ->
                         val item = list[index]
-                        if (changedFile in item.editedFiles) {
-                            // 同一个文件被改多次时只记一次。
-                        } else {
-                            list[index] = item.copy(
-                                editedFiles = (item.editedFiles + changedFile).distinct(),
-                            )
+                        if (changedFile !in item.editedFiles) {
+                            list[index] = item.copy(editedFiles = (item.editedFiles + changedFile).distinct())
                         }
                     },
                     transcriptRevision = s.transcriptRevision + 1,
@@ -2759,32 +3054,33 @@ class WorkspaceViewModel(
 
     override fun onEngineToolBatchCompleted(toolIds: List<String>) {
         if (toolIds.isEmpty()) return
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { item ->
-                    if (item.kind != ChatKind.TOOL_GROUP) item
-                    else {
-                        val touched = item.tools.any { it.id in toolIds }
-                        if (!touched) item
-                        else item.copy(
-                            groupCompleted = true,
-                            // 批结束时仍没拿到结果的成员，原版会标记成失败并补一句话。
-                            // 保留这个行为：静默留一个"永远转圈"的卡更难排查。
-                            tools = item.tools.map { tool ->
-                                if (tool.id in toolIds && !tool.completed) {
-                                    tool.copy(
-                                        completed = true,
-                                        failed = true,
-                                        output = tool.output.ifEmpty { "工具在返回结果前结束。" },
-                                    )
-                                } else tool
-                            },
-                        )
-                    }
-                },
-            )
+        val groupId = currentGroupId
+        if (groupId != null) {
+            _state.update { s ->
+                s.copy(
+                    transcript = s.transcript.map { item ->
+                        if (item.id != groupId) item
+                        else {
+                            val touched = item.tools.any { it.id in toolIds }
+                            if (!touched) item
+                            else item.copy(
+                                groupCompleted = true,
+                                tools = item.tools.map { tool ->
+                                    if (tool.id in toolIds && !tool.completed) {
+                                        tool.copy(
+                                            completed = true,
+                                            failed = true,
+                                            output = tool.output.ifEmpty { "工具在返回结果前结束。" },
+                                        )
+                                    } else tool
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            currentGroupId = null
         }
-        currentGroupId = null
     }
 
     override fun onEnginePermissionRequest(requestId: String, tool: String, summary: String, highRisk: Boolean) {
@@ -2811,7 +3107,6 @@ class WorkspaceViewModel(
     override fun onEngineQuestionRequest(requestId: String, questionsJson: String) {
         val questions = runCatching { JSONArray(questionsJson) }.getOrDefault(JSONArray())
         if (questions.length() == 0) {
-            // 空提问没有可问的内容，直接回执让引擎继续，别把用户晾在一个空窗口前。
             engine.respondQuestion(requestId, JSONObject())
             return
         }
@@ -2824,7 +3119,6 @@ class WorkspaceViewModel(
         val flow = pendingQuestions ?: return
         val question = flow.questions.optJSONObject(flow.index)
         if (question == null) {
-            // 该步不是合法对象：跳过它而不是整个流程失败。
             advanceQuestion(JSONObject())
             return
         }
@@ -2848,8 +3142,9 @@ class WorkspaceViewModel(
                     allowFreeForm = true,
                     freeFormHint = "其他回答…",
                     multiSelect = question.optBoolean("multiSelect", false),
-                    // 多问题时分步：中间步骤是「下一步」，最后一步才是「提交」。
                     submitLabel = if (isLast) "提交" else "下一步",
+                    questionStepIndex = flow.index,
+                    questionTotalSteps = flow.questions.length(),
                 ),
             )
         }
@@ -2874,17 +3169,69 @@ class WorkspaceViewModel(
         showQuestionStep()
     }
 
-    /** 取消整个提问流程：回执空答案，引擎会按「未选择」继续。 */
+    /** Dock 提问卡片一站式提交当前步：自由输入优先，其次所选选项。 */
+    fun submitQuestionDockAnswer(selectedIndices: List<Int>, freeFormText: String) {
+        val picker = _state.value.choicePicker ?: return
+        if (picker.intent != ChoiceIntent.QUESTION) return
+        val trimmed = freeFormText.trim()
+        val answer: Any? = when {
+            trimmed.isNotEmpty() -> trimmed
+            else -> {
+                val labels = selectedIndices.mapNotNull { picker.options.getOrNull(it)?.label }
+                when {
+                    labels.isEmpty() -> null
+                    picker.multiSelect -> JSONArray(labels)
+                    else -> labels.first()
+                }
+            }
+        }
+        advanceQuestion(answer)
+    }
+
+    /** 取消整个提问流程：回执取消标志或空答案。 */
     private fun cancelQuestions() {
         val flow = pendingQuestions ?: return
         pendingQuestions = null
         _state.update { it.copy(choicePicker = null) }
-        engine.respondQuestion(flow.requestId, JSONObject())
+        engine.respondQuestion(flow.requestId, JSONObject(), cancelled = true)
         appendInfo("已跳过提问", "ZhiCode 的提问被跳过，它会按「未选择」继续。")
     }
 
     override fun onEnginePlanApprovalRequest(request: EnginePlanApproval) {
         _state.update { it.copy(planApproval = request.toUiPlanApproval()) }
+    }
+
+    override fun onEnginePlanWorkflowSynced(state: PlanWorkflowState) {
+        _state.update { s ->
+            val targetMode = when (state.status) {
+                PlanWorkflowState.Status.PLANNING,
+                PlanWorkflowState.Status.AWAITING_APPROVAL -> PermissionMode.PLAN
+                else -> if (s.permissionMode == PermissionMode.PLAN) {
+                    engineModeToUi(state.approvedPermissionMode.ifBlank { state.previousPermissionMode })
+                } else s.permissionMode
+            }
+            if (targetMode == s.permissionMode) s else s.copy(permissionMode = targetMode)
+        }
+    }
+
+    override fun onEngineAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {
+        val detail = buildString {
+            if (tokensBefore > 0 && tokensAfter > 0) {
+                append("自动压缩了较早上下文（")
+                append(formatTokens(tokensBefore))
+                append(" → ")
+                append(formatTokens(tokensAfter))
+                append("）。")
+            } else {
+                append("自动压缩了较早上下文。")
+            }
+            if (summary.isNotBlank()) {
+                append('\n')
+                append(summary.take(COMPACT_SUMMARY_LIMIT))
+                if (summary.length > COMPACT_SUMMARY_LIMIT) append("…")
+            }
+        }
+        appendInfo("上下文自动压缩", detail)
     }
 
     override fun onEngineTasksChanged(tasks: List<AgentTask>) {
@@ -2902,13 +3249,13 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineResponseRetry() {
-        // 重试会重发整段回复：把上一次失败尝试留下的半截气泡丢掉，
-        // 否则界面上会出现"半句话 + 完整回复"。
+        clearStepBlockTracking()
         discardStreamingAssistant()
         _state.update { it.copy(workingStatus = "连接中断，正在重试模型请求…", composerBusy = true) }
     }
 
     override fun onEngineInterruptedBySteering() {
+        clearStepBlockTracking()
         discardStreamingAssistant()
         _state.update {
             it.copy(
@@ -3056,13 +3403,15 @@ class WorkspaceViewModel(
     /** 结束流式状态。[keepIfEmpty] 为 false 时，空白气泡会被丢弃（原版 discardEmptyStreamingMessage）。 */
     private fun finalizeStreaming(keepIfEmpty: Boolean) {
         val id = streamingAssistantId ?: return
+        clearStepBlockTracking()
         streamingAssistantId = null
+        val now = SystemClock.elapsedRealtime()
         _state.update { s ->
             s.copy(
                 transcript = s.transcript.mapNotNull { item ->
                     if (item.id != id) item
-                    else if (!keepIfEmpty && item.body.isBlank() && item.thinking.isBlank()) null
-                    else item.copy(streaming = false)
+                    else if (!keepIfEmpty && item.blocks.isEmpty() && item.body.isBlank() && item.thinking.isBlank()) null
+                    else settleStreamingBlocks(item, now).copy(streaming = false)
                 },
             )
         }
@@ -3071,6 +3420,7 @@ class WorkspaceViewModel(
     /** 整条丢弃当前流式气泡（重试 / 被纠偏打断时用）。 */
     private fun discardStreamingAssistant() {
         val id = streamingAssistantId ?: return
+        clearStepBlockTracking()
         streamingAssistantId = null
         _state.update { s -> s.copy(transcript = s.transcript.filterNot { it.id == id }) }
     }
@@ -3119,14 +3469,6 @@ class WorkspaceViewModel(
             runCatching { engine.configure(engineOverrides()) }
             persistRuntimeChoice(mode = PermissionMode.BYPASS)
         }
-    }
-
-    private fun kindOf(toolName: String): ToolKind = when (toolName) {
-        "Grep", "Glob", "Search" -> ToolKind.SEARCH
-        "Read", "ReadMany", "LS", "List", "Tree", "Stat" -> ToolKind.READ
-        "Edit", "MultiEdit", "Write", "Move", "Delete", "Mkdir", "Copy" -> ToolKind.EDIT
-        "Bash", "AndroidShell", "Root", "Shizuku", "BashTool" -> ToolKind.COMMAND
-        else -> ToolKind.OTHER
     }
 
     private fun subtitleFor(tool: String): String = when (tool) {
@@ -5504,13 +5846,10 @@ class WorkspaceViewModel(
     }
 
     fun applyToolAction(itemId: String, toolId: String, label: String) {
-        val target = _state.value.transcript.firstOrNull { it.id == itemId }
-        if (target == null) {
+        val (target, tool) = _state.value.transcript.firstOrNull { it.id == itemId }?.let { item ->
+            item.findTool(toolId)?.let { item to it }
+        } ?: findItemAndTool(toolId) ?: run {
             _state.update { it.copy(message = "找不到目标工具，操作已取消") }
-            return
-        }
-        val tool = target.tools.firstOrNull { it.id == toolId } ?: run {
-            _state.update { it.copy(message = "找不到这个工具，操作已取消") }
             return
         }
 
@@ -5523,11 +5862,8 @@ class WorkspaceViewModel(
             ToolActions.CopySource.COMMAND -> copyText(tool.summary, "工具命令")
             ToolActions.CopySource.OUTPUT -> copyText(tool.output, "工具输出")
             ToolActions.CopySource.LIVE_OUTPUT ->
-                // 运行中的实时输出就是 `output` 此刻的内容（进度回调持续写进去的）。
                 copyText(tool.output, "工具实时输出")
-            // diff 是输出里的一段：整份输出已经是 diff 文本，单独给"复制 Diff"
-            // 是为了让用户不必先展开、也不必在长文本里自己挑。
-            ToolActions.CopySource.DIFF -> copyText(tool.output, "工具 Diff")
+            ToolActions.CopySource.DIFF -> copyText(tool.diff.ifBlank { tool.output }, "工具 Diff")
             ToolActions.CopySource.INPUT -> copyText(toolActionInput(target, toolId), "工具参数")
             null -> _state.update { it.copy(message = "不支持的操作：$label") }
         }
@@ -5535,8 +5871,7 @@ class WorkspaceViewModel(
 
     /** "复制参数"要复制的东西。 */
     private fun toolActionInput(item: ChatItem, toolId: String): String {
-        val tool = item.tools.firstOrNull { it.id == toolId }
-        if (tool == null) return ""
+        val tool = item.findTool(toolId) ?: return ""
         return listOfNotNull(
             tool.displayName.takeIf { it.isNotBlank() },
             tool.summary.takeIf { it.isNotBlank() },
@@ -5552,7 +5887,7 @@ class WorkspaceViewModel(
 
     /** 一条消息对用户**可见的那份文本**。 */
     private fun ChatItem.copyText(): String = when (kind) {
-        ChatKind.ASSISTANT, ChatKind.ERROR -> body.ifBlank { thinking }
+        ChatKind.ASSISTANT, ChatKind.ERROR -> displayBody().ifBlank { displayThinking() }
         ChatKind.TOOL_GROUP -> tools.joinToString("\n") { tool ->
             listOfNotNull(
                 tool.displayName.takeIf { it.isNotBlank() },
@@ -5903,6 +6238,10 @@ class WorkspaceViewModel(
             }
             return
         }
+        if (picker.intent == ChoiceIntent.QUESTION) {
+            if (trimmed.isEmpty()) cancelQuestions() else advanceQuestion(trimmed)
+            return
+        }
         if (trimmed.isEmpty()) {
             dismissChoicePicker()
             return
@@ -5936,12 +6275,8 @@ class WorkspaceViewModel(
         pendingQuestions = null
         engine.resetConversation()
         discardStreamingAssistant()
-        // 上一轮即使还在跑也已经不属于任何会话了，清掉归属标记避免误拦。
         turnSessionId = null
-        currentGroupId = null
-        liveTools.clear()
-        progressBuffers.clear()
-        progressLastFlush.clear()
+        clearTurnStreamingState()
         pendingPermissionId = null
         // 换了会话，上一轮的停止流程不再属于任何东西：留着它会让新会话
         // 一打开就显示"正在停止"，而且看门狗还会去问一个已经作废的回合。
@@ -5995,11 +6330,7 @@ class WorkspaceViewModel(
         if (_state.value.editingMessageId != null) attachmentPayloads.clear()
         pendingQuestions = null
         discardStreamingAssistant()
-        // 切走会话：上一轮的迟到事件一律不应再落到新会话里。
-        currentGroupId = null
-        liveTools.clear()
-        progressBuffers.clear()
-        progressLastFlush.clear()
+        clearTurnStreamingState()
         pendingPermissionId = null
         // 见 newSession()：换会话时停止流程一并作废。
         resetStopTracking()
@@ -7239,98 +7570,92 @@ class WorkspaceViewModel(
     // ---------- 对话流交互 ----------
 
     fun toggleToolExpanded(id: String) {
-        // 先决定"要展开还是收起"：只有从收起变展开、且这条带的是截断预览时才需要取全文。
-        val willExpand = _state.value.transcript
-            .firstOrNull { it.kind == ChatKind.TOOL_GROUP }
-            ?.tools?.firstOrNull { it.id == id }
-            ?.expanded != true
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { item ->
-                    if (item.kind != ChatKind.TOOL_GROUP) item
-                    else item.copy(
-                        tools = item.tools.map { if (it.id == id) it.copy(expanded = !it.expanded) else it },
-                    )
-                },
-                // 结构指纹（条数/首尾/最后一条正文与工具数）都不变，只有内容原地变了 
-                transcriptRevision = s.transcriptRevision + 1,
-            )
+        val (targetItem, targetTool) = findItemAndTool(id) ?: return
+        val willExpand = !targetTool.expanded
+        updateTranscriptItem(targetItem.id, bumpRevision = true) { item ->
+            updateToolInItem(item, id) { it.copy(expanded = !it.expanded) }
         }
         if (willExpand) loadFullToolOutput(id)
     }
 
-    /** 展开一条工具时把**完整输出**取回来。 */
+    /** 展开一条工具时按需从存储层补全被截断的输出与 diff。 */
     private fun loadFullToolOutput(toolUseId: String) {
         if (toolUseId.isEmpty()) return
         val sessionId = _state.value.activeSessionId
         if (sessionId.isEmpty()) return
-        val already = _state.value.transcript
-            .firstOrNull { it.kind == ChatKind.TOOL_GROUP }
-            ?.tools?.firstOrNull { it.id == toolUseId }
-        if (already == null || !already.outputTruncated) return
+        val (targetItem, already) = findItemAndTool(toolUseId) ?: return
+        val needOutput = already.outputTruncated
+        val needDiff = already.diff.isBlank() && (already.additions > 0 || already.deletions > 0) ||
+            already.diff.endsWith("（输出过长，展开查看全文）")
+        if (!needOutput && !needDiff) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val full = SessionStore.readToolResult(sessionId, toolUseId)
-            if (full.isEmpty()) return@launch
-            _state.update { s ->
-                s.copy(
-                    transcript = s.transcript.map { item ->
-                        if (item.kind != ChatKind.TOOL_GROUP) item
-                        else item.copy(
-                            tools = item.tools.map { tool ->
-                                if (tool.id != toolUseId) tool
-                                else tool.copy(output = full, outputTruncated = false)
-                            },
-                        )
-                    },
-                    transcriptRevision = s.transcriptRevision + 1,
-                )
+            val fullOutput = if (needOutput) SessionStore.readToolResult(sessionId, toolUseId) else ""
+            val fullDiff = if (needDiff) SessionStore.readToolDiff(sessionId, toolUseId) else ""
+            if (fullOutput.isEmpty() && fullDiff.isEmpty()) return@launch
+            updateTranscriptItem(targetItem.id, bumpRevision = true) { item ->
+                updateToolInItem(item, toolUseId) { tool ->
+                    tool.copy(
+                        output = if (fullOutput.isNotEmpty()) fullOutput else tool.output,
+                        outputTruncated = if (fullOutput.isNotEmpty()) false else tool.outputTruncated,
+                        diff = if (fullDiff.isNotEmpty()) fullDiff else tool.diff,
+                    )
+                }
             }
         }
     }
 
     /** 把某一条工具的展开状态设成**指定值**（不是取反）。 */
     private fun setToolExpanded(itemId: String, toolId: String, expanded: Boolean) {
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { item ->
-                    if (item.id != itemId || item.kind != ChatKind.TOOL_GROUP) item
-                    else item.copy(
-                        tools = item.tools.map { if (it.id == toolId) it.copy(expanded = expanded) else it },
-                    )
-                },
-                transcriptRevision = s.transcriptRevision + 1,
-            )
+        val actualId = _state.value.transcript.firstOrNull { it.id == itemId && it.findTool(toolId) != null }?.id
+            ?: findItemAndTool(toolId)?.first?.id
+            ?: return
+        updateTranscriptItem(actualId, bumpRevision = true) { item ->
+            updateToolInItem(item, toolId) { it.copy(expanded = expanded) }
         }
-        // 与 toggleToolExpanded 同一条规则：展开时按需取全文。
         if (expanded) loadFullToolOutput(toolId)
     }
 
     fun toggleGroupExpanded(id: String, groupKey: String) {
         if (groupKey.isEmpty()) return
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { item ->
-                    if (item.id != id || item.kind != ChatKind.TOOL_GROUP) {
-                        item
-                    } else {
-                        val open = item.expandedGroups
-                        item.copy(
-                            expandedGroups = if (groupKey in open) open - groupKey else open + groupKey,
-                        )
-                    }
-                },
-                transcriptRevision = s.transcriptRevision + 1,
+        updateTranscriptItem(id, bumpRevision = true) { item ->
+            val open = item.expandedGroups
+            item.copy(
+                expandedGroups = if (groupKey in open) open - groupKey else open + groupKey,
             )
         }
     }
 
     fun toggleThinking(id: String) {
-        _state.update { s ->
-            s.copy(
-                transcript = s.transcript.map { if (it.id == id) it.copy(thinkingExpandedOverride = !it.thinkingExpanded) else it },
-                transcriptRevision = s.transcriptRevision + 1,
-            )
+        updateTranscriptItem(id, bumpRevision = true) { item ->
+            if (item.blocks.none { it is ChatBlock.Thinking }) {
+                item.copy(thinkingExpandedOverride = !item.thinkingExpanded)
+            } else {
+                val targetExpanded = !item.thinkingExpanded
+                item.copy(
+                    thinkingExpandedOverride = targetExpanded,
+                    blocks = item.blocks.map { block ->
+                        if (block is ChatBlock.Thinking) block.copy(expandedOverride = !block.expanded)
+                        else block
+                    },
+                )
+            }
+        }
+    }
+
+    fun toggleBlockThinking(itemId: String, blockId: String) {
+        updateTranscriptItem(itemId, bumpRevision = true) { item ->
+            if (item.blocks.isEmpty()) {
+                item.copy(thinkingExpandedOverride = !item.thinkingExpanded)
+            } else {
+                item.copy(
+                    blocks = item.blocks.map { block ->
+                        if (block is ChatBlock.Thinking && block.id == blockId) {
+                            block.copy(expandedOverride = !block.expanded)
+                        } else block
+                    },
+                )
+            }
         }
     }
 
@@ -7763,17 +8088,14 @@ class WorkspaceViewModel(
         /** SAF 文档附加的字节上限。 */
         private const val DocumentAttachLimit = 256 * 1024
 
-        /** 思考预览保留的尾部字符数（原版 `liveThinking` 上限 1200）。 */
-        private const val THINKING_LIMIT = 1200
+        /** 思考块保存字符上限。 */
+        private const val THINKING_LIMIT = 24_000
 
         /** 单条工具实时输出的上限（原版 `liveOutput` 上限 40000）。 */
         private const val LIVE_OUTPUT_LIMIT = 40_000
 
         /** 内置环境安装日志保留的行数。 */
         private const val RUNTIME_LOG_MAX_LINES = 200
-
-        /** 工具实时输出落盘间隔：每条进程输出都改一次 StateFlow 会把界面拖垮。 */
-        private const val PROGRESS_FLUSH_MS = 200L
 
         /** 按下停止之后，等多久去问一次"到底停了没有"（第一档）。 */
         private const val STOP_CONFIRM_MS = 3_000L
