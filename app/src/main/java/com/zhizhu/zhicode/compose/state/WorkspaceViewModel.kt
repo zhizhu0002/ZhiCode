@@ -22,6 +22,7 @@ import com.zhizhu.zhicode.compose.data.MockWorkspaceRepository
 import com.zhizhu.zhicode.compose.data.ModelCatalogStore
 import com.zhizhu.zhicode.compose.data.OobeStore
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
+import com.zhizhu.zhicode.compose.runtime.AgentExecutionPermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.data.SessionReader
@@ -182,6 +183,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
 import java.io.File
 import java.io.OutputStream
 import java.text.SimpleDateFormat
@@ -274,6 +276,10 @@ class WorkspaceViewModel(
 
     /** 待执行（去抖中）的设置落盘。 */
     private var settingsPersistJob: Job? = null
+    private var agentRootCheck: Job? = null
+    private val shizukuBinderDead = Shizuku.OnBinderDeadListener {
+        viewModelScope.launch { refreshAgentShizukuPermission() }
+    }
     private var pendingMessageAction: ChatItem? = null
 
 
@@ -343,6 +349,7 @@ class WorkspaceViewModel(
     }
 
     init {
+        runCatching { Shizuku.addBinderDeadListener(shizukuBinderDead) }
         initSessionState()
     }
 
@@ -367,6 +374,7 @@ class WorkspaceViewModel(
     }
 
     override fun onCleared() {
+        runCatching { Shizuku.removeBinderDeadListener(shizukuBinderDead) }
         engine.shutdown()
         releaseTerminalPane()
         super.onCleared()
@@ -3284,10 +3292,11 @@ class WorkspaceViewModel(
                 _state.update { it.copy(settingsDraft = it.settingsDraft?.copy(category = SettingsCategory.AGENT_SECURITY)) }
             }
             arg.equals("on", ignoreCase = true) || arg.equals("enable", ignoreCase = true) ->
-                setShizukuExecution(true)
+                setAgentShizukuExecution(true)
             arg.equals("off", ignoreCase = true) || arg.equals("disable", ignoreCase = true) ->
-                setShizukuExecution(false)
+                setAgentShizukuExecution(false)
             else -> {
+                refreshAgentShizukuPermission()
                 val state = ShizukuBridge.state(getApplication())
                 val enabled = _state.value.settings.shizukuExecutionEnabled
                 _state.update {
@@ -3301,21 +3310,18 @@ class WorkspaceViewModel(
         }
     }
 
-    /** 开关 Shizuku 工具，并**立刻**落盘 + 重配引擎。 */
-    fun setShizukuExecution(enabled: Boolean) {
-        val draft = _state.value.settingsDraft ?: SettingsDraft.from(_state.value)
-        applySettingsDraft(draft.copy(shizukuExecutionEnabled = enabled))
-        val granted = ShizukuBridge.state(getApplication()) == ShizukuBridge.GRANTED
-        _state.update {
-            it.copy(
-                message = when {
-                    !enabled -> "Agent Shizuku 已关闭"
-                    granted -> "Agent Shizuku 已开启（shell 身份已授权）"
-                    else -> "Agent Shizuku 已开启；还需要在 设置 → Agent 与安全 里授权"
-                },
-            )
+    fun setAgentShizukuExecution(enabled: Boolean) {
+        val denial = if (enabled) AgentExecutionPermissions.shizukuDenial(ShizukuBridge.state(getApplication())) else null
+        val allowed = enabled && denial == null
+        applyAgentExecutionSettings(shizuku = allowed)
+        val message = denial ?: if (allowed) "Agent Shizuku 已开启" else "Agent Shizuku 已关闭"
+        _state.update { it.copy(message = message, messageIsError = denial != null) }
+    }
+
+    fun refreshAgentShizukuPermission() {
+        if (_state.value.settings.shizukuExecutionEnabled && ShizukuBridge.state(getApplication()) != ShizukuBridge.GRANTED) {
+            applyAgentExecutionSettings(shizuku = false)
         }
-        runCatching { engine.configure(engineOverrides()) }
     }
 
     /** 执行一次手动联网动作，并把文本结果落成一张助手卡片。 */
@@ -4840,6 +4846,9 @@ class WorkspaceViewModel(
 
     private suspend fun restoreRuntimeChoices() = withContext(Dispatchers.IO) {
         val o = readEngineSettings(ApiSettingsStore(getApplication())) ?: return@withContext
+        val restoreRoot = o.rootExecutionEnabled == true
+        val restoreShizuku = o.shizukuExecutionEnabled == true &&
+            ShizukuBridge.state(getApplication()) == ShizukuBridge.GRANTED
         val mode = engineModeToUi(o.permissionMode)
         val effort = engineEffortToUi(o.effort)
         // 搜索后端只按名字回匹配；匹配不上（比如盘上留着旧版本写下的别名）就保持界面原值，
@@ -4866,8 +4875,8 @@ class WorkspaceViewModel(
                     webSearchMaxResults = o.webSearchMaxResults ?: s.settings.webSearchMaxResults,
                     webSearchTimeoutSec = o.webTimeoutSec ?: s.settings.webSearchTimeoutSec,
                     webSearchSearxngUrl = o.webSearchBaseUrl ?: s.settings.webSearchSearxngUrl,
-                    rootExecutionEnabled = o.rootExecutionEnabled ?: s.settings.rootExecutionEnabled,
-                    shizukuExecutionEnabled = o.shizukuExecutionEnabled ?: s.settings.shizukuExecutionEnabled,
+                    rootExecutionEnabled = false,
+                    shizukuExecutionEnabled = restoreShizuku,
                     forcedKeepAliveEnabled = o.forcedKeepAliveEnabled ?: s.settings.forcedKeepAliveEnabled,
                     maxConcurrentSubagents = o.maxConcurrentSubagents ?: s.settings.maxConcurrentSubagents,
                 ),
@@ -4891,13 +4900,17 @@ class WorkspaceViewModel(
                         webSearchMaxResults = o.webSearchMaxResults ?: draft.webSearchMaxResults,
                         webSearchTimeoutSec = o.webTimeoutSec ?: draft.webSearchTimeoutSec,
                         webSearchSearxngUrl = o.webSearchBaseUrl ?: draft.webSearchSearxngUrl,
-                        rootExecutionEnabled = o.rootExecutionEnabled ?: draft.rootExecutionEnabled,
-                        shizukuExecutionEnabled = o.shizukuExecutionEnabled ?: draft.shizukuExecutionEnabled,
+                        rootExecutionEnabled = false,
+                        shizukuExecutionEnabled = restoreShizuku,
                         forcedKeepAliveEnabled = o.forcedKeepAliveEnabled ?: draft.forcedKeepAliveEnabled,
                         maxConcurrentSubagents = o.maxConcurrentSubagents ?: draft.maxConcurrentSubagents,
                     )
                 },
             )
+        }
+        withContext(Dispatchers.Main) {
+            if (o.shizukuExecutionEnabled == true && !restoreShizuku) scheduleSettingsPersist(debounce = false)
+            if (restoreRoot) checkAndEnableAgentRoot(reportResult = false)
         }
     }
 
@@ -6515,27 +6528,6 @@ class WorkspaceViewModel(
         }
     }
 
-    fun toggleRootFromOobe(enable: Boolean) {
-        if (!enable) {
-            updateRootSetting(false)
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val ok = runCatching {
-                val shell = com.termux.app.zhicode.termux.TermuxShellExecutor(getApplication())
-                val res = shell.executeAsRoot("id -u", getApplication<Application>().filesDir.absolutePath, 10_000)
-                res.exitCode == 0 && !res.timedOut && res.stdout.trim() == "0"
-            }.getOrDefault(false)
-            if (ok) {
-                updateRootSetting(true)
-                _state.update { it.copy(message = "已获取 Root 授权并启用") }
-            } else {
-                updateRootSetting(false)
-                _state.update { it.copy(message = "未获得 Root 授权", messageIsError = true) }
-            }
-        }
-    }
-
     fun completeOobe() {
         if (!_state.value.oobeOpen) return
         _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
@@ -6826,10 +6818,21 @@ class WorkspaceViewModel(
     }
 
     fun applySettingsDraft(draft: SettingsDraft) {
+        val settings = _state.value.settings
+        applyVerifiedSettingsDraft(draft.copy(
+            rootExecutionEnabled = settings.rootExecutionEnabled,
+            shizukuExecutionEnabled = settings.shizukuExecutionEnabled,
+        ))
+    }
+
+    private fun applyVerifiedSettingsDraft(draft: SettingsDraft) {
         val previous = _state.value.settingsDraft
+        val previousRoot = _state.value.settings.rootExecutionEnabled
         _state.update { draft.applyTo(it, keepDraft = true) }
         /* 「强制后台保活」必须**立刻**落到真正的服务上。 */
-        if (previous == null || previous.forcedKeepAliveEnabled != draft.forcedKeepAliveEnabled) {
+        if (previous == null || previous.forcedKeepAliveEnabled != draft.forcedKeepAliveEnabled ||
+            (draft.forcedKeepAliveEnabled && previousRoot != draft.rootExecutionEnabled)
+        ) {
             syncKeepAlive(draft.forcedKeepAliveEnabled)
         }
         val typingOnly = previous != null && differsOnlyInFreeText(previous, draft)
@@ -6893,15 +6896,8 @@ class WorkspaceViewModel(
     private fun handleRootSlash(arg: String) {
         val current = _state.value.settings.rootExecutionEnabled
         when (arg.lowercase(Locale.US)) {
-            "on", "enable" -> {
-                updateRootSetting(true)
-                _state.update { it.copy(message = "Agent Root 已开启") }
-            }
-
-            "off", "disable" -> {
-                updateRootSetting(false)
-                _state.update { it.copy(message = "Agent Root 已关闭") }
-            }
+            "on", "enable" -> setAgentRootExecution(true)
+            "off", "disable" -> setAgentRootExecution(false)
 
             else -> {
                 _state.update {
@@ -6911,11 +6907,39 @@ class WorkspaceViewModel(
         }
     }
 
-    private fun updateRootSetting(enabled: Boolean) {
-        val draft = _state.value.settingsDraft ?: SettingsDraft.from(_state.value)
-        applySettingsDraft(draft.copy(rootExecutionEnabled = enabled))
-        // root 期望值变了，保活那边的加强/撤回也要跟着重算。
-        if (_state.value.settings.forcedKeepAliveEnabled) syncKeepAlive(true)
+    fun setAgentRootExecution(enabled: Boolean) {
+        if (enabled) {
+            checkAndEnableAgentRoot(reportResult = true)
+        } else {
+            agentRootCheck?.cancel()
+            agentRootCheck = null
+            applyAgentExecutionSettings(root = false)
+            _state.update { it.copy(message = "Agent Root 已关闭", messageIsError = false) }
+        }
+    }
+
+    private fun checkAndEnableAgentRoot(reportResult: Boolean) {
+        if (agentRootCheck?.isActive == true) return
+        agentRootCheck = viewModelScope.launch {
+            val granted = withContext(Dispatchers.IO) { AgentExecutionPermissions.rootGranted(getApplication()) }
+            applyAgentExecutionSettings(root = granted)
+            if (!granted && !reportResult) scheduleSettingsPersist(debounce = false)
+            if (reportResult) {
+                val message = if (granted) "Agent Root 已开启" else "请先授予 ZhiCode Root 权限"
+                _state.update { it.copy(message = message, messageIsError = !granted) }
+            }
+        }
+    }
+
+    private fun applyAgentExecutionSettings(root: Boolean? = null, shizuku: Boolean? = null) {
+        val snapshot = _state.value
+        val current = snapshot.settings
+        val rootEnabled = root ?: current.rootExecutionEnabled
+        val shizukuEnabled = shizuku ?: current.shizukuExecutionEnabled
+        if (rootEnabled == current.rootExecutionEnabled && shizukuEnabled == current.shizukuExecutionEnabled) return
+        val draft = snapshot.settingsDraft ?: SettingsDraft.from(snapshot)
+        applyVerifiedSettingsDraft(draft.copy(rootExecutionEnabled = rootEnabled, shizukuExecutionEnabled = shizukuEnabled))
+        runCatching { engine.configure(engineOverrides()) }
     }
 
     /** 两次草稿是否**只**在自由文本字段上不同。 */

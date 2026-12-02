@@ -67,6 +67,8 @@ object Material3ExpressivePageSet : ZhiPageSet {
         M3eSettingsPage(
             draft = draft,
             onChange = viewModel::applySettingsDraft,
+            onToggleAgentRoot = viewModel::setAgentRootExecution,
+            onToggleAgentShizuku = viewModel::setAgentShizukuExecution,
             onDismiss = viewModel::closeSettings,
             onNavigate = viewModel::navigateFromSettings,
             extensions = extensions,

@@ -118,6 +118,8 @@ interface ZhiPageSet {
         SettingsPage(
             draft = draft,
             onChange = viewModel::applySettingsDraft,
+            onToggleAgentRoot = viewModel::setAgentRootExecution,
+            onToggleAgentShizuku = viewModel::setAgentShizukuExecution,
             onDismiss = viewModel::closeSettings,
             onNavigate = viewModel::navigateFromSettings,
             extensions = extensions,
@@ -369,7 +371,7 @@ interface ZhiPageSet {
             onInstallMirror = viewModel::installRuntimeFromMirror,
             onChangeTheme = viewModel::updateOobeTheme,
             onRepairRuntime = viewModel::repairRuntime,
-            onToggleRoot = viewModel::toggleRootFromOobe,
+            onToggleRoot = viewModel::setAgentRootExecution,
             onOpenApiConfig = viewModel::openApiConfigFromOobe,
             onSkipOrFinish = viewModel::completeOobe,
         )
