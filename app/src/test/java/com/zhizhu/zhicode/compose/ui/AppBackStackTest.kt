@@ -1,7 +1,12 @@
 package com.zhizhu.zhicode.compose.ui
 
+import com.zhizhu.zhicode.compose.model.ChoiceIntent
+import com.zhizhu.zhicode.compose.model.ChoicePickerState
+import com.zhizhu.zhicode.compose.model.PermissionRequest
 import com.zhizhu.zhicode.compose.model.PiPluginsState
+import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
+import com.zhizhu.zhicode.compose.model.revealAgentConversation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -47,5 +52,35 @@ class AppBackStackTest {
             listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.PiPlugins),
             buildAppBackStack(withPlugins, oobeRequired = false),
         )
+    }
+
+    @Test
+    fun agentActivityOpensTheChatBehindSubpagesAndKeepsPendingInputs() {
+        val question = ChoicePickerState(title = "继续吗？", intent = ChoiceIntent.QUESTION, options = emptyList())
+        val permission = PermissionRequest("permission", "工具", "", "")
+        val settings = WorkspaceUiState(
+            tab = WorkspaceTab.TERMINAL,
+            settingsOpen = true,
+            composerText = "正在写的草稿",
+            composerBusy = true,
+            choicePicker = question,
+            permissionRequest = permission,
+        )
+        val pages = listOf(
+            settings.copy(themePageOpen = true),
+            settings.copy(piPlugins = PiPluginsState()),
+            settings.copy(aboutOpen = true, licensesOpen = true),
+            settings.copy(uiDebugOpen = true),
+        )
+
+        for (page in pages) {
+            val conversation = page.revealAgentConversation()
+            assertEquals(listOf(AppKey.Workspace), buildAppBackStack(conversation, oobeRequired = false))
+            assertEquals(WorkspaceTab.CHAT, conversation.tab)
+            assertEquals(settings.composerText, conversation.composerText)
+            assertEquals(settings.composerBusy, conversation.composerBusy)
+            assertEquals(question, conversation.choicePicker)
+            assertEquals(permission, conversation.permissionRequest)
+        }
     }
 }

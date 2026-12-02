@@ -75,6 +75,7 @@ import com.zhizhu.zhicode.compose.model.ContextStats
 import com.zhizhu.zhicode.compose.model.ChatKind
 import com.zhizhu.zhicode.compose.model.ChatNavigation
 import com.zhizhu.zhicode.compose.model.clearSessionInteractions
+import com.zhizhu.zhicode.compose.model.revealAgentConversation
 import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.ChoiceOption
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
@@ -6461,20 +6462,31 @@ class WorkspaceViewModel(
     }
 
     internal fun openAgentActivity(runId: String?, sessionId: String?) {
-        if (runId != null && agentLiveActivity.owns(runId)) {
-            _state.update { it.copy(tab = WorkspaceTab.CHAT, sidebarOpen = false, settingsOpen = false) }
+        if ((runId != null && agentLiveActivity.owns(runId)) ||
+            (!sessionId.isNullOrBlank() && _state.value.activeSessionId == sessionId)
+        ) {
+            revealAgentConversation()
             return
         }
         if (sessionId.isNullOrBlank()) return
         viewModelScope.launch {
             initialSessionJob?.join()
-            if (_state.value.activeSessionId == sessionId) {
-                _state.update { it.copy(tab = WorkspaceTab.CHAT, sidebarOpen = false, settingsOpen = false) }
+            val active = _state.value.activeSessionId
+            if (active == sessionId || (active.isEmpty() && engine.sessionId() == sessionId)) {
+                revealAgentConversation()
             } else if (!engine.isBusy() && !_state.value.composerBusy) {
                 val session = withContext(Dispatchers.IO) { SessionReader.listAll().firstOrNull { it.id == sessionId } }
-                if (session != null && !engine.isBusy() && !_state.value.composerBusy) restoreSession(session)
+                if (session != null && !engine.isBusy() && !_state.value.composerBusy) {
+                    revealAgentConversation()
+                    restoreSession(session)
+                }
             }
         }
+    }
+
+    private fun revealAgentConversation() {
+        flushSettings()
+        _state.update { it.revealAgentConversation() }
     }
 
     private suspend fun restoreSession(session: SessionSummary) {

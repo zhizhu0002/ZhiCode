@@ -67,6 +67,8 @@ android {
         buildConfigField 'String', 'COLOROS_ACTIVITY_INTENT', groovy.json.JsonOutput.toJson(providers.gradleProperty('colorOsActivityIntent').getOrElse(''))
         buildConfigField 'String', 'COLOROS_ACTIVITY_SERVICE_ID', groovy.json.JsonOutput.toJson(providers.gradleProperty('colorOsActivityServiceId').getOrElse(''))
         buildConfigField 'String', 'COLOROS_ACTIVITY_LAUNCHER_ID', groovy.json.JsonOutput.toJson(providers.gradleProperty('colorOsActivityLauncherId').getOrElse(''))
+        resValue 'string', 'hyper_os_activity_app_id', providers.gradleProperty('hyperOsActivityAppId').getOrElse('')
+        manifestPlaceholders.hyperOsActivityDebug = 'false'
         targetSdk 28
         versionCode 110
         versionName '1.1.0'
@@ -98,6 +100,7 @@ android {
     buildFeatures {
         compose true
         buildConfig true
+        resValues true
     }
 
     // 解压后的 libtermux.so 要用绝对路径 System.load，必须按传统方式打进 APK
@@ -195,6 +198,7 @@ android {
     }
 
     buildTypes {
+        debug { manifestPlaceholders.hyperOsActivityDebug = 'true' }
         release {
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release

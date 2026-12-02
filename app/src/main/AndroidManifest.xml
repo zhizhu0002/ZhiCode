@@ -105,6 +105,8 @@
         -->
         <provider android:name="androidx.startup.InitializationProvider" tools:node="remove" />
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove" />
+        <meta-data android:name="com.xiaomi.xms.APP_ID" android:value="@string/hyper_os_activity_app_id" />
+        <meta-data android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG" android:value="${hyperOsActivityDebug}" />
 
         <activity
             android:name=".MainActivity"

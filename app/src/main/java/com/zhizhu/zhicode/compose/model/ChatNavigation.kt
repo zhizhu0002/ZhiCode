@@ -34,3 +34,32 @@ internal fun WorkspaceUiState.clearSessionInteractions(): WorkspaceUiState {
         },
     )
 }
+
+internal fun WorkspaceUiState.revealAgentConversation(): WorkspaceUiState = copy(
+    tab = WorkspaceTab.CHAT,
+    sidebarOpen = false,
+    settingsOpen = false,
+    settingsDraft = null,
+    apiConfig = null,
+    mcpConfig = null,
+    piPlugins = null,
+    searchServices = null,
+    skills = null,
+    roleCards = null,
+    memory = null,
+    themePageOpen = false,
+    chatDisplayOpen = false,
+    promptsOpen = false,
+    aboutOpen = false,
+    developersOpen = false,
+    licensesOpen = false,
+    privacyOpen = false,
+    updatePageOpen = false,
+    uiDebugOpen = false,
+    environmentOpen = false,
+    taskListOpen = false,
+    modelPicker = null,
+    modelThinkingPicker = null,
+    copySheet = null,
+    choicePicker = choicePicker?.takeIf { it.isInlineDock },
+)
