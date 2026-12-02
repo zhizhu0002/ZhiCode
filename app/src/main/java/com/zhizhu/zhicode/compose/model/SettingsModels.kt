@@ -287,8 +287,9 @@ data class ApiProfile(
     val providerKey: String = "",
     val compatJson: String = "",
     val models: List<PiModelConfig> = emptyList(),
+    val subscription: com.zhizhu.zhicode.pi.PiSubscription? = null,
 ) {
-    val summary: String get() = "${protocol.label} · ${model.ifBlank { models.firstOrNull()?.id ?: "未设置模型" }}"
+    val summary: String get() = "${if (subscription != null) "订阅账号" else protocol.label} · ${model.ifBlank { models.firstOrNull()?.id ?: "未设置模型" }}"
 
     fun effectiveProviderKey(fallbackIndex: Int = 0): String =
         sanitizePiProviderKey(providerKey.ifBlank { name }, "provider-${fallbackIndex + 1}")
@@ -437,6 +438,7 @@ data class ApiConfigState(
     val autoCompact: Boolean = true,
     val autoCompactPercent: Int = 60,
     val customSystemPrompt: String = "",
+    val subscriptionLogin: com.zhizhu.zhicode.pi.PiSubscriptionLogin? = null,
 )
 
 /** 模型目录里的一项。[displayName] 可能与 [id] 相同，界面据此决定要不要重复显示。 */

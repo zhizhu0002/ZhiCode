@@ -17,6 +17,14 @@ internal object PiBridgeFiles {
     fun bridgeExtensionGuestPath(): String = "/etc/zhicode/zhicode-bridge.ts"
 
     @Synchronized
+    fun installSubscriptionHelper(context: Context): String {
+        val path = "/etc/zhicode/zhicode-subscription.mjs"
+        val bytes = context.assets.open("pi/zhicode-subscription.mjs").use { it.readBytes() }
+        writeIfChanged(File(ContainerPaths.rootfsDir(), path.removePrefix("/")), bytes)
+        return path
+    }
+
+    @Synchronized
     fun ensureInstalled(context: Context) {
         val rootfs = ContainerPaths.rootfsDir()
         if (!File(rootfs, "bin/bash").exists()) return

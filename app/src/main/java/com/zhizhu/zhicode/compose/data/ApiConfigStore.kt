@@ -7,6 +7,8 @@ import com.zhizhu.zhicode.compose.model.ApiProfileDraft
 import com.zhizhu.zhicode.compose.model.ApiProtocol
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiModelConfig
+import com.zhizhu.zhicode.pi.PiSubscription
+import com.zhizhu.zhicode.pi.PiSubscriptionRuntime
 import com.zhizhu.zhicode.pi.sanitizePiProviderKey
 import com.termux.app.zhicode.model.ApiProfile as EngineProfile
 import com.termux.app.zhicode.storage.ApiSettingsStore
@@ -55,6 +57,21 @@ internal object ApiConfigStore {
             list.add(0, PiCatalogAndPresets.inferModelConfig(defaultId, defaultId, draft.protocol.toPiFormat()))
         }
         return list.distinctBy { it.id }
+    }
+
+    fun saveSubscription(context: Context, provider: PiSubscription, catalog: PiSubscriptionRuntime.Catalog) {
+        val store = ApiSettingsStore(context)
+        val profile = store.getProfiles().firstOrNull { it.piSubscription == provider.id } ?: EngineProfile()
+        profile.name = provider.title
+        profile.piSubscription = provider.id
+        profile.providerKey = provider.id
+        profile.baseUrl = catalog.baseUrl
+        profile.protocol = provider.protocol
+        profile.modelsJson = PiModelConfig.encodeList(catalog.models)
+        if (catalog.models.none { it.id == profile.defaultModel }) {
+            profile.defaultModel = catalog.models.first().id
+        }
+        store.saveProfile(profile, "", false)
     }
 
     /** 只改当前生效配置的默认模型（若列表尚无此模型则自动按目录元数据补入）。 */
@@ -132,6 +149,7 @@ internal object ApiConfigStore {
             providerKey = providerKey,
             compatJson = compatJson,
             models = effectiveModels,
+            subscription = PiSubscription.byId(piSubscription),
         )
     }
 

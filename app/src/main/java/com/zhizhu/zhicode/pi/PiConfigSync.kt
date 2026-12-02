@@ -30,6 +30,7 @@ internal object PiConfigSync {
         val compatJson: String,
         val models: List<PiModelConfig>,
         val envVarName: String,
+        val subscription: PiSubscription? = null,
     )
 
     internal data class SyncedConfig(
@@ -42,6 +43,7 @@ internal object PiConfigSync {
         val compactionReserveTokens: Int,
         val modelsJsonHash: String,
         val pluginFingerprint: String = "",
+        val subscriptionRevision: Long = 0L,
         val activeModelConfig: PiModelConfig?,
         val env: Map<String, String>,
     )
@@ -152,6 +154,7 @@ internal object PiConfigSync {
             compactionReserveTokens = compactionReserveTokens,
             modelsJsonHash = modelsText.hashCode().toString(),
             pluginFingerprint = pluginFingerprint,
+            subscriptionRevision = PiSubscriptionRuntime.revision,
             activeModelConfig = activeModelCfg,
             env = buildProcessEnv(config, effectiveMode, snapshots),
         )
@@ -168,10 +171,11 @@ internal object PiConfigSync {
             return fallback.key to listOf(fallback)
         }
 
-        val usedKeys = HashSet<String>()
+        val usedKeys = PiSubscription.entries.mapTo(HashSet()) { it.id }
         var activeKey = ""
         val snapshots = profiles.mapIndexed { index, profile ->
-            val uniqueKey = allocateUniqueKey(
+            val subscription = PiSubscription.byId(profile.piSubscription)
+            val uniqueKey = subscription?.id ?: allocateUniqueKey(
                 raw = profile.providerKey.ifBlank { profile.name },
                 fallback = "provider-${index + 1}",
                 used = usedKeys,
@@ -200,6 +204,7 @@ internal object PiConfigSync {
                 compatJson = profile.compatJson.orEmpty(),
                 models = models,
                 envVarName = "ZHICODE_KEY_$index",
+                subscription = subscription,
             )
         }
         val resolvedActiveKey = activeKey.ifEmpty { snapshots.first().key }
@@ -309,6 +314,7 @@ internal object PiConfigSync {
             "ZHICODE_WEB_SEARCH_ENABLED" to if (config.webSearchEnabled) "1" else "0",
         )
         for (snapshot in snapshots) {
+            if (snapshot.subscription != null) continue
             if (snapshot.envVarName.isNotBlank() && snapshot.apiKey.isNotBlank()) {
                 env[snapshot.envVarName] = snapshot.apiKey
             }
@@ -327,6 +333,7 @@ internal object PiConfigSync {
     ): JSONObject {
         val providers = JSONObject()
         for (snapshot in snapshots) {
+            if (snapshot.subscription != null) continue
             val resolvedBaseUrl = resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
             val headers = JSONObject()
             if (snapshot.api == PiApiFormat.ZCODE) {

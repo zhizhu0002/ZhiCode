@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.pi
 
+import com.termux.app.zhicode.model.ApiProfile
 import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.storage.McpConfigStore
 import org.json.JSONObject
@@ -15,6 +16,41 @@ class PiConfigSyncTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun nativeSubscriptionKeepsPiProviderCatalogAndCredentialsSeparate() {
+        PiSubscription.entries.forEach { subscription ->
+            val native = PiConfigSync.PiProviderSnapshot(
+                profileId = "native",
+                key = subscription.id,
+                name = subscription.title,
+                api = PiApiFormat.fromWire(subscription.protocol),
+                baseUrl = "https://api.example.test",
+                apiKey = "unused",
+                extraHeaders = "",
+                compatJson = "",
+                models = listOf(PiModelConfig("example-model")),
+                envVarName = "ZHICODE_KEY_0",
+                subscription = subscription,
+            )
+            val reserved = PiSubscription.entries.mapTo(HashSet()) { it.id }
+            val customKey = PiConfigSync.allocateUniqueKey(subscription.id, "provider", reserved)
+            val custom = native.copy(key = customKey, subscription = null, envVarName = "ZHICODE_KEY_1")
+            val providers = PiConfigSync.buildMultiProviderModelsJson(listOf(native, custom)).getJSONObject("providers")
+            assertFalse(providers.has(subscription.id))
+            assertTrue(providers.has(customKey))
+            val env = PiConfigSync.buildProcessEnv(SessionConfig(), "default", listOf(native, custom))
+            assertFalse(env.containsKey(native.envVarName))
+            assertTrue(env.containsKey(custom.envVarName))
+        }
+    }
+
+    @Test
+    fun subscriptionFieldRoundTripsAndIsAbsentInLegacyProfiles() {
+        val profile = ApiProfile().apply { piSubscription = PiSubscription.CHATGPT.id }
+        assertEquals(PiSubscription.CHATGPT.id, ApiProfile.fromJson(profile.copy().toJson()).piSubscription)
+        assertEquals("", ApiProfile.fromJson(JSONObject()).piSubscription)
+    }
 
     @Test
     fun buildModelsJson_mapsAllProtocolsCorrectly() {

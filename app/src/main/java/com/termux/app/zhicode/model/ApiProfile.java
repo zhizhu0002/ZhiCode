@@ -36,6 +36,7 @@ public final class ApiProfile {
     private static final String KEY_EXTRA_HEADERS = "extra_headers";
     private static final String KEY_DEFAULT_MODEL = "default_model";
     private static final String KEY_PROVIDER_KEY = "provider_key";
+    private static final String KEY_PI_SUBSCRIPTION = "pi_subscription";
     private static final String KEY_COMPAT_JSON = "compat_json";
     private static final String KEY_MODELS_JSON = "models_json";
     private static final String KEY_REVISION = "revision";
@@ -57,6 +58,7 @@ public final class ApiProfile {
     public String defaultModel;
     /** Pi models.json 中的供应商 key（可为空，由同步层按名称派生）。 */
     public String providerKey;
+    public String piSubscription = "";
     /** 供应商级 compat JSON 对象文本（可为空）。 */
     public String compatJson;
     /** 该供应商下配置的多模型 JSON 数组文本（可为空，兼容旧单模型记录）。 */
@@ -92,6 +94,7 @@ public final class ApiProfile {
         copy.extraHeaders = extraHeaders;
         copy.defaultModel = defaultModel;
         copy.providerKey = providerKey;
+        copy.piSubscription = piSubscription;
         copy.compatJson = compatJson;
         copy.modelsJson = modelsJson;
         copy.revision = revision;
@@ -110,6 +113,7 @@ public final class ApiProfile {
                 .put(KEY_EXTRA_HEADERS, extraHeaders)
                 .put(KEY_DEFAULT_MODEL, defaultModel)
                 .put(KEY_PROVIDER_KEY, providerKey == null ? "" : providerKey)
+                .put(KEY_PI_SUBSCRIPTION, piSubscription)
                 .put(KEY_COMPAT_JSON, compatJson == null ? "" : compatJson)
                 .put(KEY_MODELS_JSON, modelsJson == null ? "" : modelsJson)
                 .put(KEY_REVISION, revision)
@@ -136,6 +140,7 @@ public final class ApiProfile {
         profile.extraHeaders = trimmed(json.optString(KEY_EXTRA_HEADERS, profile.extraHeaders));
         profile.defaultModel = trimmed(json.optString(KEY_DEFAULT_MODEL, profile.defaultModel));
         profile.providerKey = trimmed(json.optString(KEY_PROVIDER_KEY, profile.providerKey));
+        profile.piSubscription = trimmed(json.optString(KEY_PI_SUBSCRIPTION));
         profile.compatJson = trimmed(json.optString(KEY_COMPAT_JSON, profile.compatJson));
         profile.modelsJson = trimmed(json.optString(KEY_MODELS_JSON, profile.modelsJson));
         profile.revision = Math.max(FIRST_REVISION, json.optInt(KEY_REVISION, profile.revision));
