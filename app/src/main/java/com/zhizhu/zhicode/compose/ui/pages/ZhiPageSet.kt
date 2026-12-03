@@ -178,6 +178,7 @@ interface ZhiPageSet {
             onFetchDraftModels = viewModel::fetchDraftModelCatalog,
             onUpdateContextAndPrompt = viewModel::updateContextAndPromptFromApiConfig,
             onOpenPrompts = viewModel::openPrompts,
+            onUpdateFreeModels = viewModel::updateFreeModels,
             onStartSubscription = viewModel::startPiSubscriptionLogin,
             onCancelSubscription = viewModel::cancelPiSubscriptionLogin,
             onOpenSubscriptionBrowser = viewModel::openPiSubscriptionBrowser,

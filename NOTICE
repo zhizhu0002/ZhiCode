@@ -468,6 +468,17 @@ src/icons/svg/ 下的供应商 SVG 图标转换为 Android VectorDrawable 随应
 本工程从 `@lobehub/icons-static-svg`（v1.107.0）提取 GitHub、GitHub Copilot 与 Trae 的品牌 SVG 路径并转换为 Android VectorDrawable，用于供应商列表与登录页图标展示。
 
 
+## 12.5. dsh-our-free-model — MIT（未复制源码）
+
+来源 : https://github.com/Ebony-Vinyl/dsh-our-free-model
+
+许可 : MIT License, Copyright (c) 2026 Ebony-Vinyl
+
+许可原文: https://github.com/Ebony-Vinyl/dsh-our-free-model/blob/main/LICENSE
+
+本工程的 Kilo 公共免费模型目录筛选、强制思考端点约束与风险警示文案参考了该项目的相关设计与说明，全部代码均在 ZhiCode 中独立实现，未复制其源码。
+
+
 ## 13. ZhiCode 自己的代码
 
 

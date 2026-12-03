@@ -97,6 +97,7 @@ internal fun ApiConfigPage(
     },
     onUpdateContextAndPrompt: (Boolean, Int, String) -> Unit = { _, _, _ -> },
     onOpenPrompts: () -> Unit = {},
+    onUpdateFreeModels: (Boolean) -> Unit,
     onStartSubscription: (PiSubscription) -> Unit,
     onCancelSubscription: () -> Unit,
     onOpenSubscriptionBrowser: () -> Unit,
@@ -269,6 +270,7 @@ internal fun ApiConfigPage(
                     onDelete = onDelete,
                     onUpdateContextAndPrompt = onUpdateContextAndPrompt,
                     onOpenPrompts = onOpenPrompts,
+                    onUpdateFreeModels = onUpdateFreeModels,
                     onLogoutSubscription = onLogoutSubscription,
                 )
             }
@@ -450,9 +452,11 @@ private fun ApiProfileList(
     onDelete: (String) -> Unit,
     onUpdateContextAndPrompt: (Boolean, Int, String) -> Unit,
     onOpenPrompts: () -> Unit,
+    onUpdateFreeModels: (Boolean) -> Unit,
     onLogoutSubscription: (ApiProfile) -> Unit,
 ) {
     val scheme = providerColors()
+    var confirmFreeModels by remember { mutableStateOf(false) }
     Column {
         ProviderGroup("已配置供应商") {
             if (config.loading) {
@@ -475,7 +479,8 @@ private fun ApiProfileList(
                 ProviderRow(
                     title = profile.name,
                     titleColor = titleColor,
-                    summary = "${profile.summary} · 已配 ${profile.effectiveModels().size} 个模型",
+                    summary = if (profile.protocol == ApiProtocol.KILO_FREE) null
+                        else "${profile.summary} · 已配 ${profile.effectiveModels().size} 个模型",
                     summaryColor = scheme.onSurfaceVariant,
                     startAction = {
                         Row(
@@ -498,7 +503,14 @@ private fun ApiProfileList(
                         }
                     },
                     endActions = {
-                        if (profile.subscription != null) {
+                        if (profile.protocol == ApiProtocol.KILO_FREE) {
+                            ProviderIconButton(
+                                icon = ZhiIcons.refresh,
+                                description = "刷新免费模型",
+                                onClick = { if (!config.freeModelsBusy) onUpdateFreeModels(true) },
+                                iconSize = 17.dp,
+                            )
+                        } else if (profile.subscription != null) {
                             ProviderIconButton(
                                 icon = ZhiIcons.close,
                                 description = "退出登录",
@@ -524,6 +536,20 @@ private fun ApiProfileList(
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
+        }
+
+        ProviderGroup("实验性功能") {
+            ProviderToggle(
+                title = "免费模型",
+                checked = config.freeModelsEnabled,
+                summary = if (config.freeModelsBusy) "正在更新模型…" else null,
+                onCheckedChange = { enabled ->
+                    if (enabled) confirmFreeModels = true else onUpdateFreeModels(false)
+                },
+                icon = ZhiIcons.cloud,
+                plate = SettingsPlateColors.blue,
+                enabled = !config.loading && !config.freeModelsBusy,
+            )
         }
 
         ProviderGroup("上下文与提示词") {
@@ -575,6 +601,21 @@ private fun ApiProfileList(
                 plate = SettingsPlateColors.purple,
             )
         }
+    }
+
+    ProviderCustomDialog(
+        visible = confirmFreeModels,
+        onDismissRequest = { confirmFreeModels = false },
+        header = { ProviderText("启用免费模型", fontWeight = FontWeight.Bold) },
+        actions = {
+            ProviderDialogActionButton("取消") { confirmFreeModels = false }
+            ProviderButton("确认启用") {
+                confirmFreeModels = false
+                onUpdateFreeModels(true)
+            }
+        },
+    ) {
+        ProviderText("免费额度由上游单方面提供，可能限流、收费或下线。Kilo 免费池在其模型卡中声明 prompt 可能被上游记录并用于改进服务，请勿发送敏感内容。并且使用此功能可能导致IP被风控，甚至被封禁请谨慎使用。")
     }
 }
 

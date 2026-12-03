@@ -434,21 +434,22 @@ internal fun ProviderToggle(
     summary: String? = null,
     icon: Painter? = null,
     plate: Color? = null,
+    enabled: Boolean = true,
 ) {
     if (!useExpressiveComponents()) {
         if (icon != null) {
-            SettingsToggle(title, checked, onCheckedChange, summary = summary, icon = icon, plate = plate)
+            SettingsToggle(title, checked, onCheckedChange, summary = summary, icon = icon, plate = plate, enabled = enabled)
         } else {
-            SwitchPreference(title = title, checked = checked, onCheckedChange = onCheckedChange, summary = summary)
+            SwitchPreference(title = title, checked = checked, onCheckedChange = onCheckedChange, summary = summary, enabled = enabled)
         }
         return
     }
     ProviderRow(
         title = title,
         summary = summary,
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         startAction = icon?.let { painter -> { M3eIconBadge(painter) } },
-        endActions = { Switch(checked, onCheckedChange = null) },
+        endActions = { Switch(checked, onCheckedChange = null, enabled = enabled) },
     )
 }
 

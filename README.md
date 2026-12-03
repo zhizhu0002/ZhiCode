@@ -88,6 +88,7 @@ ZhiCode 自有代码采用 [MIT 许可](LICENSE)。APK 还包含各自授权的�
 - **WorkBuddy Hub Android** 提供 WorkBuddy OAuth 登录、模型目录解析、积分与签到及本地转发协议实现。[源码](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT 许可](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
 - **@magpie-community/opencode-trae-auth** 提供 Trae CN / Trae Global 浏览器 OAuth 登录、设备绑定刷新、模型目录过滤、额度与签到及 `llm_utils_chat` 协议转换参考。[源码](https://github.com/magpie-community/plugins/tree/main/packages/trae) · [MIT 许可](THIRD-PARTY-LICENSES/opencode-trae-auth-MIT.txt)
 - **@lobehub/icons** 提供 GitHub Copilot、GitHub 与 Trae 的供应商矢量品牌图标路径数据。[源码](https://github.com/lobehub/lobe-icons) · [MIT 许可](THIRD-PARTY-LICENSES/lobe-icons-MIT.txt)
+- **dsh-our-free-model** 为 Kilo 公共免费模型目录筛选、强制思考端点兼容及风险警告提供参考（未复制源码）。[源码及 MIT 许可](https://github.com/Ebony-Vinyl/dsh-our-free-model)
 
 [android-badge]: https://img.shields.io/badge/Android-7.0%2B%20%7C%20arm64--v8a-3DDC84?logo=android&logoColor=white
 [kotlin-badge]: https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white

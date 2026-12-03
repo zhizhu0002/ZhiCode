@@ -128,6 +128,14 @@ async function callBridge(
 }
 
 export default function (pi: ExtensionAPI) {
+  pi.on("before_provider_headers", ({ headers }) => {
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === "authorization" && headers[name] === "Bearer zhicode-kilo-anonymous") {
+        headers[name] = null;
+      }
+    }
+  });
+
   const state = readRuntimeState();
   let planStatus: "idle" | "planning" | "awaiting_approval" | "executing" | "cancelled" =
     state.permissionMode === "plan" ? "planning" : "idle";
