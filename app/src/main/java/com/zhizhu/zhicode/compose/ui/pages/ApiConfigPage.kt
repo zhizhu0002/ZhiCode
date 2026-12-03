@@ -345,14 +345,14 @@ internal fun ApiConfigPage(
                             OAuthRealmOption(
                                 title = "国内版",
                                 summary = "trae.cn",
-                                iconKey = "",
+                                iconKey = "trae",
                                 iconName = "Trae",
                                 onClick = { onStartTraeLogin(TraeWire.Region.CN, tr?.reloginProfileId) },
                             ),
                             OAuthRealmOption(
                                 title = "国际版",
                                 summary = "trae.ai",
-                                iconKey = "",
+                                iconKey = "trae",
                                 iconName = "Trae",
                                 onClick = { onStartTraeLogin(TraeWire.Region.GLOBAL, tr?.reloginProfileId) },
                             ),
@@ -483,7 +483,7 @@ private fun ApiProfileList(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ProviderBrandIconBox(
-                                icon = PiCatalogAndPresets.resolveIconKey(profile.providerKey, profile.name),
+                                icon = profile.subscription?.icon ?: PiCatalogAndPresets.resolveIconKey(profile.providerKey, profile.name),
                                 name = profile.name,
                                 size = 30.dp,
                             )
@@ -606,7 +606,7 @@ private fun SubscriptionPicker(
             ProviderRow(
                 title = "Trae",
                 summary = "国内版 / 国际版",
-                startAction = { ProviderBrandIconBox(icon = "", name = "Trae", size = 30.dp) },
+                startAction = { ProviderBrandIconBox(icon = "trae", name = "Trae", size = 30.dp) },
                 onClick = onOpenTrae,
             )
         }
@@ -1957,7 +1957,7 @@ private fun TraeAccountSection(
         groupTitle = "Trae 账号",
         accountTitle = accountTitle,
         uid = account?.takeIf { it.uid.isNotBlank() && it.nickname.isNotBlank() }?.uid,
-        iconKey = "",
+        iconKey = "trae",
         iconName = "Trae",
         balanceRowTitle = if (isCn) "剩余积分" else "剩余额度",
         balanceText = balanceText,

@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 enum class PiSubscription(val id: String, val title: String, val protocol: String, val icon: String) {
     ANTHROPIC("anthropic", "Claude", "anthropic", "anthropic"),
     CHATGPT("openai-codex", "ChatGPT", "codex-responses", "openai"),
-    COPILOT("github-copilot", "GitHub Copilot", "openai-chat", "github"),
+    COPILOT("github-copilot", "GitHub Copilot", "openai-chat", "github-copilot"),
     ;
 
     companion object {
