@@ -72,6 +72,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiTextDropdownChip
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
+import com.zhizhu.zhicode.compose.ui.core.ContextProgressRing
 import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.pi.PiModelConfig
