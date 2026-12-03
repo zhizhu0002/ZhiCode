@@ -86,6 +86,7 @@ ZhiCode 自有代码采用 [MIT 许可](LICENSE)。APK 还包含各自授权的�
 - **Miuix、Sora Editor、TextMate 与 Material Symbols** 提供界面组件、编辑器、语法资源与图标。[Miuix](https://github.com/compose-miuix-ui/miuix) · [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate 资源署名](app/src/main/assets/sora/textmate/NOTICE.md) · [完整致谢](NOTICE)
 - **GitHub Actions Setup Node.js** 为 CI 中的 Pi 会话回归测试提供 Node.js。[源码及 MIT 许可](https://github.com/actions/setup-node)
 - **WorkBuddy Hub Android** 提供 WorkBuddy OAuth 登录、模型目录解析、积分与签到及本地转发协议实现。[源码](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT 许可](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
+- **@magpie-community/opencode-trae-auth** 提供 Trae CN / Trae Global 浏览器 OAuth 登录、设备绑定刷新、模型目录过滤、额度与签到及 `llm_utils_chat` 协议转换参考。[源码](https://github.com/magpie-community/plugins/tree/main/packages/trae) · [MIT 许可](THIRD-PARTY-LICENSES/opencode-trae-auth-MIT.txt)
 
 [android-badge]: https://img.shields.io/badge/Android-7.0%2B%20%7C%20arm64--v8a-3DDC84?logo=android&logoColor=white
 [kotlin-badge]: https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white

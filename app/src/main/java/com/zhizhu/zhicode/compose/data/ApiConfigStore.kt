@@ -10,6 +10,7 @@ import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiSubscription
 import com.zhizhu.zhicode.pi.PiSubscriptionRuntime
 import com.zhizhu.zhicode.pi.sanitizePiProviderKey
+import com.termux.app.zhicode.api.trae.TraeWire
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.model.ApiProfile as EngineProfile
 import com.termux.app.zhicode.storage.ApiSettingsStore
@@ -163,6 +164,7 @@ internal object ApiConfigStore {
         "codex-responses", "openai-codex-responses" -> ApiProtocol.CODEX_RESPONSES
         "zcode" -> ApiProtocol.ZCODE
         WorkBuddyWire.WIRE_NAME -> ApiProtocol.WORKBUDDY
+        TraeWire.WIRE_NAME -> ApiProtocol.TRAE
         "debug-scripted" -> ApiProtocol.DEBUG_SCRIPTED
         else -> ApiProtocol.OPENAI_RESPONSES
     }
@@ -177,6 +179,7 @@ internal object ApiConfigStore {
         ApiProtocol.CODEX_RESPONSES -> "codex-responses"
         ApiProtocol.ZCODE -> "zcode"
         ApiProtocol.WORKBUDDY -> WorkBuddyWire.WIRE_NAME
+        ApiProtocol.TRAE -> TraeWire.WIRE_NAME
         ApiProtocol.DEBUG_SCRIPTED -> "debug-scripted"
     }
 }

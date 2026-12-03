@@ -5,6 +5,7 @@ import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiProviderPreset
 import com.zhizhu.zhicode.pi.sanitizePiProviderKey
 
+import com.termux.app.zhicode.api.trae.TraeWire
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.storage.ApiSettingsStore
 
@@ -258,6 +259,7 @@ enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
     CODEX_RESPONSES("Codex Responses"),
     ZCODE("ZCode"),
     WORKBUDDY("WorkBuddy", userSelectable = false),
+    TRAE("Trae", userSelectable = false),
     DEBUG_SCRIPTED("调试 · 本地模拟（无网络）"),
     ;
 
@@ -274,6 +276,7 @@ enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
         CODEX_RESPONSES -> PiApiFormat.OPENAI_CODEX_RESPONSES
         ZCODE -> PiApiFormat.ZCODE
         WORKBUDDY -> PiApiFormat.WORKBUDDY
+        TRAE -> PiApiFormat.TRAE
         DEBUG_SCRIPTED -> PiApiFormat.DEBUG_SCRIPTED
     }
 }
@@ -379,7 +382,7 @@ data class ApiProfileDraft(
         ) != savedFingerprint
 
     val nameError: String? get() = if (name.isBlank()) "请填写名称" else null
-    val baseUrlError: String? get() = if (baseUrl.isBlank() && protocol != ApiProtocol.BEDROCK_CONVERSE_STREAM && protocol != ApiProtocol.DEBUG_SCRIPTED && protocol != ApiProtocol.WORKBUDDY) "请填写 API Base URL" else null
+    val baseUrlError: String? get() = if (baseUrl.isBlank() && protocol != ApiProtocol.BEDROCK_CONVERSE_STREAM && protocol != ApiProtocol.DEBUG_SCRIPTED && protocol != ApiProtocol.WORKBUDDY && protocol != ApiProtocol.TRAE) "请填写 API Base URL" else null
     val saveable: Boolean get() = !pickingPreset && nameError == null && baseUrlError == null
 
     companion object {
@@ -396,6 +399,7 @@ data class ApiProfileDraft(
                 PiApiFormat.OPENAI_CODEX_RESPONSES -> ApiProtocol.CODEX_RESPONSES
                 PiApiFormat.ZCODE -> ApiProtocol.ZCODE
                 PiApiFormat.WORKBUDDY -> ApiProtocol.WORKBUDDY
+                PiApiFormat.TRAE -> ApiProtocol.TRAE
                 PiApiFormat.DEBUG_SCRIPTED -> ApiProtocol.DEBUG_SCRIPTED
             }
             return ApiProfileDraft(
@@ -452,6 +456,26 @@ data class WorkBuddyAccountUiState(
     val checkinMessage: String = "",
 )
 
+data class TraeLoginState(
+    val pickingRealm: Boolean = true,
+    val region: TraeWire.Region? = null,
+    val url: String = "",
+    val reloginProfileId: String? = null,
+    val error: String? = null,
+)
+
+data class TraeAccountUiState(
+    val profileId: String,
+    val region: TraeWire.Region,
+    val nickname: String = "",
+    val uid: String = "",
+    val balance: TraeWire.Balance? = null,
+    val balanceLoading: Boolean = false,
+    val balanceError: String? = null,
+    val checkinBusy: Boolean = false,
+    val checkinMessage: String = "",
+)
+
 /** API 配置页的状态（含已整合的上下文压缩与提示词入口）。 */
 data class ApiConfigState(
     val profiles: List<ApiProfile>,
@@ -465,6 +489,8 @@ data class ApiConfigState(
     val subscriptionLogin: com.zhizhu.zhicode.pi.PiSubscriptionLogin? = null,
     val workBuddyLogin: WorkBuddyLoginState? = null,
     val workBuddyAccount: WorkBuddyAccountUiState? = null,
+    val traeLogin: TraeLoginState? = null,
+    val traeAccount: TraeAccountUiState? = null,
 )
 
 /** 模型目录里的一项。[displayName] 可能与 [id] 相同，界面据此决定要不要重复显示。 */

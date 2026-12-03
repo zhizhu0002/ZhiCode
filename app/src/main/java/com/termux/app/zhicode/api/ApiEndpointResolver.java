@@ -55,7 +55,7 @@ public final class ApiEndpointResolver {
         if (protocol == ApiProtocol.CODEX_RESPONSES || protocol == ApiProtocol.BEDROCK_CONVERSE_STREAM) return "";
         // ZCode 的模型列表由它自己的端点提供（见 ZcodeProvider / ZcodeWire），
         // 不走通用的 /v1/models。拼一个出来只会 404，而现象只是"列表空着"。
-        if (protocol == ApiProtocol.ZCODE || protocol == ApiProtocol.WORKBUDDY) return "";
+        if (protocol == ApiProtocol.ZCODE || protocol == ApiProtocol.WORKBUDDY || protocol == ApiProtocol.TRAE) return "";
         if (protocol == ApiProtocol.GOOGLE_GENERATIVE_AI) {
             String lower = base.toLowerCase(Locale.US);
             if (lower.endsWith("/v1beta") || lower.endsWith("/v1")) return base + "/" + MODELS_PATH;

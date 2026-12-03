@@ -248,6 +248,16 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "以及本地 Loopback 转发网关逻辑，适配融入 ZhiCode 供应商体系与 Keystore 加密存储。详见根 NOTICE 第 12.2 节。",
     ),
     LicenseEntry(
+        name = "@magpie-community/opencode-trae-auth",
+        license = "MIT",
+        version = "0.2.62",
+        group = "功能库",
+        author = "magpie-community contributors",
+        homepage = "https://github.com/magpie-community/plugins/tree/main/packages/trae",
+        detail = "参照其 Trae CN / Trae Global 浏览器 OAuth 登录、ECDSA P-256 设备绑定刷新、模型目录与套餐过滤、" +
+            "额度/签到查询及 llm_utils_chat / SSE 双向协议转换实现，适配接入 ZhiCode。详见根 NOTICE 第 12.3 节。",
+    ),
+    LicenseEntry(
         name = "ZhiCode 自身",
         license = "MIT",
         version = "—",

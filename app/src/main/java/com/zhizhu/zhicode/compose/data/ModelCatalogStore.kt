@@ -3,9 +3,11 @@ package com.zhizhu.zhicode.compose.data
 import android.content.Context
 import com.zhizhu.zhicode.compose.model.ModelOption
 import com.zhizhu.zhicode.compose.model.QuotaRow
+import com.zhizhu.zhicode.trae.TraeAccountManager
 import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
 import com.termux.app.zhicode.api.ModelCatalogClient
 import com.termux.app.zhicode.api.ZcodeProvider
+import com.termux.app.zhicode.api.trae.TraeWire
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.api.zcode.ZcodeWire
 import com.termux.app.zhicode.model.SessionConfig
@@ -30,10 +32,10 @@ internal object ModelCatalogStore {
     /** 用当前生效的 API 配置拉一次模型目录（含 ZCode 的额度）。 */
     fun fetch(context: Context): Result<Catalog> =
         runCatching { ApiSettingsStore(context).load() }.mapCatching { config ->
-            if (config.protocol == WorkBuddyWire.WIRE_NAME) {
-                fetchWorkBuddy(context, config.profileId).getOrThrow()
-            } else {
-                fetchConfig(config).getOrThrow()
+            when (config.protocol) {
+                WorkBuddyWire.WIRE_NAME -> fetchWorkBuddy(context, config.profileId).getOrThrow()
+                TraeWire.WIRE_NAME -> fetchTrae(context, config.profileId).getOrThrow()
+                else -> fetchConfig(config).getOrThrow()
             }
         }
 
@@ -48,6 +50,9 @@ internal object ModelCatalogStore {
     ): Result<Catalog> = runCatching {
         if (protocolWire == WorkBuddyWire.WIRE_NAME) {
             return fetchWorkBuddy(context, profileId)
+        }
+        if (protocolWire == TraeWire.WIRE_NAME) {
+            return fetchTrae(context, profileId)
         }
         val config = SessionConfig().apply {
             protocol = protocolWire
@@ -77,6 +82,24 @@ internal object ModelCatalogStore {
                 displayName = model.name.ifBlank { model.id },
                 summary = summary,
                 presetConfig = WorkBuddyAccountManager.toPiModelConfig(model),
+            )
+        }
+        Catalog(models = models)
+    }
+
+    private fun fetchTrae(context: Context, profileId: String?): Result<Catalog> = runCatching {
+        val id = profileId?.trim().orEmpty()
+        require(id.isNotEmpty()) { "请先完成 Trae 账号登录" }
+        val models = TraeAccountManager.fetchModels(context, id).map { model ->
+            val summary = listOfNotNull(
+                model.id.takeIf { it != model.name },
+                model.rateText.takeIf { it.isNotEmpty() },
+            ).joinToString(" · ").ifBlank { null }
+            ModelOption(
+                id = model.id,
+                displayName = model.name.ifBlank { model.id },
+                summary = summary,
+                presetConfig = TraeAccountManager.toPiModelConfig(model),
             )
         }
         Catalog(models = models)

@@ -20,6 +20,7 @@ enum class PiApiFormat(
     OPENAI_CODEX_RESPONSES("openai-codex-responses", "Codex Responses"),
     ZCODE("zcode", "ZCode", piApi = "anthropic-messages"),
     WORKBUDDY("workbuddy", "WorkBuddy", piApi = "openai-completions"),
+    TRAE("trae", "Trae", piApi = "openai-completions"),
     DEBUG_SCRIPTED("debug-scripted", "调试 · 本地模拟（无网络）", debugOnly = true);
 
     companion object {
@@ -37,6 +38,7 @@ enum class PiApiFormat(
             "openai-codex-responses", "codex-responses" -> OPENAI_CODEX_RESPONSES
             "zcode" -> ZCODE
             "workbuddy" -> WORKBUDDY
+            "trae" -> TRAE
             "debug-scripted" -> DEBUG_SCRIPTED
             else -> OPENAI_RESPONSES
         }

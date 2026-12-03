@@ -189,6 +189,12 @@ interface ZhiPageSet {
             onOpenWorkBuddyBrowser = viewModel::openWorkBuddyBrowser,
             onRefreshWorkBuddyBalance = viewModel::refreshWorkBuddyBalance,
             onCheckinWorkBuddy = viewModel::checkinWorkBuddy,
+            onOpenTraeRealm = viewModel::openTraeRealmPicker,
+            onStartTraeLogin = viewModel::startTraeLogin,
+            onCancelTrae = viewModel::cancelTraeLogin,
+            onOpenTraeBrowser = viewModel::openTraeBrowser,
+            onRefreshTraeBalance = viewModel::refreshTraeBalance,
+            onCheckinTrae = viewModel::checkinTrae,
         )
     }
 

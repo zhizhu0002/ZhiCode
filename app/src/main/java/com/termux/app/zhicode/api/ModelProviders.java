@@ -45,7 +45,7 @@ public final class ModelProviders {
             // 将来再加协议时，编译器会在这里拦住漏改。
             case CODEX_RESPONSES -> new OpenAIResponsesProvider();
             case ZCODE -> new ZcodeProvider();
-            case WORKBUDDY, GOOGLE_GENERATIVE_AI, BEDROCK_CONVERSE_STREAM, MISTRAL_CONVERSATIONS ->
+            case WORKBUDDY, TRAE, GOOGLE_GENERATIVE_AI, BEDROCK_CONVERSE_STREAM, MISTRAL_CONVERSATIONS ->
                 throw new IllegalArgumentException(UNSUPPORTED + wire);
             case DEBUG_SCRIPTED -> debugScripted();
         };
