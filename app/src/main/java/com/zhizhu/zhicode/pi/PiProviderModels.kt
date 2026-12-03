@@ -21,6 +21,7 @@ enum class PiApiFormat(
     ZCODE("zcode", "ZCode", piApi = "anthropic-messages"),
     WORKBUDDY("workbuddy", "WorkBuddy", piApi = "openai-completions"),
     TRAE("trae", "Trae", piApi = "openai-completions"),
+    KILO_FREE("kilo-free", "Kilo", piApi = "openai-completions"),
     DEBUG_SCRIPTED("debug-scripted", "调试 · 本地模拟（无网络）", debugOnly = true);
 
     companion object {
@@ -39,6 +40,7 @@ enum class PiApiFormat(
             "zcode" -> ZCODE
             "workbuddy" -> WORKBUDDY
             "trae" -> TRAE
+            "kilo-free" -> KILO_FREE
             "debug-scripted" -> DEBUG_SCRIPTED
             else -> OPENAI_RESPONSES
         }

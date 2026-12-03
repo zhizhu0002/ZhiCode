@@ -268,6 +268,16 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "Android VectorDrawable，随供应商品牌图标列表分发。详见根 NOTICE 第 12.4 节。",
     ),
     LicenseEntry(
+        name = "dsh-our-free-model",
+        license = "MIT · 未复制源码",
+        version = "—",
+        group = "资源与致谢",
+        author = "Ebony-Vinyl",
+        homepage = "https://github.com/Ebony-Vinyl/dsh-our-free-model",
+        detail = "为 Kilo 公共免费模型目录筛选、强制思考端点兼容及启用风险警告提供方案参考，" +
+            "所有逻辑均独立实现，未复制其源码。详见根 NOTICE 第 12.5 节。",
+    ),
+    LicenseEntry(
         name = "ZhiCode 自身",
         license = "MIT",
         version = "—",

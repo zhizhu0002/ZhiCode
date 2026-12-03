@@ -260,6 +260,7 @@ enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
     ZCODE("ZCode"),
     WORKBUDDY("WorkBuddy", userSelectable = false),
     TRAE("Trae", userSelectable = false),
+    KILO_FREE("Kilo", userSelectable = false),
     DEBUG_SCRIPTED("调试 · 本地模拟（无网络）"),
     ;
 
@@ -277,6 +278,7 @@ enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
         ZCODE -> PiApiFormat.ZCODE
         WORKBUDDY -> PiApiFormat.WORKBUDDY
         TRAE -> PiApiFormat.TRAE
+        KILO_FREE -> PiApiFormat.KILO_FREE
         DEBUG_SCRIPTED -> PiApiFormat.DEBUG_SCRIPTED
     }
 }
@@ -400,6 +402,7 @@ data class ApiProfileDraft(
                 PiApiFormat.ZCODE -> ApiProtocol.ZCODE
                 PiApiFormat.WORKBUDDY -> ApiProtocol.WORKBUDDY
                 PiApiFormat.TRAE -> ApiProtocol.TRAE
+                PiApiFormat.KILO_FREE -> ApiProtocol.KILO_FREE
                 PiApiFormat.DEBUG_SCRIPTED -> ApiProtocol.DEBUG_SCRIPTED
             }
             return ApiProfileDraft(
@@ -491,7 +494,10 @@ data class ApiConfigState(
     val workBuddyAccount: WorkBuddyAccountUiState? = null,
     val traeLogin: TraeLoginState? = null,
     val traeAccount: TraeAccountUiState? = null,
-)
+    val freeModelsBusy: Boolean = false,
+) {
+    val freeModelsEnabled: Boolean get() = profiles.any { it.protocol == ApiProtocol.KILO_FREE }
+}
 
 /** 模型目录里的一项。[displayName] 可能与 [id] 相同，界面据此决定要不要重复显示。 */
 data class ModelOption(
@@ -1104,7 +1110,7 @@ data class SettingsDraft(
             summaryPrompt = summaryPrompt,
             compactPromptHead = compactPromptHead,
         ),
-        settingsDraft = if (keepDraft) this else null,
+        settingsDraft = if (keepDraft) copy(profileName = state.profileName, modelLabel = state.modelLabel) else null,
     )
 }
 

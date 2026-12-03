@@ -5,6 +5,7 @@ import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ApiProfile
 import com.zhizhu.zhicode.compose.model.ApiProfileDraft
 import com.zhizhu.zhicode.compose.model.ApiProtocol
+import com.zhizhu.zhicode.pi.KiloFreeCatalog
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiSubscription
@@ -76,6 +77,21 @@ internal object ApiConfigStore {
         store.saveProfile(profile, "", false)
     }
 
+    /** 保存 Kilo 公共免费模型目录。 */
+    fun saveKiloFree(context: Context, models: List<PiModelConfig>) {
+        val store = ApiSettingsStore(context)
+        val profile = store.getProfile(KiloFreeCatalog.ID) ?: EngineProfile().apply {
+            id = KiloFreeCatalog.ID
+            protocol = KiloFreeCatalog.ID
+            providerKey = KiloFreeCatalog.ID
+            baseUrl = KiloFreeCatalog.BASE_URL
+        }
+        profile.name = KiloFreeCatalog.NAME
+        profile.modelsJson = PiModelConfig.encodeList(models)
+        if (models.none { it.id == profile.defaultModel }) profile.defaultModel = models.first().id
+        store.saveProfile(profile, "", false)
+    }
+
     /** 只改当前生效配置的默认模型（若列表尚无此模型则自动按目录元数据补入）。 */
     fun setDefaultModel(context: Context, model: String): Result<String> = runCatching {
         require(model.isNotBlank()) { "模型名不能为空" }
@@ -141,7 +157,7 @@ internal object ApiConfigStore {
         }
         return ApiProfile(
             id = id,
-            name = name,
+            name = if (uiProto == ApiProtocol.KILO_FREE) KiloFreeCatalog.NAME else name,
             protocol = uiProto,
             baseUrl = baseUrl,
             // 密钥**故意不回填**：界面上不该出现已保存的密钥。
@@ -165,6 +181,7 @@ internal object ApiConfigStore {
         "zcode" -> ApiProtocol.ZCODE
         WorkBuddyWire.WIRE_NAME -> ApiProtocol.WORKBUDDY
         TraeWire.WIRE_NAME -> ApiProtocol.TRAE
+        KiloFreeCatalog.ID -> ApiProtocol.KILO_FREE
         "debug-scripted" -> ApiProtocol.DEBUG_SCRIPTED
         else -> ApiProtocol.OPENAI_RESPONSES
     }
@@ -180,6 +197,7 @@ internal object ApiConfigStore {
         ApiProtocol.ZCODE -> "zcode"
         ApiProtocol.WORKBUDDY -> WorkBuddyWire.WIRE_NAME
         ApiProtocol.TRAE -> TraeWire.WIRE_NAME
+        ApiProtocol.KILO_FREE -> KiloFreeCatalog.ID
         ApiProtocol.DEBUG_SCRIPTED -> "debug-scripted"
     }
 }

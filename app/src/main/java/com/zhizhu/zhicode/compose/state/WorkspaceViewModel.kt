@@ -66,6 +66,7 @@ import com.zhizhu.zhicode.compose.model.AttachBrowserState
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ApiProfile
 import com.zhizhu.zhicode.compose.model.ApiProfileDraft
+import com.zhizhu.zhicode.compose.model.ApiProtocol
 import com.zhizhu.zhicode.compose.model.Attachment
 import com.zhizhu.zhicode.compose.model.ChatAttachment
 import com.zhizhu.zhicode.compose.model.ChatBlock
@@ -93,6 +94,7 @@ import com.zhizhu.zhicode.compose.model.WorkBuddyAccountUiState
 import com.zhizhu.zhicode.compose.model.WorkBuddyLoginState
 import com.zhizhu.zhicode.trae.TraeAccountManager
 import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
+import com.zhizhu.zhicode.pi.KiloFreeCatalog
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiConfigSync
 import com.zhizhu.zhicode.pi.PiModelConfig
@@ -3980,6 +3982,7 @@ class WorkspaceViewModel(
                     profiles = emptyList(),
                     activeId = "",
                     loading = true,
+                    freeModelsBusy = freeModelsJob?.isActive == true,
                     autoCompact = it.settings.autoCompact,
                     autoCompactPercent = it.settings.autoCompactPercent,
                     customSystemPrompt = it.settings.customSystemPrompt,
@@ -3995,6 +3998,7 @@ class WorkspaceViewModel(
                         autoCompact = s.settings.autoCompact,
                         autoCompactPercent = s.settings.autoCompactPercent,
                         customSystemPrompt = s.settings.customSystemPrompt,
+                        freeModelsBusy = current.freeModelsBusy,
                     ) ?: current.copy(loading = false),
                 )
             }
@@ -4006,6 +4010,7 @@ class WorkspaceViewModel(
     }
 
     private var subscriptionJob: Job? = null
+    private var freeModelsJob: Job? = null
     private var subscriptionRun = 0L
     @Volatile private var subscriptionInput: OutputStream? = null
     private var workBuddyLoginJob: Job? = null
@@ -4019,6 +4024,43 @@ class WorkspaceViewModel(
         cancelWorkBuddyLogin()
         cancelTraeLogin()
         _state.update { it.copy(apiConfig = null) }
+    }
+
+    /** 启用、刷新或关闭 Kilo 公共免费模型。 */
+    fun updateFreeModels(enabled: Boolean) {
+        if (freeModelsJob?.isActive == true) return
+        _state.update { it.copy(apiConfig = it.apiConfig?.copy(freeModelsBusy = true)) }
+        freeModelsJob = viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val result = runCatching {
+                if (enabled) {
+                    val models = KiloFreeCatalog.fetch()
+                    check(models.isNotEmpty()) { "Kilo 暂无可用的免费模型" }
+                    ApiConfigStore.saveKiloFree(app, models)
+                } else {
+                    ApiConfigStore.delete(app, KiloFreeCatalog.ID).getOrThrow()
+                }
+            }
+            val stored = ApiConfigStore.read(app)
+            _state.update { s ->
+                s.copy(
+                    apiConfig = s.apiConfig?.copy(
+                        profiles = stored.profiles,
+                        activeId = stored.activeId,
+                        freeModelsBusy = false,
+                    ),
+                    message = result.fold(
+                        onSuccess = { if (enabled) "免费模型已就绪" else "免费模型已关闭" },
+                        onFailure = { "免费模型设置失败：${it.message ?: "未知原因"}" },
+                    ),
+                    messageIsError = result.isFailure,
+                )
+            }
+            if (result.isSuccess) {
+                syncActiveProfile()
+                refreshModelPickerProfiles()
+            }
+        }
     }
 
     fun startPiSubscriptionLogin(provider: PiSubscription) {
@@ -4604,6 +4646,7 @@ class WorkspaceViewModel(
                     profiles = emptyList(),
                     activeId = "",
                     loading = true,
+                    freeModelsBusy = freeModelsJob?.isActive == true,
                     autoCompact = it.settings.autoCompact,
                     autoCompactPercent = it.settings.autoCompactPercent,
                     customSystemPrompt = it.settings.customSystemPrompt,
@@ -4617,14 +4660,16 @@ class WorkspaceViewModel(
                     ?: cfg.profiles.firstOrNull { it.id == cfg.activeId }
                     ?: cfg.profiles.firstOrNull()
             }
+            val editable = active?.takeUnless { it.protocol == ApiProtocol.KILO_FREE }
             _state.update { s ->
                 val current = s.apiConfig ?: return@update s
                 s.copy(
                     apiConfig = loaded?.copy(
-                        form = active?.let { ApiProfileDraft.from(it) } ?: ApiProfileDraft.blank(),
+                        form = if (active == null) ApiProfileDraft.blank() else editable?.let { ApiProfileDraft.from(it) },
                         autoCompact = s.settings.autoCompact,
                         autoCompactPercent = s.settings.autoCompactPercent,
                         customSystemPrompt = s.settings.customSystemPrompt,
+                        freeModelsBusy = current.freeModelsBusy,
                     ) ?: current.copy(loading = false),
                 )
             }
@@ -4877,6 +4922,7 @@ class WorkspaceViewModel(
                     com.zhizhu.zhicode.compose.model.ApiProtocol.ZCODE -> "zcode"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.WORKBUDDY -> WorkBuddyWire.WIRE_NAME
                     com.zhizhu.zhicode.compose.model.ApiProtocol.TRAE -> TraeWire.WIRE_NAME
+                    ApiProtocol.KILO_FREE -> KiloFreeCatalog.ID
                     com.zhizhu.zhicode.compose.model.ApiProtocol.DEBUG_SCRIPTED -> "debug-scripted"
                 },
                 baseUrl = draft.baseUrl,
@@ -5832,9 +5878,6 @@ class WorkspaceViewModel(
         }
     }
 
-    private fun configuredModelIdOrNull(label: String): String? =
-        label.trim().takeIf { it.isNotEmpty() && it != UNSET_MODEL_LABEL }
-
     /** 把当前生效的 API 配置同步到界面摘要，并让引擎重新读取。 */
     private fun syncActiveProfile() {
         val config = ApiConfigStore.read(getApplication())
@@ -5858,14 +5901,6 @@ class WorkspaceViewModel(
         selectedEffort: EffortLevel = effort,
         keepProfileScope: Boolean = selectedModelId != null,
     ): WorkspaceUiState {
-        val activeModelId = selectedModelId?.let(::configuredModelIdOrNull) ?: profile?.model.orEmpty()
-        val activeModelCfg = profile?.resolveModel(activeModelId)
-            ?: activeModelId.takeIf { it.isNotBlank() }?.let { id ->
-                PiCatalogAndPresets.inferModelConfig(id, id, profile?.protocol?.toPiFormat() ?: com.zhizhu.zhicode.pi.PiApiFormat.OPENAI_COMPLETIONS)
-            }
-        val supported = resolveSupportedThinkingLevels(activeModelCfg).map { it.toUiEffort() }
-        val clampedEffort = clampThinkingLevel(activeModelCfg, selectedEffort.toPiLevel()).toUiEffort()
-        val window = activeModelCfg?.contextWindow ?: contextWindow
         val hasKey = when {
             profile == null -> false
             profile.subscription != null -> PiSubscriptionRuntime.signedIn(profile.subscription)
@@ -5873,28 +5908,20 @@ class WorkspaceViewModel(
                 runCatching { WorkBuddyAccountManager.loadCredential(getApplication(), profile.id) != null }.getOrDefault(false)
             profile.protocol == com.zhizhu.zhicode.compose.model.ApiProtocol.TRAE ->
                 runCatching { TraeAccountManager.loadCredential(getApplication(), profile.id) != null }.getOrDefault(false)
+            profile.protocol == ApiProtocol.KILO_FREE -> true
             else -> runCatching {
                 !ApiSettingsStore(getApplication()).resolveProfile(profile.id, null)?.apiKey.isNullOrBlank()
             }.getOrDefault(false)
         }
-        return copy(
-            profileName = profile?.name ?: "未配置",
-            modelProfileId = profile?.id?.takeIf { keepProfileScope },
-            modelLabel = activeModelId.ifBlank { UNSET_MODEL_LABEL },
+        return applyResolvedActiveModel(
+            state = this,
+            profile = profile,
+            selectedModelId = selectedModelId,
+            selectedEffort = selectedEffort,
+            keepProfileScope = keepProfileScope,
             apiKeyConfigured = hasKey,
-            contextWindow = window,
-            availableEfforts = supported,
-            effort = clampedEffort,
-            settingsDraft = settingsDraft?.copy(
-                contextWindow = window,
-                availableEfforts = supported,
-                effort = clampedEffort,
-            ),
         )
     }
-
-    private fun PiThinkingLevel.toUiEffort(): EffortLevel =
-        EffortLevel.entries.firstOrNull { it.wire == id } ?: EffortLevel.HIGH
 
     private fun appendInfo(title: String, body: String) {
         _state.update {
@@ -6998,6 +7025,8 @@ class WorkspaceViewModel(
                     availableEfforts = modelState.availableEfforts,
                     contextWindow = modelState.contextWindow,
                     settingsDraft = it.settingsDraft?.copy(
+                        profileName = modelState.profileName,
+                        modelLabel = modelState.modelLabel,
                         effort = modelState.effort,
                         availableEfforts = modelState.availableEfforts,
                         contextWindow = modelState.contextWindow,
@@ -8693,6 +8722,55 @@ class WorkspaceViewModel(
         /** 文本附件（技能）拼进提示词的长度上限，与原版一致。 */
 
         private const val UNSET_MODEL_LABEL = "未设置"
+
+        private fun configuredModelIdOrNull(label: String): String? =
+            label.trim().takeIf { it.isNotEmpty() && it != UNSET_MODEL_LABEL }
+
+        private fun PiThinkingLevel.toUiEffort(): EffortLevel =
+            EffortLevel.entries.firstOrNull { it.wire == id } ?: EffortLevel.HIGH
+
+        /** 同步当前供应商与模型到界面状态及已打开的设置草稿。 */
+        internal fun applyResolvedActiveModel(
+            state: WorkspaceUiState,
+            profile: ApiProfile?,
+            selectedModelId: String? = null,
+            selectedEffort: EffortLevel = state.effort,
+            keepProfileScope: Boolean = selectedModelId != null,
+            apiKeyConfigured: Boolean = state.apiKeyConfigured,
+        ): WorkspaceUiState {
+            val activeModelId = selectedModelId?.let(::configuredModelIdOrNull)
+                ?.takeIf { profile?.protocol != ApiProtocol.KILO_FREE || profile.resolveModel(it) != null }
+                ?: profile?.model.orEmpty()
+            val activeModelCfg = profile?.resolveModel(activeModelId)
+                ?: activeModelId.takeIf { it.isNotBlank() }?.let { id ->
+                    PiCatalogAndPresets.inferModelConfig(
+                        id,
+                        id,
+                        profile?.protocol?.toPiFormat() ?: com.zhizhu.zhicode.pi.PiApiFormat.OPENAI_COMPLETIONS,
+                    )
+                }
+            val supported = resolveSupportedThinkingLevels(activeModelCfg).map { it.toUiEffort() }
+            val clampedEffort = clampThinkingLevel(activeModelCfg, selectedEffort.toPiLevel()).toUiEffort()
+            val window = activeModelCfg?.contextWindow ?: state.contextWindow
+            val nextProfileName = profile?.name ?: "未配置"
+            val nextModelLabel = activeModelId.ifBlank { UNSET_MODEL_LABEL }
+            return state.copy(
+                profileName = nextProfileName,
+                modelProfileId = profile?.id?.takeIf { keepProfileScope },
+                modelLabel = nextModelLabel,
+                apiKeyConfigured = apiKeyConfigured,
+                contextWindow = window,
+                availableEfforts = supported,
+                effort = clampedEffort,
+                settingsDraft = state.settingsDraft?.copy(
+                    profileName = nextProfileName,
+                    modelLabel = nextModelLabel,
+                    contextWindow = window,
+                    availableEfforts = supported,
+                    effort = clampedEffort,
+                ),
+            )
+        }
 
         /** `/init` 的指令**搬走了**。 */
 

@@ -3,6 +3,7 @@ package com.zhizhu.zhicode.compose.data
 import android.content.Context
 import com.zhizhu.zhicode.compose.model.ModelOption
 import com.zhizhu.zhicode.compose.model.QuotaRow
+import com.zhizhu.zhicode.pi.KiloFreeCatalog
 import com.zhizhu.zhicode.trae.TraeAccountManager
 import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
 import com.termux.app.zhicode.api.ModelCatalogClient
@@ -35,6 +36,9 @@ internal object ModelCatalogStore {
             when (config.protocol) {
                 WorkBuddyWire.WIRE_NAME -> fetchWorkBuddy(context, config.profileId).getOrThrow()
                 TraeWire.WIRE_NAME -> fetchTrae(context, config.profileId).getOrThrow()
+                KiloFreeCatalog.ID -> Catalog(models = KiloFreeCatalog.fetch().map {
+                    ModelOption(it.id, it.name, presetConfig = it)
+                })
                 else -> fetchConfig(config).getOrThrow()
             }
         }

@@ -274,6 +274,7 @@ internal object PiConfigSync {
         format: PiApiFormat,
     ): List<PiModelConfig> {
         val decoded = PiModelConfig.decodeList(profile.modelsJson).toMutableList()
+        if (format == PiApiFormat.KILO_FREE) return decoded
         val primaryId = (activeConfig?.model ?: profile.defaultModel).orEmpty().trim()
         if (decoded.isEmpty() && primaryId.isNotEmpty()) {
             val inferred = PiCatalogAndPresets.inferModelConfig(
@@ -322,7 +323,7 @@ internal object PiConfigSync {
             apiKey = config.apiKey.orEmpty().trim(),
             extraHeaders = config.extraHeaders.orEmpty(),
             compatJson = "",
-            models = listOf(inferred),
+            models = if (format == PiApiFormat.KILO_FREE) emptyList() else listOf(inferred),
             envVarName = "ZHICODE_API_KEY",
         )
     }
@@ -375,6 +376,7 @@ internal object PiConfigSync {
         val activeApiKey = when {
             WorkBuddyWire.WIRE_NAME.equals(config.protocol, ignoreCase = true) -> workBuddyBridgeSecret
             TraeWire.WIRE_NAME.equals(config.protocol, ignoreCase = true) -> traeBridgeSecret
+            KiloFreeCatalog.ID.equals(config.protocol, ignoreCase = true) -> ""
             else -> (config.apiKey ?: "").trim()
         }
         val env = linkedMapOf(
@@ -389,6 +391,7 @@ internal object PiConfigSync {
             val value = when (snapshot.api) {
                 PiApiFormat.WORKBUDDY -> workBuddyBridgeSecret
                 PiApiFormat.TRAE -> traeBridgeSecret
+                PiApiFormat.KILO_FREE -> ""
                 else -> snapshot.apiKey
             }
             if (snapshot.envVarName.isNotBlank() && value.isNotBlank()) {
@@ -411,12 +414,13 @@ internal object PiConfigSync {
     ): JSONObject {
         val providers = JSONObject()
         for (snapshot in snapshots) {
-            if (snapshot.subscription != null) continue
+            if (snapshot.subscription != null || (snapshot.api == PiApiFormat.KILO_FREE && snapshot.models.isEmpty())) continue
             val resolvedBaseUrl = when (snapshot.api) {
                 PiApiFormat.WORKBUDDY ->
                     workBuddyBaseUrl?.invoke(snapshot) ?: resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
                 PiApiFormat.TRAE ->
                     traeBaseUrl?.invoke(snapshot) ?: resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
+                PiApiFormat.KILO_FREE -> KiloFreeCatalog.BASE_URL
                 else -> resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
             }
             val headers = JSONObject()
@@ -431,7 +435,7 @@ internal object PiConfigSync {
                 for ((k, v) in zHeaders) {
                     if (k.lowercase() !in skip && v.isNotBlank()) headers.put(k, v)
                 }
-            } else {
+            } else if (snapshot.api != PiApiFormat.KILO_FREE) {
                 for ((k, v) in parseExtraHeaders(snapshot.extraHeaders)) {
                     headers.put(k, v)
                 }
@@ -462,9 +466,9 @@ internal object PiConfigSync {
             val provider = JSONObject()
                 .put("name", snapshot.name)
                 .put("baseUrl", resolvedBaseUrl)
-                .put("apiKey", "\$${snapshot.envVarName}")
+                .put("apiKey", if (snapshot.api == PiApiFormat.KILO_FREE) KiloFreeCatalog.PI_KEY_PLACEHOLDER else "\$${snapshot.envVarName}")
                 .put("api", snapshot.api.piApi)
-                .put("authHeader", snapshot.api == PiApiFormat.ZCODE)
+                .put("authHeader", snapshot.api == PiApiFormat.ZCODE || snapshot.api == PiApiFormat.KILO_FREE)
                 .put("models", modelsArr)
             if (headers.length() > 0) provider.put("headers", headers)
             if (compat.length() > 0) provider.put("compat", compat)
@@ -538,6 +542,7 @@ internal object PiConfigSync {
             PiApiFormat.MISTRAL_CONVERSATIONS -> stripped
             PiApiFormat.OPENAI_COMPLETIONS,
             PiApiFormat.WORKBUDDY,
+            PiApiFormat.KILO_FREE,
             PiApiFormat.TRAE -> {
                 var base = stripped
                 if (base.endsWith("/chat/completions", ignoreCase = true)) {

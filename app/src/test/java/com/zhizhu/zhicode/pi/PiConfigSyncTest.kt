@@ -282,6 +282,43 @@ class PiConfigSyncTest {
     }
 
     @Test
+    fun kiloFreeUsesPublicGatewayAnonymouslyAndPreservesOffDisablingMap() {
+        val liquid = PiModelConfig(
+            id = "liquid/lfm-3-1.7b:free",
+            reasoning = true,
+            thinkingLevelMap = mapOf(PiThinkingLevel.OFF to null),
+        )
+        val snapshot = PiConfigSync.PiProviderSnapshot(
+            profileId = KiloFreeCatalog.ID,
+            key = KiloFreeCatalog.ID,
+            name = KiloFreeCatalog.NAME,
+            api = PiApiFormat.fromWire(KiloFreeCatalog.ID),
+            baseUrl = "https://example.invalid",
+            apiKey = "stored-key",
+            extraHeaders = """{"Authorization":"Bearer stored-key"}""",
+            compatJson = "",
+            models = listOf(PiModelConfig("openrouter/free", reasoning = false), liquid),
+            envVarName = "ZHICODE_KEY_0",
+        )
+        val config = SessionConfig().apply { protocol = KiloFreeCatalog.ID; apiKey = "stored-key" }
+        val modelConfig = PiConfigSync.buildMultiProviderModelsJson(listOf(snapshot))
+            .getJSONObject("providers").getJSONObject(KiloFreeCatalog.ID)
+        val env = PiConfigSync.buildProcessEnv(config, "default", listOf(snapshot))
+
+        assertEquals(KiloFreeCatalog.BASE_URL, modelConfig.getString("baseUrl"))
+        assertEquals("openai-completions", modelConfig.getString("api"))
+        assertEquals(KiloFreeCatalog.PI_KEY_PLACEHOLDER, modelConfig.getString("apiKey"))
+        assertTrue(modelConfig.getBoolean("authHeader"))
+        assertFalse(modelConfig.has("headers"))
+        val modelsArr = modelConfig.getJSONArray("models")
+        assertEquals("openrouter/free", modelsArr.getJSONObject(0).getString("id"))
+        assertTrue(modelsArr.getJSONObject(1).getJSONObject("thinkingLevelMap").isNull("off"))
+        assertFalse(env.containsKey("ZHICODE_KEY_0"))
+        assertEquals("", env["ZHICODE_API_KEY"])
+        assertEquals(0, PiConfigSync.buildModelsJson(config).getJSONObject("providers").length())
+    }
+
+    @Test
     fun resolveActiveApiFormat_tracksSelectedProviderRatherThanUnusedSavedProfiles() {
         val openai = PiConfigSync.PiProviderSnapshot(
             profileId = "openai-1",
