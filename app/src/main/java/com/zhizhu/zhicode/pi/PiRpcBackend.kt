@@ -102,7 +102,7 @@ internal class PiRpcBackend(
         fun onPlanApprovalRequest(requestId: String, body: String, revision: Int, path: String) {}
         fun onPlanWorkflowSynced(state: PlanWorkflowState) {}
         fun onAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {}
-        fun onResponseRetry()
+        fun onResponseRetry(status: String)
         fun onUsage(inputTokens: Long, outputTokens: Long)
         fun onContextStats(stats: ContextStats) {}
         fun onStatus(status: String)
@@ -186,8 +186,7 @@ internal class PiRpcBackend(
     @Volatile
     private var lastMeasuredContextTokens: Long = -1L
 
-    @Volatile
-    private var sawTurnError: Boolean = false
+    private val modelOutcome = PiModelOutcome()
 
     @Volatile
     private var turnStartedAtElapsedMs: Long = 0L
@@ -312,7 +311,7 @@ internal class PiRpcBackend(
             return
         }
 
-        sawTurnError = false
+        modelOutcome.reset()
         lastAssistantDurationMs = -1L
         turnStartedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
         clearPendingAssistant()
@@ -1045,17 +1044,11 @@ internal class PiRpcBackend(
                 statsAccumulator.onAutoRetryStart()
                 val attempt = event.optInt("attempt", 1)
                 val maxAttempts = event.optInt("maxAttempts", 0)
-                val retryHint = if (maxAttempts > 0) "请求重试中（$attempt/$maxAttempts）…" else "请求失败，正在重试…"
-                sink.onStatus(retryHint)
-                sink.onResponseRetry()
+                sink.onResponseRetry(modelOutcome.retryStarted(attempt, maxAttempts, event.optString("errorMessage", "")))
             }
             "auto_retry_end" -> {
-                if (event.optBoolean("success", false)) {
-                    sink.onStatus("")
-                } else {
-                    val finalErr = event.optString("finalError", "").ifBlank { event.optString("error", "") }
-                    if (finalErr.isNotBlank()) sink.onError(finalErr, null)
-                }
+                val finalErr = event.optString("finalError", "").ifBlank { event.optString("error", "") }
+                modelOutcome.retryEnded(event.optBoolean("success", false), finalErr)
             }
             "compaction_start" -> sink.onStatus("正在压缩上下文…")
             "compaction_end" -> {
@@ -1174,6 +1167,9 @@ internal class PiRpcBackend(
         lastStatsEmitElapsedMs = android.os.SystemClock.elapsedRealtime()
         sink.onContextStats(statsAccumulator.snapshot())
         if (message.optString("role", "") != "assistant") return
+        val stopReason = message.optString("stopReason", "")
+        modelOutcome.assistantEnded(stopReason, message.optString("errorMessage", ""))
+        if (stopReason == "error") return
 
         val usage = message.optJSONObject("usage")
         if (usage != null) {
@@ -1250,13 +1246,6 @@ internal class PiRpcBackend(
             if (blocksJson.length() > 0) {
                 persistOnStore { s -> s.appendMessage("assistant", blocksJson) }
             }
-        }
-
-        val stopReason = message.optString("stopReason", "")
-        if (stopReason == "error") {
-            sawTurnError = true
-            val errMsg = message.optString("errorMessage", "").ifBlank { "模型请求失败" }
-            sink.onError(errMsg, null)
         }
     }
 
@@ -1465,6 +1454,8 @@ internal class PiRpcBackend(
     }
 
     private fun handleAgentSettled(event: JSONObject) {
+        val aborted = event.optBoolean("aborted", false)
+        val failure = modelOutcome.settled(aborted)
         hostToolCalls.endTurn()
         cancelPendingUiInputs()
         busyFlag.set(false)
@@ -1488,8 +1479,9 @@ internal class PiRpcBackend(
                 if (sf.isNotEmpty()) persistOnStore { store -> recordPiSessionFile(sf, store) }
             }
         }
-        val aborted = event.optBoolean("aborted", false)
-        if (!sawTurnError) {
+        if (failure != null) {
+            sink.onError(failure, null)
+        } else {
             sink.onTurnComplete(if (aborted) "aborted" else "end_turn")
         }
     }

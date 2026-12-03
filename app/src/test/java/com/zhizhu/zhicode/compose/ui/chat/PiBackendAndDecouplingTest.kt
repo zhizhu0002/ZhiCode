@@ -72,4 +72,13 @@ class PiBackendAndDecouplingTest {
         val messageEnd = backend.substringAfter("private fun handleMessageEnd(").substringBefore("private fun handleToolExecutionStart(")
         assertTrue(messageEnd.contains("sink.onThinkingEnd("))
     }
+
+    @Test
+    fun `pi defers assistant errors until the agent is settled`() {
+        val backend = File(rootDir(), "java/com/zhizhu/zhicode/pi/PiRpcBackend.kt").readText()
+        val messageEnd = backend.substringAfter("private fun handleMessageEnd(").substringBefore("private fun handleToolStart(")
+        assertFalse(messageEnd.contains("sink.onError("))
+        val settled = backend.substringAfter("private fun handleAgentSettled(").substringBefore("// ------")
+        assertTrue(settled.contains("sink.onError("))
+    }
 }

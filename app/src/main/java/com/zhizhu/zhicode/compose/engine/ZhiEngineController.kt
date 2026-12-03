@@ -142,7 +142,7 @@ interface EngineEvents {
     fun onEngineTasksChanged(tasks: List<AgentTask>)
     fun onEngineProjectDirectoryChanged(directory: String)
     fun onEngineInterruptedBySteering()
-    fun onEngineResponseRetry()
+    fun onEngineResponseRetry(status: String?)
     fun onEngineUsage(inputTokens: Long, outputTokens: Long)
     fun onEngineContextStats(stats: ContextStats) {}
     fun onEngineAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {}
@@ -410,8 +410,8 @@ internal class ZhiEngineController(
             }
         }
 
-        override fun onResponseRetry() {
-            this@ZhiEngineController.onResponseRetry()
+        override fun onResponseRetry(status: String) {
+            this@ZhiEngineController.onResponseRetry(status)
         }
 
 
@@ -1171,11 +1171,13 @@ internal class ZhiEngineController(
         }
     }
 
-    override fun onResponseRetry() {
+    override fun onResponseRetry() = onResponseRetry(null)
+
+    private fun onResponseRetry(status: String?) {
         val gen = generation
         onMainForGeneration(gen) {
             clearStreamBuffers(resetStep = true)
-            events.onEngineResponseRetry()
+            events.onEngineResponseRetry(status)
         }
     }
 
