@@ -44,8 +44,11 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +92,7 @@ import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -319,17 +322,25 @@ internal fun ProviderField(
     useLabelAsPlaceholder: Boolean = true,
     modifier: Modifier = Modifier,
     secret: Boolean = false,
+    keyboardType: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
 ) {
+    val keyboardOptions = KeyboardOptions(keyboardType = keyboardType)
     if (useExpressiveComponents()) {
         OutlinedTextField(
             value = value, onValueChange = onValueChange, modifier = modifier,
             label = if (label.isNotEmpty() && !useLabelAsPlaceholder) ({ Text(label) }) else null,
             placeholder = if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
             singleLine = singleLine, minLines = minLines,
+            keyboardOptions = keyboardOptions,
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         )
     } else {
-        ZhiTextField(value, onValueChange, modifier, label = label, singleLine = singleLine, minLines = minLines, useLabelAsPlaceholder = useLabelAsPlaceholder)
+        ZhiTextField(
+            value, onValueChange, modifier, label = label,
+            singleLine = singleLine, minLines = minLines, useLabelAsPlaceholder = useLabelAsPlaceholder,
+            keyboardOptions = keyboardOptions,
+            outputTransformation = if (secret) OutputTransformation { replace(0, length, "•".repeat(length)) } else null,
+        )
     }
 }
 
@@ -613,7 +624,7 @@ internal fun ProviderUnsavedChangesDialog(
     }
     var shown by remember { mutableStateOf(visible) }
     if (visible) shown = true
-    OverlayDialog(
+    WindowDialog(
         show = visible,
         onDismissRequest = onContinueEditing,
         largeScreen = true,
@@ -621,7 +632,7 @@ internal fun ProviderUnsavedChangesDialog(
         outsideMargin = DialogWideOutsideMargin,
         insideMargin = DialogWideInsideMargin,
     ) {
-        if (!shown) return@OverlayDialog
+        if (!shown) return@WindowDialog
         DialogShell(
             title = "保存供应商更改",
             actions = {

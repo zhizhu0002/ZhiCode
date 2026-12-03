@@ -6,6 +6,7 @@ import com.zhizhu.zhicode.compose.model.QuotaRow
 import com.termux.app.zhicode.api.ModelCatalogClient
 import com.termux.app.zhicode.api.ZcodeProvider
 import com.termux.app.zhicode.api.zcode.ZcodeWire
+import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.storage.ApiSettingsStore
 
 internal object ModelCatalogStore {
@@ -37,16 +38,16 @@ internal object ModelCatalogStore {
         rawApiKey: String,
         extraHeaders: String,
     ): Result<Catalog> = runCatching {
-        val store = ApiSettingsStore(context)
-        val config = store.load()
-        config.protocol = protocolWire
-        config.baseUrl = baseUrl.trim()
-        config.extraHeaders = extraHeaders.trim()
-        if (rawApiKey.isNotBlank()) {
-            config.apiKey = rawApiKey.trim()
-        } else if (!profileId.isNullOrBlank()) {
-            val saved = store.getProfiles().firstOrNull { it.id == profileId }
-            if (saved != null) config.apiKey = store.apiKeyForProfile(saved)
+        val config = SessionConfig().apply {
+            protocol = protocolWire
+            this.baseUrl = baseUrl.trim()
+            this.extraHeaders = extraHeaders.trim()
+            apiKey = rawApiKey.trim()
+            if (apiKey.isEmpty() && !profileId.isNullOrBlank()) {
+                val store = ApiSettingsStore(context)
+                val saved = store.getProfiles().firstOrNull { it.id == profileId }
+                if (saved != null) apiKey = store.apiKeyForProfile(saved)
+            }
         }
         return fetchConfig(config)
     }

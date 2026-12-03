@@ -630,6 +630,7 @@ fun ZhiTextField(
     interactionSource: MutableInteractionSource? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    outputTransformation: androidx.compose.foundation.text.input.OutputTransformation? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val fieldState = remember { TextFieldState(value) }
@@ -674,6 +675,7 @@ fun ZhiTextField(
         trailingIcon = trailingIcon,
         interactionSource = interactionSource,
         cursorBrush = cursorBrush,
+        outputTransformation = outputTransformation,
     )
 }
 
