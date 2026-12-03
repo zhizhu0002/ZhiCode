@@ -2,8 +2,8 @@ package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
 
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
+import com.zhizhu.zhicode.compose.ui.core.ContextProgressRing
 import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -48,8 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
@@ -618,35 +616,6 @@ private val AttachmentChipWidth = 160.dp
 
 /** 底排「发送 / 停止」两个动作键的边长。 */
 private val ComposerActionSize = 30.dp
-
-@Composable
-internal fun ContextProgressRing(
-    fraction: Float,
-    ringSize: Dp,
-    strokeWidth: Dp,
-    accentColor: Color,
-    trackColor: Color,
-) {
-    Canvas(modifier = Modifier.size(ringSize)) {
-        val stroke = strokeWidth.toPx()
-        drawArc(
-            color = trackColor,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            style = Stroke(width = stroke),
-        )
-        if (fraction > 0f) {
-            drawArc(
-                color = accentColor,
-                startAngle = -90f,
-                sweepAngle = 360f * fraction,
-                useCenter = false,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-    }
-}
 
 @Composable
 private fun ContextUsageRingBadge(

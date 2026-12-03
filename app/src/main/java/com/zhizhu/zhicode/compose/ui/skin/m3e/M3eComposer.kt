@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -64,8 +63,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
@@ -89,6 +86,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import com.zhizhu.zhicode.compose.ui.ZhiPendingImageChip
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
+import com.zhizhu.zhicode.compose.ui.core.ContextProgressRing
 import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ComposerPickerAnchor
@@ -900,36 +898,6 @@ private fun M3eAttachMenu(items: List<ZhiMenuItem>) {
 
 // ---------------------------------------------------------------- 上下文
 
-/** 上下文占用环。 */
-@Composable
-private fun M3eContextProgressRing(
-    fraction: Float,
-    ringSize: Dp,
-    strokeWidth: Dp,
-    accentColor: Color,
-    trackColor: Color,
-) {
-    Canvas(modifier = Modifier.size(ringSize)) {
-        val stroke = strokeWidth.toPx()
-        drawArc(
-            color = trackColor,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            style = Stroke(width = stroke),
-        )
-        if (fraction > 0f) {
-            drawArc(
-                color = accentColor,
-                startAngle = -90f,
-                sweepAngle = 360f * fraction,
-                useCenter = false,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-    }
-}
-
 @Composable
 private fun M3eContextUsageRingBadge(
     tokens: Int,
@@ -958,7 +926,7 @@ private fun M3eContextUsageRingBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        M3eContextProgressRing(
+        ContextProgressRing(
             fraction = fraction,
             ringSize = 16.dp,
             strokeWidth = 2.dp,
@@ -1016,7 +984,7 @@ private fun M3eContextDetailsDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                M3eContextProgressRing(
+                ContextProgressRing(
                     fraction = fraction,
                     ringSize = 24.dp,
                     strokeWidth = 3.dp,
