@@ -79,7 +79,8 @@ import com.zhizhu.zhicode.compose.ui.core.OutputLines
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
 import com.zhizhu.zhicode.compose.ui.core.formatElapsed
-import com.zhizhu.zhicode.compose.ui.core.isFileDiff
+import com.zhizhu.zhicode.compose.ui.core.hasDetails
+import com.zhizhu.zhicode.compose.ui.core.toolOutputSections
 import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
 import com.zhizhu.zhicode.compose.ui.core.rememberRunningClock
 import com.zhizhu.zhicode.compose.ui.core.runningToolLabel
@@ -417,8 +418,7 @@ private fun ClaudeToolRow(
 ) {
     val tokens = LocalSkinTokens.current
     val isCommand = activity.kind == ToolKind.COMMAND
-    val hasDiff = activity.diff.isNotBlank()
-    val isFileDiff = remember(activity.toolName, activity.output) { activity.isFileDiff() }
+    val sections = remember(activity) { toolOutputSections(activity) }
     val commandLine = if (activity.expanded && activity.command.isNotBlank()) activity.command else activity.summary
     val collapsedSummary = remember(
         activity.kind,
@@ -433,9 +433,9 @@ private fun ClaudeToolRow(
     }
     val menuFlags = ToolActions.flags(
         kind = activity.kind,
-        summary = activity.summary,
-        output = activity.output,
-        isFileDiff = isFileDiff || hasDiff,
+        command = activity.command.ifBlank { activity.summary },
+        output = sections.output,
+        diff = sections.diff,
         completed = activity.completed,
         expanded = activity.expanded,
     )
@@ -444,7 +444,7 @@ private fun ClaudeToolRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(tokens.innerCorner))
-            .clickable(enabled = activity.completed, onClick = onToggle)
+            .clickable(enabled = activity.completed && activity.hasDetails, onClick = onToggle)
             .padding(vertical = 2.dp)
             .clipToBounds()
             .then(
@@ -585,20 +585,14 @@ private fun ClaudeToolRow(
                                 onOpen = onImageOpen,
                             )
                         }
-                        val diffText = if (hasDiff) activity.diff else if (isFileDiff) activity.output else ""
-                        if (diffText.isNotBlank()) {
+                        if (sections.diff.isNotBlank()) {
                             TerminalWell(verticalPadding = 4.dp, horizontalPadding = 0.dp) {
-                                DiffLines(diffText)
+                                DiffLines(sections.diff)
                             }
                         }
-                        val redundantEditOutput = !activity.failed &&
-                            diffText.isNotBlank() &&
-                            (diffText == activity.output ||
-                                (activity.kind == ToolKind.EDIT &&
-                                    (isFileDiff || activity.output.length < 180)))
-                        if (activity.output.isNotBlank() && !redundantEditOutput) {
+                        if (sections.output.isNotBlank()) {
                             TerminalWell {
-                                OutputLines(activity.output)
+                                OutputLines(sections.output)
                             }
                         }
                     }

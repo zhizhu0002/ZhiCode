@@ -2,6 +2,7 @@ package com.zhizhu.zhicode.compose.engine
 
 import android.os.SystemClock
 import com.zhizhu.zhicode.compose.model.ToolKind
+import com.zhizhu.zhicode.compose.model.looksLikeToolDiff
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -56,40 +57,10 @@ internal object ToolText {
 
     fun isFileDiff(name: String?, output: String): Boolean {
         val tool = name?.lowercase(Locale.US) ?: return false
-        val writesFile = tool == "write" || tool == "edit" || tool == "multiedit" || tool == "delete"
-        if (!writesFile) return false
-        if (output.isEmpty()) return false
-
-        var sawMinus = false
-        var sawPlus = false
-        var start = 0
-        val n = output.length
-        while (start <= n) {
-            var end = output.indexOf('\n', start)
-            if (end < 0) end = n
-            when {
-                startsWithAt(output, start, end, "@@") -> return true
-                startsWithAt(output, start, end, "--- ") -> sawMinus = true
-                startsWithAt(output, start, end, "+++ ") -> sawPlus = true
-                isNumberedDiffLine(output, start, end, '+') ||
-                    isNumberedDiffLine(output, start, end, '-') -> return true
-            }
-            if (end >= n) break
-            start = end + 1
+        return when (tool) {
+            "write", "edit", "multiedit", "delete" -> looksLikeToolDiff(output)
+            else -> false
         }
-        return sawMinus && sawPlus
-    }
-
-    private fun isNumberedDiffLine(text: String, start: Int, end: Int, sign: Char): Boolean {
-        if (end - start < 3 || text[start] != sign) return false
-        var i = start + 1
-        while (i < end && text[i] == ' ') i++
-        var digits = 0
-        while (i < end && text[i].isDigit()) {
-            digits++
-            i++
-        }
-        return digits > 0 && (i == end || text[i] == ' ')
     }
 
     /** 跨引擎大小写兼容的工具分类。 */
@@ -99,15 +70,6 @@ internal object ToolText {
         "edit", "multiedit", "write", "move", "delete", "mkdir", "copy" -> ToolKind.EDIT
         "bash", "androidshell", "root", "shizuku", "bashtool" -> ToolKind.COMMAND
         else -> ToolKind.OTHER
-    }
-
-    /** 区间 `[start, end)` 是否以 [prefix] 开头。 */
-    private fun startsWithAt(text: String, start: Int, end: Int, prefix: String): Boolean {
-        if (end - start < prefix.length) return false
-        for (k in prefix.indices) {
-            if (text[start + k] != prefix[k]) return false
-        }
-        return true
     }
 
     /** 工具行右侧的摘要（等宽小字）。与 [activityHint] 是**两套**模板，别合并。 */

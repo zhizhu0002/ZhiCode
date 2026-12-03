@@ -15,8 +15,10 @@ import com.zhizhu.zhicode.ContainerPaths
 import com.zhizhu.zhicode.ProotCommand
 import com.zhizhu.zhicode.bridge.AndroidHostBridge
 import com.zhizhu.zhicode.compose.BuildConfig
+import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.ContextStats
+import com.zhizhu.zhicode.compose.model.countDiffLines
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -1308,7 +1310,9 @@ internal class PiRpcBackend(
         val details = resultObj.optJSONObject("details")
         val exitCode = details?.optInt("exitCode", if (isError) 1 else 0) ?: if (isError) 1 else 0
         val diff = details?.optString("diff", "").orEmpty()
-        val (added, deleted) = countDiffLines(diff)
+        val (added, deleted) = countDiffLines(
+            diff.ifBlank { if (!isError && ToolText.isFileDiff(call.name ?: rawName, text)) text else "" },
+        )
         val command = call.input?.optString("command", "").orEmpty()
 
         sink.onToolResult(id, call.name ?: rawName, isError, exitCode, text, diff, added, deleted, command, previews, durationMs)
@@ -1928,15 +1932,5 @@ internal class PiRpcBackend(
             return out
         }
 
-        internal fun countDiffLines(diff: String): Pair<Int, Int> {
-            if (diff.isEmpty()) return 0 to 0
-            var added = 0
-            var deleted = 0
-            for (line in diff.split('\n')) {
-                if (line.startsWith("+") && !line.startsWith("+++")) added++
-                else if (line.startsWith("-") && !line.startsWith("---")) deleted++
-            }
-            return added to deleted
-        }
     }
 }

@@ -43,9 +43,9 @@ class ToolActionsTest {
     fun theFlagsMappingIsSharedByTheUiAndNobodyReimplementsIt() {
         val command = ToolActions.flags(
             kind = ToolKind.COMMAND,
-            summary = "ls -la",
+            command = "ls -la",
             output = "total 0\n",
-            isFileDiff = false,
+            diff = "",
             completed = true,
             expanded = false,
         )
@@ -64,9 +64,9 @@ class ToolActionsTest {
         // 非命令类工具即使摘要非空也不该冒出"复制命令"——判据跟着 kind 走，不是跟着文案走。
         val read = ToolActions.flags(
             kind = ToolKind.READ,
-            summary = "app/build.gradle",
+            command = "app/build.gradle",
             output = "…",
-            isFileDiff = false,
+            diff = "",
             completed = false,
             expanded = false,
         )
@@ -74,20 +74,13 @@ class ToolActionsTest {
         assertFalse(read.hasCommand)
     }
 
-    /**
-     * 没有输出就谈不上 diff。
-     *
-     * 调用方只回答"这段输出是不是统一 diff"（`ToolText.isFileDiff`），
-     * "有没有输出"这个合取由 [ToolActions.flags] 补上 —— 否则一个还没吐字的
-     * 写文件类工具会同时拿到"复制 Diff"和一句空输出。
-     */
     @Test
-    fun aDiffFlagWithoutOutputIsDropped() {
+    fun aToolWithoutOutputOrDiffOffersItsParameters() {
         val running = ToolActions.flags(
             kind = ToolKind.EDIT,
-            summary = "app/Main.kt",
+            command = "",
             output = "",
-            isFileDiff = true,
+            diff = "",
             completed = false,
             expanded = false,
         )
@@ -102,9 +95,9 @@ class ToolActionsTest {
     fun aBlankCommandLineIsNotOffered() {
         val blank = ToolActions.flags(
             kind = ToolKind.COMMAND,
-            summary = "   ",
+            command = "   ",
             output = "",
-            isFileDiff = false,
+            diff = "",
             completed = false,
             expanded = false,
         )
@@ -170,6 +163,14 @@ class ToolActionsTest {
         // 写文件类的展开文案是「展开修改」而不是「展开输出」—— 说的是同一次点击，
         // 但前者才符合用户此刻在看的东西。
         assertFalse(options.contains(ToolActions.EXPAND_OUTPUT))
+    }
+
+    @Test
+    fun aStructuredDiffCanBeCopiedAndExpandedWithoutPlainOutput() {
+        assertEquals(
+            listOf(ToolActions.COPY_DIFF, ToolActions.EXPAND_DIFF),
+            ToolActions.options(flags(hasDiff = true, completed = true)),
+        )
     }
 
     @Test

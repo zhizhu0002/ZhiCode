@@ -6,7 +6,8 @@ import com.zhizhu.zhicode.compose.ui.core.MaxInitialMarkdownChars
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
 import com.zhizhu.zhicode.compose.ui.core.formatElapsed
-import com.zhizhu.zhicode.compose.ui.core.isFileDiff
+import com.zhizhu.zhicode.compose.ui.core.hasDetails
+import com.zhizhu.zhicode.compose.ui.core.toolOutputSections
 import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
 import com.zhizhu.zhicode.compose.ui.core.rememberRunningClock
 import com.zhizhu.zhicode.compose.ui.core.runningToolLabel
@@ -684,18 +685,7 @@ private fun ToolRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val isCommand = activity.kind == ToolKind.COMMAND
-    // 引擎单独算好的统一 diff（写文件类工具才有）。它是**另一块井**，
-    // 和 output 并列显示，不是二选一 —— 见下面 EXPANDED 分支。
-    val hasDiff = activity.diff.isNotBlank()
-    // 预览也算"有详情"：一个只带截图、自述为空的工具同样应该能展开看那张图。
-    val hasDetails = activity.output.isNotBlank() || hasDiff || activity.previews.isNotEmpty()
-    val showChevron = activity.completed && hasDetails
-
-    val isFileDiff = remember(activity.toolName, activity.output) {
-        activity.isFileDiff()
-    }
-    // 命令行的折叠/展开两副面孔：展开时看**原始**命令，折叠时才用被截短的摘要。
-    // 恢复出来的历史工具没有 `command`（旧记录里没存），那时退回摘要 —— 有总比空着好。
+    val sections = remember(activity) { toolOutputSections(activity) }
     val commandLine = if (activity.expanded && activity.command.isNotBlank()) activity.command
     else activity.summary
     val collapsedSummary = remember(
@@ -705,15 +695,16 @@ private fun ToolRow(
         activity.deletions,
         activity.failed,
         activity.exitCode,
+        activity.previews.size,
     ) {
         compactToolSummary(activity)
     }
 
     val menuFlags = ToolActions.flags(
         kind = activity.kind,
-        summary = activity.summary,
-        output = activity.output,
-        isFileDiff = isFileDiff || hasDiff,
+        command = activity.command.ifBlank { activity.summary },
+        output = sections.output,
+        diff = sections.diff,
         completed = activity.completed,
         expanded = activity.expanded,
     )
@@ -721,6 +712,7 @@ private fun ToolRow(
     // 整行点击：Miuix Surface(onClick)（color = Transparent 不填色，仅取按压反馈）
     Surface(
         onClick = onToggle,
+        enabled = activity.completed && activity.hasDetails,
         modifier = Modifier.fillMaxWidth(),
         color = Color.Transparent,
         contentColor = scheme.onSurface,
@@ -831,7 +823,6 @@ private fun ToolRow(
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(start = 22.dp, bottom = 2.dp),
                 )
-                // 展开：**两块井**，与参考实现 `addToolCard` 一致 
                 ToolStatusRegion.EXPANDED -> Column(modifier = Modifier.fillMaxWidth()) {
                     if (activity.previews.isNotEmpty()) {
                         ZhiImageRow(
@@ -840,8 +831,7 @@ private fun ToolRow(
                             modifier = Modifier.padding(start = 23.dp),
                         )
                     }
-                    val diffText = if (hasDiff) activity.diff else if (isFileDiff) activity.output else ""
-                    if (diffText.isNotBlank()) {
+                    if (sections.diff.isNotBlank()) {
                         Card(
                             modifier = Modifier.padding(start = 23.dp, top = 5.dp),
                             // 反编译版这里用的是 `round(TERMINAL_BG, 10)` —— `ZhiRadius.inner` 正是 10dp
@@ -852,10 +842,10 @@ private fun ToolRow(
                                 contentColor = scheme.onSurfaceVariantSummary,
                             ),
                         ) {
-                            DiffLines(diffText)
+                            DiffLines(sections.diff)
                         }
                     }
-                    if (activity.output.isNotBlank()) {
+                    if (sections.output.isNotBlank()) {
                         Card(
                             modifier = Modifier.padding(start = 23.dp, top = 5.dp),
                             cornerRadius = LocalZhiPageSet.current.innerCorner,
@@ -865,8 +855,7 @@ private fun ToolRow(
                                 contentColor = scheme.onSurfaceVariantSummary,
                             ),
                         ) {
-                            // OutputLines 与 DiffLines 共用同一套「最多渲染 300 行 + 点按显示全部」
-                            OutputLines(activity.output)
+                            OutputLines(sections.output)
                         }
                     }
                 }

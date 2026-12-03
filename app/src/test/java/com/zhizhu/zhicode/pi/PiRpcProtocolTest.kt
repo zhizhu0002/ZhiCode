@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.pi
 
+import com.zhizhu.zhicode.compose.model.countDiffLines
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -49,8 +50,14 @@ class PiRpcProtocolTest {
         assertEquals("image/png", images[0].mimeType)
 
         val diff = "--- a/Foo.kt\n+++ b/Foo.kt\n@@ -1,2 +1,3 @@\n-old\n+new1\n+new2\n context"
-        val (added, deleted) = PiRpcBackend.countDiffLines(diff)
+        val (added, deleted) = countDiffLines(diff)
         assertEquals(2, added)
         assertEquals(1, deleted)
+    }
+
+    @Test
+    fun diffCountsIncludeSourceLinesThatLookLikeHeaders() {
+        val diff = "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n--- before\n+++ after\n"
+        assertEquals(1 to 1, countDiffLines(diff))
     }
 }

@@ -80,7 +80,8 @@ import com.zhizhu.zhicode.compose.ui.core.MaxInitialMarkdownChars
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
 import com.zhizhu.zhicode.compose.ui.core.formatElapsed
-import com.zhizhu.zhicode.compose.ui.core.isFileDiff
+import com.zhizhu.zhicode.compose.ui.core.hasDetails
+import com.zhizhu.zhicode.compose.ui.core.toolOutputSections
 import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
 import com.zhizhu.zhicode.compose.ui.core.rememberRunningClock
 import com.zhizhu.zhicode.compose.ui.core.runningToolLabel
@@ -776,12 +777,7 @@ private fun M3eToolRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val isCommand = activity.kind == ToolKind.COMMAND
-    // 引擎单独算好的统一 diff（写文件类工具才有）。它是**另一块井**，
-    // 和 output 并列显示，不是二选一。
-    val hasDiff = activity.diff.isNotBlank()
-    // 预览也算「有详情」：一个只带截图、自述为空的工具同样应该能展开看那张图。
-    val isFileDiff = remember(activity.toolName, activity.output) { activity.isFileDiff() }
-    // 命令行的折叠/展开两副面孔：展开时看**原始**命令，折叠时才用被截短的摘要。
+    val sections = remember(activity) { toolOutputSections(activity) }
     val commandLine = if (activity.expanded && activity.command.isNotBlank()) {
         activity.command
     } else {
@@ -794,14 +790,15 @@ private fun M3eToolRow(
         activity.deletions,
         activity.failed,
         activity.exitCode,
+        activity.previews.size,
     ) {
         compactToolSummary(activity)
     }
     val menuFlags = ToolActions.flags(
         kind = activity.kind,
-        summary = activity.summary,
-        output = activity.output,
-        isFileDiff = isFileDiff || hasDiff,
+        command = activity.command.ifBlank { activity.summary },
+        output = sections.output,
+        diff = sections.diff,
         completed = activity.completed,
         expanded = activity.expanded,
     )
@@ -809,6 +806,7 @@ private fun M3eToolRow(
 
     Surface(
         onClick = onToggle,
+        enabled = activity.completed && activity.hasDetails,
         modifier = Modifier.fillMaxWidth(),
         color = Color.Transparent,
         contentColor = scheme.onSurface,
@@ -895,7 +893,6 @@ private fun M3eToolRow(
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(start = GlyphGutter, bottom = 2.dp),
                     )
-                    // 展开：**两块井**，与 Miuix 版同构。
                     ToolStatusRegion.EXPANDED -> Column(modifier = Modifier.fillMaxWidth()) {
                         if (activity.previews.isNotEmpty()) {
                             ZhiImageRow(
@@ -904,16 +901,14 @@ private fun M3eToolRow(
                                 modifier = Modifier.padding(start = GlyphGutter),
                             )
                         }
-                        val diffText = if (hasDiff) activity.diff else if (isFileDiff) activity.output else ""
-                        if (diffText.isNotBlank()) {
+                        if (sections.diff.isNotBlank()) {
                             M3eWell(modifier = Modifier.padding(start = GlyphGutter, top = 6.dp)) {
-                                DiffLines(diffText)
+                                DiffLines(sections.diff)
                             }
                         }
-                        if (activity.output.isNotBlank()) {
+                        if (sections.output.isNotBlank()) {
                             M3eWell(modifier = Modifier.padding(start = GlyphGutter, top = 6.dp)) {
-                                // OutputLines 与 DiffLines 共用同一套「最多渲染 300 行 + 点按显示全部」
-                                OutputLines(activity.output)
+                                OutputLines(sections.output)
                             }
                         }
                     }

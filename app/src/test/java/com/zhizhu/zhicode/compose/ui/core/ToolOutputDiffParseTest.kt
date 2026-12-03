@@ -1,9 +1,41 @@
 package com.zhizhu.zhicode.compose.ui.core
 
+import com.zhizhu.zhicode.compose.model.DiffLineKind
+import com.zhizhu.zhicode.compose.model.parseDiffLines
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ToolOutputDiffParseTest {
+
+    @Test
+    fun `preserves header-like lines inside unified hunks`() {
+        val rows = parseDiffLines(
+            "--- a/notes.md\n+++ b/notes.md\n@@ -4,2 +4,2 @@\n--- old rule\n+++ new rule\n unchanged",
+        )
+        assertEquals(DiffLineKind.DEL, rows[3].kind)
+        assertEquals("4", rows[3].lineNumber)
+        assertEquals("-- old rule", rows[3].code)
+        assertEquals(DiffLineKind.ADD, rows[4].kind)
+        assertEquals("4", rows[4].lineNumber)
+        assertEquals("++ new rule", rows[4].code)
+        assertEquals("5", rows[5].lineNumber)
+    }
+
+    @Test
+    fun `a final newline does not create a blank diff row`() {
+        val rows = parseDiffLines("@@ -0,0 +1 @@\n+line\n")
+        assertEquals(2, rows.size)
+    }
+
+    @Test
+    fun `mixed context and multiple files use their own hunk ranges`() {
+        val rows = parseDiffLines(
+            "--- a/a\n+++ b/a\n@@ -0,0 +1 @@\n+created\n\n--- a/b\n+++ b/b\n@@ -14 +0,0 @@\n-deleted\n",
+        )
+        assertEquals(listOf("1", "14"), rows.filter { it.kind == DiffLineKind.ADD || it.kind == DiffLineKind.DEL }
+            .map { it.lineNumber })
+        assertEquals(4, rows.count { it.kind == DiffLineKind.META })
+    }
 
     @Test
     fun `parses pi edit numbered diff with aligned gutter numbers and ellipsis`() {

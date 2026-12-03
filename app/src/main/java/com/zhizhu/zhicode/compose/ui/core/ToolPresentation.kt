@@ -68,18 +68,42 @@ internal fun rememberRunningClock(active: Boolean, periodMs: Long = 500L): Long 
 /** 工具行状态区：运行中 / 折叠摘要 / 展开输出 / 无内容。 */
 internal enum class ToolStatusRegion { RUNNING, COLLAPSED, EXPANDED, QUIET }
 
+internal val ToolActivity.hasDetails: Boolean
+    get() = output.isNotBlank() || diff.isNotBlank() || previews.isNotEmpty()
+
+private val ToolActivity.failedResult: Boolean
+    get() = failed || (kind == ToolKind.COMMAND && exitCode != null && exitCode != 0)
+
 internal fun toolStatusRegion(activity: ToolActivity): ToolStatusRegion = when {
     !activity.completed -> ToolStatusRegion.RUNNING
-    activity.output.isBlank() && activity.diff.isBlank() && activity.previews.isEmpty() -> ToolStatusRegion.QUIET
+    !activity.hasDetails -> if (activity.failedResult) ToolStatusRegion.COLLAPSED else ToolStatusRegion.QUIET
     activity.expanded -> ToolStatusRegion.EXPANDED
     else -> ToolStatusRegion.COLLAPSED
 }
 
-/** 这条工具的输出该不该按 diff 渲染。 */
-internal fun ToolActivity.isFileDiff(): Boolean = ToolText.isFileDiff(toolName, output)
+internal data class ToolOutputSections(val diff: String, val output: String)
+
+internal fun toolOutputSections(activity: ToolActivity): ToolOutputSections {
+    if (!activity.completed) return ToolOutputSections("", activity.output)
+    val diff = activity.diff.ifBlank {
+        if (!activity.failedResult && ToolText.isFileDiff(activity.toolName, activity.output)) activity.output else ""
+    }
+    val output = activity.output.takeUnless { diff.isNotEmpty() && it.trimEnd() == diff.trimEnd() }.orEmpty()
+    return ToolOutputSections(diff, output)
+}
 
 /** 折叠态的紧凑结果摘要，复刻原版 `compactResult()`（`MainActivity.java:2764-2776`）。 */
 internal fun compactToolSummary(activity: ToolActivity): String {
+    val text = activity.output
+    if (activity.failedResult) {
+        val reason = ErrorSummary.firstUsefulLine(text)
+        val code = activity.exitCode?.takeIf { activity.kind == ToolKind.COMMAND && it != 0 }
+        return buildString {
+            append(if (code != null) "退出码 $code" else "执行失败")
+            if (reason.isNotEmpty()) append(" · ").append(reason.take(105))
+            if ('\n' in text.trimEnd()) append(" · 点按展开")
+        }
+    }
     // 预览图**优先**说。
     if (activity.previews.isNotEmpty()) {
         return "${activity.previews.size} 张图 · 点按展开"
@@ -88,7 +112,6 @@ internal fun compactToolSummary(activity: ToolActivity): String {
     val changed = activity.additions + activity.deletions
     if (changed > 0) return "$changed 行已修改 · 点按展开"
 
-    val text = activity.output
     var lo = 0
     var hi = text.length
     while (lo < hi && text[lo].isWhitespace()) lo++
@@ -101,16 +124,6 @@ internal fun compactToolSummary(activity: ToolActivity): String {
     }
 
     if (activity.kind == ToolKind.COMMAND) {
-        val failedExit = activity.failed || (activity.exitCode != null && activity.exitCode != 0)
-        if (failedExit) {
-            val why = ErrorSummary.firstUsefulLine(text)
-            val code = activity.exitCode ?: 1
-            return buildString {
-                append(if (code != 0) "退出码 $code" else "执行失败")
-                if (why.isNotEmpty()) append(" · ").append(why.take(105))
-                if (lineCount > 1) append(" · 点按展开")
-            }
-        }
         return "$lineCount 行 · 点按展开"
     }
 

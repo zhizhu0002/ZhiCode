@@ -164,6 +164,8 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateReleaseInfo
 import com.zhizhu.zhicode.compose.model.WebSearchProvider
+import com.zhizhu.zhicode.compose.model.closeUnfinishedTools
+import com.zhizhu.zhicode.compose.model.closeWithoutResult
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.sandbox.SandboxDashboardActivity
@@ -2516,6 +2518,7 @@ class WorkspaceViewModel(
     /** 停止流程结束（引擎确认收尾、或者看门狗判定它已经不忙了）。 */
     private fun clearStopState(message: String? = null) {
         agentLiveActivity.finish(AgentActivityOutcome.STOPPED, engine.sessionId())
+        finalizeStreaming(keepIfEmpty = false)
         resetStopTracking()
         _state.update {
             if (!it.stopping) it
@@ -3077,7 +3080,7 @@ class WorkspaceViewModel(
         val text = buffer.text
         updateTranscriptItem(live.itemId) { item ->
             updateToolInItem(item, id) { tool ->
-                tool.copy(
+                if (tool.completed) tool else tool.copy(
                     output = text,
                     stdoutChars = buffer.stdoutChars,
                     stderrChars = buffer.stderrChars,
@@ -3128,8 +3131,8 @@ class WorkspaceViewModel(
                         diff = diff,
                         previews = previews,
                         elapsedMs = maxOf(tool.elapsedMs, computedElapsed),
-                        additions = if (addedLines > 0) addedLines else tool.additions,
-                        deletions = if (deletedLines > 0) deletedLines else tool.deletions,
+                        additions = addedLines.coerceAtLeast(0),
+                        deletions = deletedLines.coerceAtLeast(0),
                         streamingArgs = false,
                         expanded = tool.expanded || shortDiff || (isError && ToolText.isPackageManagerTool(command)),
                     )
@@ -3172,13 +3175,7 @@ class WorkspaceViewModel(
                             else item.copy(
                                 groupCompleted = true,
                                 tools = item.tools.map { tool ->
-                                    if (tool.id in toolIds && !tool.completed) {
-                                        tool.copy(
-                                            completed = true,
-                                            failed = true,
-                                            output = tool.output.ifEmpty { "工具在返回结果前结束。" },
-                                        )
-                                    } else tool
+                                    if (tool.id in toolIds) tool.closeWithoutResult("工具在返回结果前结束。") else tool
                                 },
                             )
                         }
@@ -3533,17 +3530,22 @@ class WorkspaceViewModel(
 
     /** 结束流式状态。[keepIfEmpty] 为 false 时，空白气泡会被丢弃（原版 discardEmptyStreamingMessage）。 */
     private fun finalizeStreaming(keepIfEmpty: Boolean) {
-        val id = streamingAssistantId ?: return
+        val id = streamingAssistantId
+        val pendingItems = liveTools.values.map { it.itemId }.toSet() + listOfNotNull(id, currentGroupId)
         clearStepBlockTracking()
         placeholderThinkingBlockId = null
         streamingAssistantId = null
         val now = SystemClock.elapsedRealtime()
         _state.update { s ->
+            val lastPromptIndex = s.transcript.indexOfLast { it.kind == ChatKind.USER && !it.quietContext }
             s.copy(
-                transcript = s.transcript.mapNotNull { item ->
-                    if (item.id != id) item
+                transcript = s.transcript.mapIndexedNotNull { index, item ->
+                    val closed = if (item.id in pendingItems || (s.stopping && index > lastPromptIndex)) {
+                        item.closeUnfinishedTools("工具在返回结果前结束。")
+                    } else item
+                    if (item.id != id) closed
                     else {
-                        val settled = settleStreamingBlocks(item, now)
+                        val settled = settleStreamingBlocks(closed, now)
                         if (!keepIfEmpty && settled.blocks.isEmpty() && settled.body.isBlank() && settled.thinking.isBlank()) null
                         else settled.copy(streaming = false)
                     }
@@ -5999,7 +6001,7 @@ class WorkspaceViewModel(
         }
 
         when (ToolActions.copySource(label)) {
-            ToolActions.CopySource.COMMAND -> copyText(tool.summary, "工具命令")
+            ToolActions.CopySource.COMMAND -> copyText(tool.command.ifBlank { tool.summary }, "工具命令")
             ToolActions.CopySource.OUTPUT -> copyText(tool.output, "工具输出")
             ToolActions.CopySource.LIVE_OUTPUT ->
                 copyText(tool.output, "工具实时输出")
