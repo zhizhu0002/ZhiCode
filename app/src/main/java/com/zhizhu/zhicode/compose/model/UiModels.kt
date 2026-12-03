@@ -155,6 +155,34 @@ data class ChatItem(
     }
 }
 
+internal fun ChatItem.closeUnfinishedTools(note: String): ChatItem = when (kind) {
+    ChatKind.TOOL_GROUP -> {
+        if (tools.isEmpty() || (groupCompleted && tools.all { it.completed })) this
+        else copy(tools = tools.map { it.closeWithoutResult(note) }, groupCompleted = true)
+    }
+
+    ChatKind.ASSISTANT -> {
+        if (blocks.none { it is ChatBlock.Tool && !it.activity.completed }) this
+        else copy(blocks = blocks.map { block ->
+            if (block is ChatBlock.Tool && !block.activity.completed) {
+                block.copy(activity = block.activity.closeWithoutResult(note))
+            } else block
+        })
+    }
+
+    else -> this
+}
+
+internal fun ToolActivity.closeWithoutResult(note: String): ToolActivity = if (completed) this else copy(
+    completed = true,
+    failed = true,
+    awaitingPermission = false,
+    streamingArgs = false,
+    output = output.ifBlank { note },
+    additions = if (diff.isBlank()) 0 else additions,
+    deletions = if (diff.isBlank()) 0 else deletions,
+)
+
 data class SessionSummary(
     val id: String,
     val title: String,

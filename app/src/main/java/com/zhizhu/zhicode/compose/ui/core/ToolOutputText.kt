@@ -4,15 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,11 +21,16 @@ import java.util.LinkedHashMap
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zhizhu.zhicode.compose.model.DiffLineKind
+import com.zhizhu.zhicode.compose.model.ParsedDiffLine
+import com.zhizhu.zhicode.compose.model.parseDiffLines
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 
 /** 工具输出的有界、懒渲染文本视图。 */
@@ -56,18 +58,22 @@ fun DiffLines(diff: String) {
     val parsed = remember(diff) { parseDiffLines(diff) }
     val visibleCount = if (showAll) parsed.size else minOf(parsed.size, MaxRenderedLines)
     val hidden = parsed.size - visibleCount
-    val gutterWidth = remember(parsed) {
-        val maxDigits = parsed.maxOfOrNull {
-            if (it.kind == DiffLineKind.ELLIPSIS) 0 else it.lineNumber.length
-        } ?: 2
-        (maxOf(2, maxDigits) * 7 + 12).dp
+    val maxDigits = remember(parsed) { parsed.maxOfOrNull { it.lineNumber.length } ?: 0 }
+    val labelSize = LocalSkinTokens.current.labelSize
+    val measurer = rememberTextMeasurer()
+    val gutterWidth = if (maxDigits == 0) 8.dp else {
+        val width = measurer.measure(
+            text = "0".repeat(maxDigits),
+            style = TextStyle(fontSize = labelSize, fontFamily = FontFamily.Monospace),
+            maxLines = 1,
+        ).size.width
+        with(LocalDensity.current) { width.toDp() } + 10.dp
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = OutputWindowMaxHeight),
-        userScrollEnabled = visibleCount > LinesPerChunk,
     ) {
         val chunkCount = (visibleCount + LinesPerChunk - 1) / LinesPerChunk
         items(
@@ -107,7 +113,6 @@ private fun OutputWindow(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = OutputWindowMaxHeight),
-        userScrollEnabled = window.lineCount > LinesPerChunk,
     ) {
         val chunkCount = (window.lineCount + LinesPerChunk - 1) / LinesPerChunk
         items(
@@ -132,127 +137,6 @@ private fun OutputWindow(text: String) {
     if (window.hiddenLines > 0) {
         MoreLinesRow(hidden = window.hiddenLines, onClick = { showAll = true })
     }
-}
-
-internal enum class DiffLineKind { CONTEXT, ADD, DEL, HUNK, META, ELLIPSIS }
-
-internal data class ParsedDiffLine(
-    val lineNumber: String,
-    val marker: Char,
-    val code: String,
-    val kind: DiffLineKind,
-)
-
-private val UNIFIED_HUNK_REGEX = Regex("""^@@\s*-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s*@@""")
-
-internal fun parseDiffLines(diff: String): List<ParsedDiffLine> {
-    if (diff.isEmpty()) return emptyList()
-    var inUnifiedDiff = false
-    var oldLine = -1
-    var newLine = -1
-    return buildList {
-        for (raw in diff.lineSequence()) {
-            val line = raw.trimEnd('\r')
-            when {
-                line.startsWith("diff ") || line.startsWith("index ") ||
-                    line.startsWith("new file") || line.startsWith("deleted file") ||
-                    line.startsWith("--- ") || line.startsWith("+++ ") -> {
-                    inUnifiedDiff = true
-                    add(ParsedDiffLine("", ' ', line, DiffLineKind.META))
-                }
-                line.startsWith("@@") -> {
-                    inUnifiedDiff = true
-                    val m = UNIFIED_HUNK_REGEX.find(line)
-                    if (m != null) {
-                        oldLine = m.groupValues[1].toIntOrNull() ?: -1
-                        newLine = m.groupValues[2].toIntOrNull() ?: -1
-                    }
-                    add(ParsedDiffLine("", ' ', line, DiffLineKind.HUNK))
-                }
-                line.startsWith("\\ No newline") -> {
-                    add(ParsedDiffLine("", ' ', line, DiffLineKind.META))
-                }
-                !inUnifiedDiff && line.trim() == "..." -> {
-                    add(ParsedDiffLine("···", ' ', "", DiffLineKind.ELLIPSIS))
-                }
-                !inUnifiedDiff -> {
-                    val piParsed = tryParsePiNumberedDiffLine(line)
-                    if (piParsed != null) {
-                        add(piParsed)
-                    } else {
-                        add(parseUnifiedBodyLine(line, oldLine, newLine).also {
-                            if (it.kind == DiffLineKind.ADD && newLine > 0) newLine++
-                            else if (it.kind == DiffLineKind.DEL && oldLine > 0) oldLine++
-                            else if (it.kind == DiffLineKind.CONTEXT) {
-                                if (oldLine > 0) oldLine++
-                                if (newLine > 0) newLine++
-                            }
-                        })
-                    }
-                }
-                else -> {
-                    val parsed = parseUnifiedBodyLine(line, oldLine, newLine)
-                    when (parsed.kind) {
-                        DiffLineKind.ADD -> if (newLine > 0) newLine++
-                        DiffLineKind.DEL -> if (oldLine > 0) oldLine++
-                        DiffLineKind.CONTEXT -> {
-                            if (oldLine > 0) oldLine++
-                            if (newLine > 0) newLine++
-                        }
-                        else -> Unit
-                    }
-                    add(parsed)
-                }
-            }
-        }
-    }
-}
-
-private fun tryParsePiNumberedDiffLine(line: String): ParsedDiffLine? {
-    if (line.isEmpty()) return null
-    val sign = line[0]
-    if (sign != '+' && sign != '-' && sign != ' ') return null
-    var i = 1
-    while (i < line.length && line[i] == ' ') i++
-    val digitStart = i
-    while (i < line.length && line[i].isDigit()) i++
-    if (i == digitStart) return null
-    if (i < line.length && line[i] != ' ') return null
-    val num = line.substring(digitStart, i)
-    val code = if (i < line.length) line.substring(i + 1) else ""
-    val kind = when (sign) {
-        '+' -> DiffLineKind.ADD
-        '-' -> DiffLineKind.DEL
-        else -> DiffLineKind.CONTEXT
-    }
-    return ParsedDiffLine(lineNumber = num, marker = sign, code = code, kind = kind)
-}
-
-private fun parseUnifiedBodyLine(line: String, oldLine: Int, newLine: Int): ParsedDiffLine = when {
-    line.startsWith("+") -> ParsedDiffLine(
-        lineNumber = if (newLine > 0) newLine.toString() else "",
-        marker = '+',
-        code = line.substring(1),
-        kind = DiffLineKind.ADD,
-    )
-    line.startsWith("-") -> ParsedDiffLine(
-        lineNumber = if (oldLine > 0) oldLine.toString() else "",
-        marker = '-',
-        code = line.substring(1),
-        kind = DiffLineKind.DEL,
-    )
-    line.startsWith(" ") -> ParsedDiffLine(
-        lineNumber = if (newLine > 0) newLine.toString() else "",
-        marker = ' ',
-        code = line.substring(1),
-        kind = DiffLineKind.CONTEXT,
-    )
-    else -> ParsedDiffLine(
-        lineNumber = "",
-        marker = ' ',
-        code = line,
-        kind = DiffLineKind.CONTEXT,
-    )
 }
 
 @Composable
@@ -312,6 +196,8 @@ private fun DiffRowView(row: ParsedDiffLine, gutterWidth: Dp) {
         if (row.lineNumber.isNotEmpty()) {
             BasicText(
                 text = row.lineNumber,
+                maxLines = 1,
+                softWrap = false,
                 style = TextStyle(
                     color = lineNumColor,
                     fontSize = tokens.labelSize,
@@ -323,7 +209,7 @@ private fun DiffRowView(row: ParsedDiffLine, gutterWidth: Dp) {
                     .padding(end = 6.dp),
             )
         } else {
-            Box(modifier = Modifier.width(8.dp))
+            Box(modifier = Modifier.width(gutterWidth))
         }
         BasicText(
             text = row.marker.toString(),

@@ -7,10 +7,34 @@ import com.zhizhu.zhicode.compose.model.ToolKind
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PiSessionAndToolTextTest {
+    @Test
+    fun `restores confirmed changes and drops predictions from finished tools`() {
+        val use = JSONObject(
+            """{"type":"message","role":"assistant","content":[
+                {"type":"tool_use","id":"failed","name":"edit","input":{"oldText":"before","newText":"after"}},
+                {"type":"tool_use","id":"inline","name":"edit","input":{"oldText":"before","newText":"after","path":"README.md"}}
+            ]}""",
+        ).put("seq", 1)
+        val result = JSONObject(
+            """{"type":"message","role":"user","content":[
+                {"type":"tool_result","tool_use_id":"failed","content":"Match failed","is_error":true},
+                {"type":"tool_result","tool_use_id":"inline","content":"+1 first\n+2 second"}
+            ]}""",
+        ).put("seq", 2)
+
+        val tools = SessionReader.transcriptOf("session", listOf(use, result)).single().allTools()
+        assertEquals(0, tools[0].additions)
+        assertEquals(0, tools[0].deletions)
+        assertTrue(tools[0].failed)
+        assertEquals(2, tools[1].additions)
+        assertEquals(0, tools[1].deletions)
+        assertFalse(tools[1].failed)
+    }
 
     @Test
     fun `ToolText handles pi lowercase tools find path oldText newText and numbered diff`() {

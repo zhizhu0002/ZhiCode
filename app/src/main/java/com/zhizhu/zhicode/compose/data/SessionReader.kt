@@ -9,6 +9,8 @@ import com.zhizhu.zhicode.compose.model.ImageOrigin
 import com.zhizhu.zhicode.compose.model.SessionSummary
 import com.zhizhu.zhicode.compose.model.TaskState
 import com.zhizhu.zhicode.compose.model.ToolActivity
+import com.zhizhu.zhicode.compose.model.closeUnfinishedTools
+import com.zhizhu.zhicode.compose.model.countDiffLines
 import com.zhizhu.zhicode.compose.model.readChatImageBlocks
 import com.termux.app.zhicode.storage.SessionStore
 import org.json.JSONArray
@@ -261,15 +263,21 @@ internal object SessionReader {
                                 readChatImageBlocks(arr)
                             } ?: emptyList()
                             val updated = updateTool(index, toolId) { tool ->
+                                val failed = block.optBoolean("is_error", false)
+                                val (additions, deletions) = when {
+                                    diff != null -> diff.additions to diff.deletions
+                                    !failed && ToolText.isFileDiff(tool.toolName, fullOutput) -> countDiffLines(fullOutput)
+                                    else -> 0 to 0
+                                }
                                 tool.copy(
                                     completed = true,
-                                    failed = block.optBoolean("is_error", false),
+                                    failed = failed,
                                     exitCode = block.optInt("exit_code", 0),
                                     output = previewOf(fullOutput),
                                     outputTruncated = fullOutput.length > OUTPUT_PREVIEW_CHARS,
                                     elapsedMs = if (durationMs > 0L) durationMs else tool.elapsedMs,
-                                    additions = diff?.additions ?: tool.additions,
-                                    deletions = diff?.deletions ?: tool.deletions,
+                                    additions = additions,
+                                    deletions = deletions,
                                     diff = previewOf(diff?.text ?: tool.diff),
                                     previews = previews.ifEmpty { tool.previews },
                                 )
@@ -325,8 +333,8 @@ internal object SessionReader {
                         if (existingIndex != null) {
                             val updated = updateTool(existingIndex, toolId) { tool ->
                                 tool.copy(
-                                    additions = if (info.additions > 0 || info.deletions > 0) info.additions else tool.additions,
-                                    deletions = if (info.additions > 0 || info.deletions > 0) info.deletions else tool.deletions,
+                                    additions = info.additions,
+                                    deletions = info.deletions,
                                     diff = previewOf(info.text),
                                 )
                             }
@@ -349,43 +357,8 @@ internal object SessionReader {
                 }
             }
         }
-        return closeUnfinished(items)
+        return items.map { it.closeUnfinishedTools(UNFINISHED_TOOL_NOTE) }
     }
-
-    /** 给**没有结果的**工具收口，并标出整组是否都已完成。 */
-    private fun closeUnfinished(items: List<ChatItem>): List<ChatItem> = items.map { item ->
-        when (item.kind) {
-            ChatKind.TOOL_GROUP -> {
-                val closed = item.tools.map { closeTool(it) }
-                item.copy(
-                    tools = closed,
-                    groupCompleted = closed.isNotEmpty() && closed.all { it.completed },
-                )
-            }
-            ChatKind.ASSISTANT -> {
-                if (item.blocks.none { it is ChatBlock.Tool && !it.activity.completed }) {
-                    item
-                } else {
-                    item.copy(
-                        blocks = item.blocks.map { block ->
-                            if (block is ChatBlock.Tool && !block.activity.completed) {
-                                block.copy(activity = closeTool(block.activity))
-                            } else block
-                        },
-                    )
-                }
-            }
-            else -> item
-        }
-    }
-
-    private fun closeTool(tool: ToolActivity): ToolActivity =
-        if (tool.completed) tool
-        else tool.copy(
-            completed = true,
-            failed = true,
-            output = tool.output.ifBlank { UNFINISHED_TOOL_NOTE },
-        )
 
     /** 恢复历史时给"记录里没有结果的工具"补的说明（参考实现逐字）。 */
     private const val UNFINISHED_TOOL_NOTE = "会话记录未包含该工具的结果。"

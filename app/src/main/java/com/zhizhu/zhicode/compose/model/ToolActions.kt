@@ -25,20 +25,18 @@ object ToolActions {
 
     fun flags(
         kind: ToolKind,
-        summary: String,
+        command: String,
         output: String,
-        isFileDiff: Boolean,
+        diff: String,
         completed: Boolean,
         expanded: Boolean,
     ): ToolActionFlags {
         val isCommand = kind == ToolKind.COMMAND
         return ToolActionFlags(
             isCommand = isCommand,
-            hasCommand = isCommand && summary.isNotBlank(),
+            hasCommand = isCommand && command.isNotBlank(),
             hasOutput = output.isNotBlank(),
-            // diff 是输出里的一段：没有输出就谈不上 diff，这个合取放在这里
-            // （调用方只回答"这段输出是不是 diff"）。
-            hasDiff = output.isNotBlank() && isFileDiff,
+            hasDiff = diff.isNotBlank(),
             completed = completed,
             expanded = expanded,
         )
@@ -64,12 +62,11 @@ object ToolActions {
             }
         }
 
+        if (flags.hasDiff) {
+            return listOfNotNull(COPY_DIFF, COPY_OUTPUT.takeIf { flags.hasOutput }, toggle)
+        }
         if (flags.hasOutput) {
-            return if (flags.hasDiff) {
-                listOfNotNull(COPY_DIFF, COPY_OUTPUT, toggle)
-            } else {
-                listOfNotNull(COPY_OUTPUT, toggle)
-            }
+            return listOfNotNull(COPY_OUTPUT, toggle)
         }
 
         // 没有命令也没有输出：退到"复制参数"，这是唯一还有意义的东西。

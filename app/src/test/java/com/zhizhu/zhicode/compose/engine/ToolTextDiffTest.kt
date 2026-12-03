@@ -102,4 +102,10 @@ class ToolTextDiffTest {
         assertFalse("没有 hunk 头、也没有成对文件头，就不能当 diff",
             ToolText.isFileDiff("Write", source))
     }
+
+    @Test
+    fun `错误消息中的双 at 和数值不是 diff`() {
+        assertFalse(ToolText.isFileDiff("Edit", "@@ failed to match the requested text"))
+        assertFalse(ToolText.isFileDiff("Edit", "Exit status\n-15"))
+    }
 }
