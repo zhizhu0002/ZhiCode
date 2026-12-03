@@ -175,6 +175,7 @@ object PiCatalogAndPresets {
     fun resolveIconKey(providerKey: String, name: String): String {
         val cleanKey = providerKey.trim().lowercase(Locale.US)
         val cleanName = name.trim().lowercase(Locale.US)
+        if (cleanKey == "workbuddy" || cleanName.startsWith("workbuddy")) return "tencent"
         if (cleanKey.isNotEmpty()) {
             presets.firstOrNull {
                 !it.isCustom && (it.providerKey.equals(cleanKey, ignoreCase = true) || it.id.equals(cleanKey, ignoreCase = true))

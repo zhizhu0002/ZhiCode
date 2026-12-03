@@ -187,4 +187,51 @@ class PiConfigSyncTest {
         assertEquals("npm:@acme/pi-ext", reread.getJSONArray("packages").getString(0))
         assertFalse(reread.getJSONObject("compaction").getBoolean("enabled"))
     }
+
+    @Test
+    fun workBuddyUsesLoopbackBridgeUrlAndBridgeSecretInModelsJson() {
+        val snap1 = PiConfigSync.PiProviderSnapshot(
+            profileId = "wb-cn-1",
+            key = "workbuddy",
+            name = "WorkBuddy（国内版）· 一号",
+            api = PiApiFormat.WORKBUDDY,
+            baseUrl = "https://copilot.tencent.com",
+            apiKey = """{"accessToken":"real-secret-1"}""",
+            extraHeaders = "",
+            compatJson = "",
+            models = listOf(PiModelConfig("hy3", "混元 3")),
+            envVarName = "ZHICODE_KEY_0",
+        )
+        val snap2 = PiConfigSync.PiProviderSnapshot(
+            profileId = "wb-global-2",
+            key = "workbuddy-2",
+            name = "WorkBuddy（国际版）· 二号",
+            api = PiApiFormat.WORKBUDDY,
+            baseUrl = "https://www.workbuddy.ai",
+            apiKey = """{"accessToken":"real-secret-2"}""",
+            extraHeaders = "",
+            compatJson = "",
+            models = listOf(PiModelConfig("claude-sonnet-4-6", "Claude Sonnet 4.6")),
+            envVarName = "ZHICODE_KEY_1",
+        )
+
+        val providers = PiConfigSync.buildMultiProviderModelsJson(
+            snapshots = listOf(snap1, snap2),
+            workBuddyBaseUrl = { "http://127.0.0.1:43210/p/${it.profileId}/v1" },
+        ).getJSONObject("providers")
+
+        val p1 = providers.getJSONObject("workbuddy")
+        assertEquals("http://127.0.0.1:43210/p/wb-cn-1/v1", p1.getString("baseUrl"))
+        assertEquals("openai-completions", p1.getString("api"))
+        assertFalse(p1.getBoolean("authHeader"))
+
+        val p2 = providers.getJSONObject("workbuddy-2")
+        assertEquals("http://127.0.0.1:43210/p/wb-global-2/v1", p2.getString("baseUrl"))
+
+        val cfg = SessionConfig().apply { protocol = "workbuddy"; apiKey = """{"accessToken":"real-secret-1"}""" }
+        val env = PiConfigSync.buildProcessEnv(cfg, "default", listOf(snap1, snap2), workBuddyBridgeSecret = "bridge-sec")
+        assertEquals("bridge-sec", env["ZHICODE_API_KEY"])
+        assertEquals("bridge-sec", env["ZHICODE_KEY_0"])
+        assertEquals("bridge-sec", env["ZHICODE_KEY_1"])
+    }
 }

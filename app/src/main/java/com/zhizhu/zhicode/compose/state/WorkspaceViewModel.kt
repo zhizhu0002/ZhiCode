@@ -83,6 +83,11 @@ import com.zhizhu.zhicode.compose.model.CopySheetState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.FileDeletePrompt
+import com.termux.app.zhicode.api.workbuddy.WorkBuddyAuthClient
+import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
+import com.zhizhu.zhicode.compose.model.WorkBuddyAccountUiState
+import com.zhizhu.zhicode.compose.model.WorkBuddyLoginState
+import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiConfigSync
 import com.zhizhu.zhicode.pi.PiModelConfig
@@ -3998,9 +4003,12 @@ class WorkspaceViewModel(
     private var subscriptionJob: Job? = null
     private var subscriptionRun = 0L
     @Volatile private var subscriptionInput: OutputStream? = null
+    private var workBuddyLoginJob: Job? = null
+    private var workBuddyLoginRun = 0L
 
     fun closeApiConfig() {
         cancelPiSubscriptionLogin()
+        cancelWorkBuddyLogin()
         _state.update { it.copy(apiConfig = null) }
     }
 
@@ -4054,12 +4062,239 @@ class WorkspaceViewModel(
 
     fun openPiSubscriptionBrowser() {
         val login = _state.value.apiConfig?.subscriptionLogin ?: return
-        val url = Uri.parse(login.url)
+        openExternalBrowser(login.url, "设备授权码", login.deviceCode)
+    }
+
+    fun openWorkBuddyRealmPicker(reloginProfileId: String? = null) {
+        cancelPiSubscriptionLogin()
+        cancelWorkBuddyLogin()
+        _state.update {
+            it.copy(
+                apiConfig = it.apiConfig?.copy(
+                    workBuddyLogin = WorkBuddyLoginState(
+                        pickingRealm = true,
+                        reloginProfileId = reloginProfileId,
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun startWorkBuddyLogin(region: WorkBuddyWire.Region, reloginProfileId: String? = null) {
+        val targetReloginId = reloginProfileId ?: _state.value.apiConfig?.workBuddyLogin?.reloginProfileId
+        cancelPiSubscriptionLogin()
+        workBuddyLoginRun++
+        val run = workBuddyLoginRun
+        workBuddyLoginJob?.cancel()
+        _state.update {
+            it.copy(
+                apiConfig = it.apiConfig?.copy(
+                    workBuddyLogin = WorkBuddyLoginState(
+                        pickingRealm = false,
+                        region = region,
+                        reloginProfileId = targetReloginId,
+                    ),
+                ),
+            )
+        }
+        workBuddyLoginJob = viewModelScope.launch {
+            try {
+                val session = withContext(Dispatchers.IO) { WorkBuddyAuthClient.start(region) }
+                if (run != workBuddyLoginRun) return@launch
+                _state.update { s ->
+                    val current = s.apiConfig?.workBuddyLogin ?: return@update s
+                    s.copy(apiConfig = s.apiConfig.copy(workBuddyLogin = current.copy(url = session.authUrl)))
+                }
+                openExternalBrowser(session.authUrl)
+                val credential = pollWorkBuddyCredential(session, run)
+                if (run != workBuddyLoginRun) return@launch
+                val saved = withContext(Dispatchers.IO) {
+                    val savedProfile = WorkBuddyAccountManager.saveLoggedInAccount(
+                        context = getApplication(),
+                        region = region,
+                        credential = credential,
+                        reloginProfileId = targetReloginId,
+                    )
+                    if (_state.value.apiConfig?.standalone == true) {
+                        ApiConfigStore.select(getApplication(), savedProfile.id)
+                    }
+                    savedProfile
+                }
+                val loaded = withContext(Dispatchers.IO) { ApiConfigStore.read(getApplication()) }
+                val uiProfile = loaded.profiles.firstOrNull { it.id == saved.id }
+                val accountState = WorkBuddyAccountUiState(
+                    profileId = saved.id,
+                    region = region,
+                    nickname = credential.nickname,
+                    uid = credential.uid,
+                    balanceLoading = true,
+                )
+                _state.update { s ->
+                    val current = s.apiConfig
+                    val nextForm = if (targetReloginId != null && current?.form != null) {
+                        current.form
+                    } else {
+                        uiProfile?.let { ApiProfileDraft.from(it) } ?: current?.form
+                    }
+                    s.copy(
+                        apiConfig = current?.copy(
+                            profiles = loaded.profiles,
+                            activeId = loaded.activeId,
+                            form = nextForm,
+                            workBuddyLogin = null,
+                            workBuddyAccount = accountState,
+                        ),
+                        message = "WorkBuddy（${region.label}）已登录",
+                        messageIsError = false,
+                    )
+                }
+                syncActiveProfile()
+                refreshModelPickerProfiles()
+                refreshWorkBuddyBalance(saved.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (run != workBuddyLoginRun) return@launch
+                _state.update { s ->
+                    val current = s.apiConfig?.workBuddyLogin ?: return@update s
+                    s.copy(
+                        apiConfig = s.apiConfig.copy(
+                            workBuddyLogin = current.copy(
+                                error = error.message ?: "WorkBuddy 登录失败，请重试",
+                                url = "",
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun pollWorkBuddyCredential(
+        session: WorkBuddyAuthClient.Session,
+        run: Long,
+    ): WorkBuddyWire.Credential {
+        val deadline = System.currentTimeMillis() + 300_000L
+        while (run == workBuddyLoginRun && System.currentTimeMillis() < deadline) {
+            when (val result = withContext(Dispatchers.IO) {
+                runCatching { WorkBuddyAuthClient.poll(session.state, session.region) }.getOrNull()
+            }) {
+                is WorkBuddyAuthClient.Poll.Done -> return result.credential
+                is WorkBuddyAuthClient.Poll.Failed -> error("登录失败：${result.message}")
+                else -> kotlinx.coroutines.delay(2_000L)
+            }
+        }
+        error("WorkBuddy 授权超时，请重试")
+    }
+
+    fun cancelWorkBuddyLogin() {
+        workBuddyLoginRun++
+        workBuddyLoginJob?.cancel()
+        workBuddyLoginJob = null
+        _state.update { it.copy(apiConfig = it.apiConfig?.copy(workBuddyLogin = null)) }
+    }
+
+    fun openWorkBuddyBrowser() {
+        val url = _state.value.apiConfig?.workBuddyLogin?.url.orEmpty()
+        openExternalBrowser(url)
+    }
+
+    fun refreshWorkBuddyBalance(profileId: String) {
+        if (profileId.isBlank()) return
+        _state.update { s ->
+            val current = s.apiConfig?.workBuddyAccount?.takeIf { it.profileId == profileId }
+                ?: return@update s
+            s.copy(
+                apiConfig = s.apiConfig.copy(
+                    workBuddyAccount = current.copy(balanceLoading = true, balanceError = null),
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { WorkBuddyAccountManager.fetchCredits(getApplication(), profileId) }
+            }
+            _state.update { s ->
+                val current = s.apiConfig?.workBuddyAccount?.takeIf { it.profileId == profileId }
+                    ?: return@update s
+                val updated = result.fold(
+                    onSuccess = { bal -> current.copy(balance = bal, balanceLoading = false, balanceError = null) },
+                    onFailure = { err -> current.copy(balanceLoading = false, balanceError = err.message ?: "读取积分失败") },
+                )
+                s.copy(apiConfig = s.apiConfig.copy(workBuddyAccount = updated))
+            }
+        }
+    }
+
+    fun checkinWorkBuddy(profileId: String) {
+        if (profileId.isBlank()) return
+        val active = _state.value.apiConfig?.workBuddyAccount?.takeIf { it.profileId == profileId }
+        if (active?.checkinBusy == true) return
+        _state.update { s ->
+            val current = s.apiConfig?.workBuddyAccount?.takeIf { it.profileId == profileId }
+                ?: return@update s
+            s.copy(
+                apiConfig = s.apiConfig.copy(
+                    workBuddyAccount = current.copy(checkinBusy = true, checkinMessage = ""),
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { WorkBuddyAccountManager.checkin(getApplication(), profileId) }
+                    .getOrElse { WorkBuddyWire.CheckinOutcome(false, it.message ?: "签到失败") }
+            }
+            _state.update { s ->
+                val current = s.apiConfig?.workBuddyAccount?.takeIf { it.profileId == profileId }
+                    ?: return@update s
+                s.copy(
+                    apiConfig = s.apiConfig.copy(
+                        workBuddyAccount = current.copy(checkinBusy = false, checkinMessage = outcome.message),
+                    ),
+                )
+            }
+            if (outcome.ok) refreshWorkBuddyBalance(profileId)
+        }
+    }
+
+    private fun loadWorkBuddyAccountForProfile(profile: ApiProfile?) {
+        if (profile == null || profile.protocol != com.zhizhu.zhicode.compose.model.ApiProtocol.WORKBUDDY) {
+            _state.update { it.copy(apiConfig = it.apiConfig?.copy(workBuddyAccount = null)) }
+            return
+        }
+        viewModelScope.launch {
+            val cred = withContext(Dispatchers.IO) {
+                WorkBuddyAccountManager.loadCredential(getApplication(), profile.id)
+            }
+            val region = cred?.region ?: WorkBuddyWire.regionOf(profile.baseUrl)
+            _state.update { s ->
+                val current = s.apiConfig ?: return@update s
+                if (current.form?.id != profile.id) return@update s
+                s.copy(
+                    apiConfig = current.copy(
+                        workBuddyAccount = WorkBuddyAccountUiState(
+                            profileId = profile.id,
+                            region = region,
+                            nickname = cred?.nickname.orEmpty(),
+                            uid = cred?.uid.orEmpty(),
+                            balanceLoading = cred != null,
+                            balanceError = if (cred == null) "凭证缺失，请重新登录" else null,
+                        ),
+                    ),
+                )
+            }
+            if (cred != null) refreshWorkBuddyBalance(profile.id)
+        }
+    }
+
+    private fun openExternalBrowser(rawUrl: String, clipLabel: String = "", clipText: String = "") {
+        if (rawUrl.isBlank()) return
+        val url = Uri.parse(rawUrl)
         if (url.scheme != "https" || url.host.isNullOrBlank()) return
         val app = getApplication<Application>()
-        if (login.deviceCode.isNotBlank()) {
+        if (clipText.isNotBlank()) {
             app.getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("设备授权码", login.deviceCode))
+                ?.setPrimaryClip(ClipData.newPlainText(clipLabel, clipText))
         }
         runCatching {
             app.startActivity(Intent(Intent.ACTION_VIEW, url)
@@ -4161,6 +4396,7 @@ class WorkspaceViewModel(
             if (loaded != null) {
                 syncActiveProfile()
                 syncRoleCardFromStore()
+                loadWorkBuddyAccountForProfile(active)
             }
         }
     }
@@ -4330,8 +4566,11 @@ class WorkspaceViewModel(
     }
 
     /** 编辑：**故意不回填密钥**（见 ApiConfigStore 的说明）。 */
-    fun editApiProfile(profile: ApiProfile) = _state.update {
-        it.copy(apiConfig = it.apiConfig?.copy(form = ApiProfileDraft.from(profile)))
+    fun editApiProfile(profile: ApiProfile) {
+        _state.update {
+            it.copy(apiConfig = it.apiConfig?.copy(form = ApiProfileDraft.from(profile)))
+        }
+        loadWorkBuddyAccountForProfile(profile)
     }
 
     fun updateApiProfileDraft(transform: (ApiProfileDraft) -> ApiProfileDraft) = _state.update {
@@ -4341,7 +4580,7 @@ class WorkspaceViewModel(
     }
 
     fun cancelApiProfileForm() = _state.update {
-        it.copy(apiConfig = it.apiConfig?.copy(form = null))
+        it.copy(apiConfig = it.apiConfig?.copy(form = null, workBuddyAccount = null))
     }
 
     /** 保存一条 API 配置。 */
@@ -4399,6 +4638,7 @@ class WorkspaceViewModel(
                     com.zhizhu.zhicode.compose.model.ApiProtocol.MISTRAL_CONVERSATIONS -> "mistral-conversations"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.CODEX_RESPONSES -> "codex-responses"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.ZCODE -> "zcode"
+                    com.zhizhu.zhicode.compose.model.ApiProtocol.WORKBUDDY -> WorkBuddyWire.WIRE_NAME
                     com.zhizhu.zhicode.compose.model.ApiProtocol.DEBUG_SCRIPTED -> "debug-scripted"
                 },
                 baseUrl = draft.baseUrl,
@@ -5388,10 +5628,15 @@ class WorkspaceViewModel(
         val supported = resolveSupportedThinkingLevels(activeModelCfg).map { it.toUiEffort() }
         val clampedEffort = clampThinkingLevel(activeModelCfg, selectedEffort.toPiLevel()).toUiEffort()
         val window = activeModelCfg?.contextWindow ?: contextWindow
-        val hasKey = profile?.subscription?.let { PiSubscriptionRuntime.signedIn(it) }
-            ?: (profile != null && runCatching {
+        val hasKey = when {
+            profile == null -> false
+            profile.subscription != null -> PiSubscriptionRuntime.signedIn(profile.subscription)
+            profile.protocol == com.zhizhu.zhicode.compose.model.ApiProtocol.WORKBUDDY ->
+                runCatching { WorkBuddyAccountManager.loadCredential(getApplication(), profile.id) != null }.getOrDefault(false)
+            else -> runCatching {
                 !ApiSettingsStore(getApplication()).resolveProfile(profile.id, null)?.apiKey.isNullOrBlank()
-            }.getOrDefault(false))
+            }.getOrDefault(false)
+        }
         return copy(
             profileName = profile?.name ?: "未配置",
             modelProfileId = profile?.id?.takeIf { keepProfileScope },

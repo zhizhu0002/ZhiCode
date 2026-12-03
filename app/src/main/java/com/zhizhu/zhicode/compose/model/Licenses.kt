@@ -238,6 +238,16 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "以及 Inigo Quilez 的余弦调色。许可与出处见根 NOTICE。",
     ),
     LicenseEntry(
+        name = "WorkBuddy Hub Android",
+        license = "MIT",
+        version = "—",
+        group = "功能库",
+        author = "WB Hub contributors",
+        homepage = "https://github.com/xc3qaq/WorkBuddy-Hub-Android",
+        detail = "迁移并精简其 WorkBuddy OAuth 登录、协议请求整形与 Gzip 回退、模型目录、积分查询与每日签到、" +
+            "以及本地 Loopback 转发网关逻辑，适配融入 ZhiCode 供应商体系与 Keystore 加密存储。详见根 NOTICE 第 12.2 节。",
+    ),
+    LicenseEntry(
         name = "ZhiCode 自身",
         license = "MIT",
         version = "—",

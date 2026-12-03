@@ -4,30 +4,36 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -231,6 +238,7 @@ internal fun ProviderText(
     fontWeight: FontWeight? = null,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null,
 ) {
     if (useExpressiveComponents()) {
         Text(
@@ -241,6 +249,7 @@ internal fun ProviderText(
             fontWeight = fontWeight,
             maxLines = maxLines,
             overflow = overflow,
+            textAlign = textAlign,
         )
     } else {
         MiuixText(
@@ -251,6 +260,7 @@ internal fun ProviderText(
             fontWeight = fontWeight,
             maxLines = maxLines,
             overflow = overflow,
+            textAlign = textAlign,
         )
     }
 }
@@ -647,6 +657,85 @@ internal fun ProviderUnsavedChangesDialog(
                 fontSize = MiuixTheme.textStyles.body2.fontSize,
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProviderCustomDialog(
+    visible: Boolean,
+    onDismissRequest: () -> Unit,
+    header: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    if (useExpressiveComponents()) {
+        if (!visible) return
+        BasicAlertDialog(onDismissRequest = onDismissRequest) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    header()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        content = body,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = actions,
+                    )
+                }
+            }
+        }
+        return
+    }
+    var shown by remember { mutableStateOf(visible) }
+    if (visible) shown = true
+    WindowDialog(
+        show = visible,
+        onDismissRequest = onDismissRequest,
+        largeScreen = true,
+        maxWidth = ZhiDialogWidth.Regular,
+        outsideMargin = DialogWideOutsideMargin,
+        insideMargin = DialogWideInsideMargin,
+    ) {
+        if (!shown) return@WindowDialog
+        Column(modifier = Modifier.fillMaxWidth()) {
+            header()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                content = body,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ProviderDialogActionButton(text: String, onClick: () -> Unit) {
+    if (useExpressiveComponents()) {
+        TextButton(onClick = onClick) { Text(text) }
+    } else {
+        SecondaryButton(text = text, onClick = onClick)
     }
 }
 

@@ -30,6 +30,7 @@ import com.zhizhu.zhicode.compose.ui.ProviderBrandIconBox
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ApiProfile
 import com.zhizhu.zhicode.compose.model.ApiProfileDraft
@@ -50,6 +53,9 @@ import com.zhizhu.zhicode.compose.model.ApiProtocol
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MAX
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MIN
 import com.zhizhu.zhicode.compose.model.ModelOption
+import com.zhizhu.zhicode.compose.model.WorkBuddyAccountUiState
+import com.zhizhu.zhicode.compose.model.WorkBuddyLoginState
+import java.util.Locale
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.expandIn
 import com.zhizhu.zhicode.compose.ui.expandOut
@@ -93,6 +99,12 @@ internal fun ApiConfigPage(
     onOpenSubscriptionBrowser: () -> Unit,
     onSubmitSubscriptionCode: (String) -> Unit,
     onLogoutSubscription: (ApiProfile) -> Unit,
+    onOpenWorkBuddyRealm: (String?) -> Unit = {},
+    onStartWorkBuddyLogin: (WorkBuddyWire.Region, String?) -> Unit = { _, _ -> },
+    onCancelWorkBuddy: () -> Unit = {},
+    onOpenWorkBuddyBrowser: () -> Unit = {},
+    onRefreshWorkBuddyBalance: (String) -> Unit = {},
+    onCheckinWorkBuddy: (String) -> Unit = {},
 ) {
     if (config == null || (config.standalone && config.form == null)) return
     val form = config.form
@@ -101,9 +113,27 @@ internal fun ApiConfigPage(
     val isFormDirty = form != null && !form.pickingPreset && form.dirty
     var discardDialogOpen by remember { mutableStateOf(false) }
     var subscriptionPickerOpen by remember(form?.pickingPreset) { mutableStateOf(false) }
+    val workBuddyLogin = config.workBuddyLogin
+    val shownWorkBuddyRealm = rememberLastNonNull(workBuddyLogin)
+    val shownWorkBuddyAuth = rememberLastNonNull(workBuddyLogin?.takeIf { !it.pickingRealm })
+    val realmTrack = remember { object { var viaRealm = false } }
+    val viaRealmNow = when {
+        workBuddyLogin == null -> false
+        workBuddyLogin.pickingRealm -> true
+        else -> realmTrack.viaRealm
+    }
+    SideEffect { realmTrack.viaRealm = viaRealmNow }
     val closeSubscription: () -> Unit = {
         subscriptionPickerOpen = false
         onCancelSubscription()
+        onCancelWorkBuddy()
+    }
+    val backFromWorkBuddyAuth: () -> Unit = {
+        if (viaRealmNow) {
+            onOpenWorkBuddyRealm(workBuddyLogin?.reloginProfileId ?: shownWorkBuddyAuth?.reloginProfileId)
+        } else {
+            onCancelWorkBuddy()
+        }
     }
 
     LaunchedEffect(isFormDirty) {
@@ -135,7 +165,14 @@ internal fun ApiConfigPage(
                 add(SettingsPageKey("api.preset", if (standalone) 0 else 1))
             }
             if (subscriptionPickerOpen) {
-                add(SettingsPageKey("api.subscription", if (standalone) 1 else 2))
+                val subDepth = if (standalone) 1 else 2
+                add(SettingsPageKey("api.subscription", subDepth))
+                if (workBuddyLogin != null) {
+                    add(SettingsPageKey("api.workbuddy.realm", subDepth + 1))
+                    if (!workBuddyLogin.pickingRealm) {
+                        add(SettingsPageKey("api.workbuddy.auth", subDepth + 2))
+                    }
+                }
             } else if (form.isEditing || !form.pickingPreset) {
                 val formDepth = when {
                     standalone && form.isEditing -> 0
@@ -144,15 +181,29 @@ internal fun ApiConfigPage(
                     else -> 2
                 }
                 add(SettingsPageKey("api.form", formDepth))
+                if (workBuddyLogin != null) {
+                    if (viaRealmNow) {
+                        add(SettingsPageKey("api.workbuddy.realm", formDepth + 1))
+                        if (!workBuddyLogin.pickingRealm) {
+                            add(SettingsPageKey("api.workbuddy.auth", formDepth + 2))
+                        }
+                    } else {
+                        add(SettingsPageKey("api.workbuddy.auth", formDepth + 1))
+                    }
+                }
             }
         }
     }
-    val handleBack: () -> Unit = when {
-        subscriptionPickerOpen -> closeSubscription
-        form == null -> onDismiss
-        !form.pickingPreset -> requestLeaveForm
-        standalone -> onDismiss
-        else -> onCancelForm
+    val handleBack: () -> Unit = when (path.lastOrNull()?.id) {
+        "api.workbuddy.auth" -> backFromWorkBuddyAuth
+        "api.workbuddy.realm" -> onCancelWorkBuddy
+        "api.subscription" -> closeSubscription
+        else -> when {
+            form == null -> onDismiss
+            !form.pickingPreset -> requestLeaveForm
+            standalone -> onDismiss
+            else -> onCancelForm
+        }
     }
     SettingsPageStack(
         path = path,
@@ -185,7 +236,38 @@ internal fun ApiConfigPage(
                     onOpenBrowser = onOpenSubscriptionBrowser,
                     onSubmitCode = onSubmitSubscriptionCode,
                     onCancel = closeSubscription,
+                    onOpenWorkBuddy = { onOpenWorkBuddyRealm(null) },
                 )
+            }
+            "api.workbuddy.realm" -> {
+                val wb = workBuddyLogin ?: shownWorkBuddyRealm
+                ProviderSubPage(
+                    title = if (wb?.reloginProfileId != null) "重新登录 WorkBuddy" else "选择 WorkBuddy 版本",
+                    onBack = onCancelWorkBuddy,
+                ) {
+                    WorkBuddyRealmPicker(
+                        reloginProfileId = wb?.reloginProfileId,
+                        onStart = onStartWorkBuddyLogin,
+                        onBack = onCancelWorkBuddy,
+                    )
+                }
+            }
+            "api.workbuddy.auth" -> {
+                val wb = workBuddyLogin?.takeIf { !it.pickingRealm } ?: shownWorkBuddyAuth
+                val title = wb?.region?.label?.let { "WorkBuddy（$it）" } ?: "WorkBuddy 登录"
+                ProviderSubPage(
+                    title = title,
+                    onBack = backFromWorkBuddyAuth,
+                ) {
+                    if (wb != null) {
+                        WorkBuddyAuthStep(
+                            login = wb,
+                            onStart = onStartWorkBuddyLogin,
+                            onOpenBrowser = onOpenWorkBuddyBrowser,
+                            onBack = backFromWorkBuddyAuth,
+                        )
+                    }
+                }
             }
             "api.preset" -> {
                 val presetDraft = shownForm ?: ApiProfileDraft.blank()
@@ -212,9 +294,16 @@ internal fun ApiConfigPage(
                 ) {
                     ApiProfileForm(
                         draft = draft,
+                        workBuddyAccount = config.workBuddyAccount?.takeIf { it.profileId == draft.id },
                         onChange = onDraftChange,
                         onSwitchPresetStep = requestLeaveForm,
                         onFetchDraftModels = onFetchDraftModels,
+                        onRefreshWorkBuddyBalance = onRefreshWorkBuddyBalance,
+                        onCheckinWorkBuddy = onCheckinWorkBuddy,
+                        onReloginWorkBuddy = { profileId, region ->
+                            if (region != null) onStartWorkBuddyLogin(region, profileId)
+                            else onOpenWorkBuddyRealm(profileId)
+                        },
                     )
                 }
             }
@@ -378,6 +467,7 @@ private fun SubscriptionPicker(
     onOpenBrowser: () -> Unit,
     onSubmitCode: (String) -> Unit,
     onCancel: () -> Unit,
+    onOpenWorkBuddy: () -> Unit,
 ) {
     if (login == null) {
         ProviderGroup("选择供应商") {
@@ -388,6 +478,12 @@ private fun SubscriptionPicker(
                     onClick = { onStart(provider) },
                 )
             }
+            ProviderRow(
+                title = "WorkBuddy",
+                summary = "国内版 / 国际版",
+                startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 30.dp) },
+                onClick = onOpenWorkBuddy,
+            )
         }
         return
     }
@@ -496,7 +592,7 @@ private fun PresetPickerStep(
         )
         PresetActionCard(
             title = "使用订阅账号登录",
-            summary = "Claude、ChatGPT、GitHub Copilot",
+            summary = "Claude、ChatGPT、GitHub Copilot、WorkBuddy",
             icon = ZhiIcons.roleCard,
             onClick = onOpenSubscription,
         )
@@ -694,11 +790,74 @@ private fun PresetGridCard(
 }
 
 @Composable
+private fun WorkBuddyRealmPicker(
+    reloginProfileId: String?,
+    onStart: (WorkBuddyWire.Region, String?) -> Unit,
+    onBack: () -> Unit,
+) {
+    ProviderGroup("选择 WorkBuddy 版本") {
+        ProviderRow(
+            title = "国内版",
+            summary = "copilot.tencent.com · codebuddy.cn",
+            startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 30.dp) },
+            onClick = { onStart(WorkBuddyWire.Region.CN, reloginProfileId) },
+        )
+        ProviderRow(
+            title = "国际版",
+            summary = "www.workbuddy.ai",
+            startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 30.dp) },
+            onClick = { onStart(WorkBuddyWire.Region.GLOBAL, reloginProfileId) },
+        )
+    }
+    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        ProviderButton("返回", onBack)
+    }
+}
+
+@Composable
+private fun WorkBuddyAuthStep(
+    login: WorkBuddyLoginState,
+    onStart: (WorkBuddyWire.Region, String?) -> Unit,
+    onOpenBrowser: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scheme = providerColors()
+    val title = "WorkBuddy（${login.region?.label.orEmpty()}）"
+    ProviderGroup(title) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (login.error != null) {
+                ProviderFieldError(login.error, touched = true)
+            } else {
+                ProviderText(
+                    text = if (login.url.isNotEmpty()) "请在浏览器完成登录授权" else "正在准备授权…",
+                    color = scheme.onSurfaceVariant,
+                    fontSize = providerFontSize(small = true),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (login.url.isNotBlank()) ProviderButton("打开浏览器", onOpenBrowser)
+                if (login.error != null && login.region != null) {
+                    ProviderButton("重试") { onStart(login.region, login.reloginProfileId) }
+                }
+                ProviderButton(if (login.error != null) "返回" else "取消", onBack)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ApiProfileForm(
     draft: ApiProfileDraft,
+    workBuddyAccount: WorkBuddyAccountUiState?,
     onChange: ((ApiProfileDraft) -> ApiProfileDraft) -> Unit,
     onSwitchPresetStep: () -> Unit,
     onFetchDraftModels: suspend (ApiProfileDraft) -> Result<List<ModelOption>>,
+    onRefreshWorkBuddyBalance: (String) -> Unit,
+    onCheckinWorkBuddy: (String) -> Unit,
+    onReloginWorkBuddy: (String, WorkBuddyWire.Region?) -> Unit,
 ) {
     val scheme = providerColors()
     val scope = rememberCoroutineScope()
@@ -782,72 +941,85 @@ private fun ApiProfileForm(
             )
             ProviderFieldError(message = draft.nameError, touched = nameTouched)
 
-            val protocols = remember {
-                ApiProtocol.entries.filter {
-                    !it.debugOnly || com.zhizhu.zhicode.compose.BuildConfig.DEBUG
+            val isWorkBuddy = draft.protocol == ApiProtocol.WORKBUDDY
+            if (!isWorkBuddy) {
+                val protocols = remember {
+                    ApiProtocol.entries.filter {
+                        it.userSelectable && (!it.debugOnly || com.zhizhu.zhicode.compose.BuildConfig.DEBUG)
+                    }
                 }
-            }
-            ProviderProtocolChoice(
-                items = protocols.map { it.label },
-                selectedIndex = protocols.indexOf(draft.protocol).coerceAtLeast(0),
-                title = "接口格式",
-                onSelectedIndexChange = { index ->
-                    protocols.getOrNull(index)?.let { protocol ->
-                        onChange { draftNow ->
-                            val autoFill = protocol == ApiProtocol.ZCODE && draftNow.baseUrl.isBlank()
-                            if (autoFill) {
-                                baseUrlTouched = true
-                                draftNow.copy(
-                                    protocol = protocol,
-                                    baseUrl = ZCODE_GATEWAY,
-                                    extraHeaders = ZCODE_HEADERS_JSON,
-                                )
-                            } else {
-                                draftNow.copy(protocol = protocol)
+                ProviderProtocolChoice(
+                    items = protocols.map { it.label },
+                    selectedIndex = protocols.indexOf(draft.protocol).coerceAtLeast(0),
+                    title = "接口格式",
+                    onSelectedIndexChange = { index ->
+                        protocols.getOrNull(index)?.let { protocol ->
+                            onChange { draftNow ->
+                                val autoFill = protocol == ApiProtocol.ZCODE && draftNow.baseUrl.isBlank()
+                                if (autoFill) {
+                                    baseUrlTouched = true
+                                    draftNow.copy(
+                                        protocol = protocol,
+                                        baseUrl = ZCODE_GATEWAY,
+                                        extraHeaders = ZCODE_HEADERS_JSON,
+                                    )
+                                } else {
+                                    draftNow.copy(protocol = protocol)
+                                }
                             }
                         }
-                    }
-                },
-            )
-
-            ProviderField(
-                value = draft.baseUrl,
-                onValueChange = { value ->
-                    baseUrlTouched = true
-                    onChange { it.copy(baseUrl = value) }
-                },
-                label = if (draft.protocol == ApiProtocol.BEDROCK_CONVERSE_STREAM) "Base URL（Bedrock 可留空）" else "Base URL",
-                useLabelAsPlaceholder = false,
-                keyboardType = KeyboardType.Uri,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            ProviderFieldError(message = draft.baseUrlError, touched = baseUrlTouched)
-
-            ProviderField(
-                value = draft.apiKey,
-                onValueChange = { value -> onChange { it.copy(apiKey = value) } },
-                label = when {
-                    draft.isEditing -> "API Key（留空沿用原密钥）"
-                    draft.protocol == ApiProtocol.ZCODE -> "ZCode 授权码"
-                    else -> "API Key"
-                },
-                secret = true,
-                useLabelAsPlaceholder = false,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-
-            if (draft.protocol == ApiProtocol.ZCODE) {
-                ProviderRow(
-                    title = "重置为 ZCode 默认值",
-                    summary = "恢复默认网关地址与版本请求头",
-                    onClick = {
-                        baseUrlTouched = true
-                        onChange { it.copy(baseUrl = ZCODE_GATEWAY, extraHeaders = ZCODE_HEADERS_JSON) }
                     },
                 )
+
+                ProviderField(
+                    value = draft.baseUrl,
+                    onValueChange = { value ->
+                        baseUrlTouched = true
+                        onChange { it.copy(baseUrl = value) }
+                    },
+                    label = if (draft.protocol == ApiProtocol.BEDROCK_CONVERSE_STREAM) "Base URL（Bedrock 可留空）" else "Base URL",
+                    useLabelAsPlaceholder = false,
+                    keyboardType = KeyboardType.Uri,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                ProviderFieldError(message = draft.baseUrlError, touched = baseUrlTouched)
+
+                ProviderField(
+                    value = draft.apiKey,
+                    onValueChange = { value -> onChange { it.copy(apiKey = value) } },
+                    label = when {
+                        draft.isEditing -> "API Key（留空沿用原密钥）"
+                        draft.protocol == ApiProtocol.ZCODE -> "ZCode 授权码"
+                        else -> "API Key"
+                    },
+                    secret = true,
+                    useLabelAsPlaceholder = false,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+
+                if (draft.protocol == ApiProtocol.ZCODE) {
+                    ProviderRow(
+                        title = "重置为 ZCode 默认值",
+                        summary = "恢复默认网关地址与版本请求头",
+                        onClick = {
+                            baseUrlTouched = true
+                            onChange { it.copy(baseUrl = ZCODE_GATEWAY, extraHeaders = ZCODE_HEADERS_JSON) }
+                        },
+                    )
+                }
             }
+        }
+
+        if (draft.protocol == ApiProtocol.WORKBUDDY && !draft.id.isNullOrBlank()) {
+            WorkBuddyAccountSection(
+                profileId = draft.id,
+                account = workBuddyAccount,
+                onRefreshBalance = { onRefreshWorkBuddyBalance(draft.id) },
+                onCheckin = { onCheckinWorkBuddy(draft.id) },
+                onRelogin = { onReloginWorkBuddy(draft.id, workBuddyAccount?.region) },
+            )
         }
 
         ProviderGroup("模型配置") {
@@ -948,7 +1120,7 @@ private fun ApiProfileForm(
                     val added = option.id in configuredIds
                     ProviderRow(
                         title = option.displayName,
-                        summary = option.id.takeUnless { it == option.displayName },
+                        summary = option.summary ?: option.id.takeUnless { it == option.displayName },
                         endActions = {
                             ProviderIcon(
                                 painter = if (added) ZhiIcons.check else ZhiIcons.add,
@@ -960,7 +1132,7 @@ private fun ApiProfileForm(
                         onClick = if (added) null else {
                             {
                                 focusManager.clearFocus()
-                                val model = PiCatalogAndPresets.inferModelConfig(
+                                val model = option.presetConfig ?: PiCatalogAndPresets.inferModelConfig(
                                     id = option.id,
                                     displayName = option.displayName,
                                     api = draft.protocol.toPiFormat(),
@@ -1510,4 +1682,235 @@ private fun serializeHeadersList(items: List<Pair<String, String>>): String {
         obj.put(k.trim(), v)
     }
     return obj.toString()
+}
+
+@Composable
+private fun WorkBuddyAccountSection(
+    profileId: String,
+    account: WorkBuddyAccountUiState?,
+    onRefreshBalance: () -> Unit,
+    onCheckin: () -> Unit,
+    onRelogin: () -> Unit,
+) {
+    val scheme = providerColors()
+    var creditDialogOpen by remember(profileId) { mutableStateOf(false) }
+    val regionLabel = account?.region?.label ?: "WorkBuddy"
+    val identity = account?.let { acc ->
+        acc.nickname.ifBlank { acc.uid.take(8) }.takeIf { it.isNotEmpty() }
+    }
+    val accountTitle = if (identity != null) "$regionLabel · $identity" else regionLabel
+    val balanceText = when {
+        account == null || account.balanceLoading -> "正在读取…"
+        account.balanceError != null -> "读取失败"
+        account.balance == null -> "未读取"
+        account.balance.unlimited -> "无限额度"
+        else -> formatWorkBuddyCredit(account.balance.total)
+    }
+
+    ProviderGroup("WorkBuddy 账号") {
+        ProviderRow(
+            title = accountTitle,
+            summary = account?.uid?.takeIf { it.isNotBlank() && account.nickname.isNotBlank() }?.let { "UID $it" },
+            startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 28.dp) },
+            endActions = { ProviderButton("重新登录", onRelogin) },
+        )
+        ProviderRow(
+            title = "剩余积分",
+            summary = "点击查看详情",
+            endActions = {
+                ProviderText(
+                    text = balanceText,
+                    color = if (account?.balanceError != null) scheme.onSurfaceVariant else scheme.onBackground,
+                    fontSize = providerFontSize(),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            },
+            onClick = { creditDialogOpen = true },
+        )
+    }
+
+    WorkBuddyCreditDialog(
+        visible = creditDialogOpen,
+        profileId = profileId,
+        account = account,
+        onDismiss = { creditDialogOpen = false },
+        onRefreshBalance = onRefreshBalance,
+        onCheckin = onCheckin,
+    )
+}
+
+@Composable
+private fun WorkBuddyCreditDialog(
+    visible: Boolean,
+    profileId: String,
+    account: WorkBuddyAccountUiState?,
+    onDismiss: () -> Unit,
+    onRefreshBalance: () -> Unit,
+    onCheckin: () -> Unit,
+) {
+    val scheme = providerColors()
+    val balance = account?.balance
+    val totalText = when {
+        account == null || (account.balanceLoading && balance == null) -> "正在读取…"
+        account.balanceError != null && balance == null -> "读取失败"
+        balance == null -> "暂无积分数据"
+        balance.unlimited -> "无限额度"
+        else -> formatWorkBuddyCredit(balance.total)
+    }
+
+    ProviderCustomDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProviderButton(
+                    text = if (account?.checkinBusy == true) "签到中…" else "签到",
+                ) {
+                    if (account?.checkinBusy != true && profileId.isNotBlank()) onCheckin()
+                }
+                ProviderText(
+                    text = "积分详情",
+                    color = scheme.onBackground,
+                    fontSize = providerFontSize(),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                ProviderButton(
+                    text = if (account?.balanceLoading == true) "刷新中…" else "刷新",
+                ) {
+                    if (account?.balanceLoading != true && profileId.isNotBlank()) onRefreshBalance()
+                }
+            }
+        },
+        actions = {
+            ProviderDialogActionButton("关闭", onDismiss)
+        },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProviderText(
+                text = "剩余总积分",
+                color = scheme.onSurfaceVariant,
+                fontSize = providerFontSize(small = true),
+                modifier = Modifier.weight(1f),
+            )
+            ProviderText(
+                text = totalText,
+                color = scheme.primary,
+                fontSize = providerFontSize(),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+        val checkinMsg = account?.checkinMessage?.takeIf { it.isNotBlank() }
+        if (checkinMsg != null) {
+            ProviderText(
+                text = "签到：$checkinMsg",
+                color = scheme.onSurfaceVariant,
+                fontSize = providerFontSize(small = true),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
+        }
+        if (account?.balanceError != null) {
+            ProviderFieldError(account.balanceError, touched = true)
+        }
+        val items = balance?.accounts.orEmpty()
+        if (items.isNotEmpty()) {
+            ProviderDivider(modifier = Modifier.padding(vertical = 4.dp))
+            items.forEachIndexed { idx, pkg ->
+                val amountText = when {
+                    pkg.unlimited -> "无限额度"
+                    pkg.size > 0 -> "${formatWorkBuddyCredit(pkg.remain)} / ${formatWorkBuddyCredit(pkg.size)}"
+                    else -> formatWorkBuddyCredit(pkg.remain)
+                }
+                val expiryText = formatWorkBuddyExpiry(pkg, balance?.cycleEnd.orEmpty())
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ProviderText(
+                            text = pkg.name,
+                            color = scheme.onBackground,
+                            fontSize = providerFontSize(),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        ProviderText(
+                            text = amountText,
+                            color = scheme.onBackground,
+                            fontSize = providerFontSize(small = true),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                    ProviderText(
+                        text = expiryText,
+                        color = scheme.onSurfaceVariant,
+                        fontSize = providerFontSize(small = true),
+                    )
+                }
+                if (idx < items.lastIndex) ProviderDivider()
+            }
+        } else if (balance != null && !balance.unlimited) {
+            ProviderText(
+                text = "暂无积分来源明细",
+                color = scheme.onSurfaceVariant,
+                fontSize = providerFontSize(small = true),
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        } else if (balance?.unlimited == true) {
+            val cycleText = formatWorkBuddyDate(balance.cycleEnd)
+            if (cycleText.isNotEmpty()) {
+                ProviderText(
+                    text = "周期截止：$cycleText",
+                    color = scheme.onSurfaceVariant,
+                    fontSize = providerFontSize(small = true),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatWorkBuddyDate(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed.startsWith("0001-01-01")) return ""
+    return trimmed.replace('T', ' ').removeSuffix("Z").trim()
+}
+
+private fun formatWorkBuddyExpiry(pkg: WorkBuddyWire.CreditAccount, fallbackCycleEnd: String): String {
+    val packageEnd = formatWorkBuddyDate(pkg.packageEnd)
+    val cycleEnd = formatWorkBuddyDate(pkg.cycleEnd).ifEmpty { formatWorkBuddyDate(fallbackCycleEnd) }
+    return when {
+        packageEnd.isNotEmpty() && cycleEnd.isNotEmpty() && packageEnd != cycleEnd ->
+            "到期：$packageEnd · 周期：$cycleEnd"
+        packageEnd.isNotEmpty() -> "到期：$packageEnd"
+        cycleEnd.isNotEmpty() -> "到期：$cycleEnd"
+        else -> "到期：未提供"
+    }
+}
+
+private fun formatWorkBuddyCredit(value: Double): String {
+    if (value <= 0.0) return "0"
+    val asLong = value.toLong()
+    return if (value == asLong.toDouble()) {
+        asLong.toString()
+    } else {
+        String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+    }
 }
