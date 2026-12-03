@@ -93,6 +93,22 @@ class PiConfigSyncTest {
     }
 
     @Test
+    fun modelRequestDefaultsAllowOneVisibleRetryAndPreserveExplicitSettings() {
+        val config = SessionConfig()
+        val defaults = PiConfigSync.buildSettingsJson(config)
+        assertEquals(60_000, defaults.getInt("httpIdleTimeoutMs"))
+        assertEquals(1, defaults.getJSONObject("retry").getInt("maxRetries"))
+        assertEquals(0, defaults.getJSONObject("retry").getJSONObject("provider").getInt("maxRetries"))
+
+        val existing = JSONObject("""{"httpIdleTimeoutMs":120000,"retry":{"enabled":false,"maxRetries":2,"provider":{"maxRetries":1}}}""")
+        val custom = PiConfigSync.buildSettingsJson(config, existing)
+        assertEquals(120_000, custom.getInt("httpIdleTimeoutMs"))
+        assertFalse(custom.getJSONObject("retry").getBoolean("enabled"))
+        assertEquals(2, custom.getJSONObject("retry").getInt("maxRetries"))
+        assertEquals(1, custom.getJSONObject("retry").getJSONObject("provider").getInt("maxRetries"))
+    }
+
+    @Test
     fun mutateSettingsJson_preservesSkillsArrayWhenUpdatingCompaction() {
         val dir = tempFolder.newFolder("pi-agent-settings-skills")
         val settingsFile = File(dir, "settings.json")

@@ -317,6 +317,13 @@ internal object PiConfigSync {
         compaction.put("enabled", config.autoCompact)
         compaction.put("reserveTokens", reserveTokens)
         root.put("compaction", compaction)
+        if (!root.has("httpIdleTimeoutMs")) root.put("httpIdleTimeoutMs", 60_000)
+        val retry = root.optJSONObject("retry") ?: JSONObject()
+        if (!retry.has("maxRetries")) retry.put("maxRetries", 1)
+        val providerRetry = retry.optJSONObject("provider") ?: JSONObject()
+        if (!providerRetry.has("maxRetries")) providerRetry.put("maxRetries", 0)
+        retry.put("provider", providerRetry)
+        root.put("retry", retry)
         return root
     }
 

@@ -159,6 +159,7 @@ import com.zhizhu.zhicode.compose.model.ThemeMode
 import com.zhizhu.zhicode.compose.model.ToolActivity
 import com.zhizhu.zhicode.compose.model.ToolActions
 import com.zhizhu.zhicode.compose.model.ToolKind
+import com.zhizhu.zhicode.compose.model.keepCompletedModelSteps
 import com.zhizhu.zhicode.compose.model.waitingForModel
 import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
@@ -246,6 +247,7 @@ class WorkspaceViewModel(
     /** 当前步骤的 Pi contentIndex 到块 id 的映射。 */
     private val blockIndexToId = mutableMapOf<Int, String>()
     private val thinkingStartedAtMs = mutableMapOf<Int, Long>()
+    private var responseStepBlockCount = 0
 
     /** 旧核心批工具分组 id。 */
     private var currentGroupId: String? = null
@@ -262,6 +264,7 @@ class WorkspaceViewModel(
         streamingAssistantId = null
         blockIndexToId.clear()
         thinkingStartedAtMs.clear()
+        responseStepBlockCount = 0
         currentGroupId = null
         liveTools.clear()
         progressBuffers.clear()
@@ -2653,6 +2656,7 @@ class WorkspaceViewModel(
 
     override fun onEngineAssistantStepStart() {
         agentLiveActivity.nextStep()
+        responseStepBlockCount = _state.value.transcript.lastOrNull { it.id == streamingAssistantId }?.blocks?.size ?: 0
         clearStepBlockTracking()
     }
 
@@ -3268,17 +3272,26 @@ class WorkspaceViewModel(
         }
     }
 
-    override fun onEngineResponseRetry() {
+    override fun onEngineResponseRetry(status: String?) {
+        if (!_state.value.composerBusy || _state.value.stopping) return
         agentLiveActivity.nextStep()
         clearStepBlockTracking()
-        discardStreamingAssistant()
-        _state.update { it.copy(composerBusy = true).waitingForModel("连接中断，正在重试模型请求…") }
+        val assistantId = streamingAssistantId
+        if (status != null && assistantId != null && responseStepBlockCount > 0) {
+            updateTranscriptItem(assistantId) { it.keepCompletedModelSteps(responseStepBlockCount) }
+        } else {
+            discardStreamingAssistant()
+        }
+        liveTools.clear()
+        progressBuffers.clear()
+        _state.update { it.waitingForModel(status ?: "连接中断，正在重试模型请求…") }
     }
 
     override fun onEngineInterruptedBySteering() {
         agentLiveActivity.nextStep()
         clearStepBlockTracking()
         discardStreamingAssistant()
+        responseStepBlockCount = 0
         _state.update { it.copy(composerBusy = true).waitingForModel("旧响应已打断，正在按最新纠正重新规划…") }
     }
 
