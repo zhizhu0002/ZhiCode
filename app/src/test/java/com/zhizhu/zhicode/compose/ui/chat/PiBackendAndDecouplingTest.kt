@@ -51,11 +51,13 @@ class PiBackendAndDecouplingTest {
     }
 
     @Test
-    fun `immediate thinking placeholder and auto collapse contracts hold`() {
+    fun `model wait does not start the thinking clock and thinking still auto collapses`() {
         val vm = File(rootDir(), "java/com/zhizhu/zhicode/compose/state/WorkspaceViewModel.kt").readText()
-        assertTrue(vm.contains("private var placeholderThinkingBlockId: String? = null"))
-        assertTrue(vm.contains("private fun newImmediateThinkingAssistant("))
-        assertTrue(vm.contains("if (placeholderThinkingBlockId == null)"))
+        assertFalse(vm.contains("newImmediateThinkingAssistant("))
+        val thinkingStart = vm.substringAfter("override fun onEngineThinkingStart(")
+            .substringBefore("override fun onEngineThinkingBlock(")
+        assertFalse(thinkingStart.contains("SystemClock"))
+        assertFalse(thinkingStart.contains("ChatBlock.Thinking("))
         assertTrue(vm.contains("private const val THINKING_LIMIT = 160_000"))
 
         val reader = File(rootDir(), "java/com/zhizhu/zhicode/compose/data/SessionReader.kt").readText()

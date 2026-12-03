@@ -59,6 +59,7 @@ import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
 import com.zhizhu.zhicode.compose.model.TaskState
 import com.zhizhu.zhicode.compose.model.ToolGrouping
+import com.zhizhu.zhicode.compose.model.modelWaitIndicator
 import com.zhizhu.zhicode.compose.model.TurnLayout
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.theme.ZhiColors
@@ -520,9 +521,11 @@ internal fun ConversationList(
                         item(key = "jump-to-latest", contentType = "jump-to-latest") {
                             cards.jumpToLatest(onLoadLatestState)
                         }
-                    } else if (state.composerBusy && state.pendingInputs.isEmpty() && lastItem?.kind == ChatKind.USER) {
-                        item(key = "awaiting-model", contentType = "awaiting-model") {
-                            ClaudeWorkingIndicator(stopping = state.stopping)
+                    } else {
+                        state.modelWaitIndicator()?.let { label ->
+                            item(key = "awaiting-model", contentType = "awaiting-model") {
+                                ClaudeWorkingIndicator(label = label, stopping = state.stopping)
+                            }
                         }
                     }
                     item(key = "chat-bottom-spacer", contentType = "chat-spacer") {

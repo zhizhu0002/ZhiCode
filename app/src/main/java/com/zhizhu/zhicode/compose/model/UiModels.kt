@@ -49,7 +49,6 @@ sealed interface ChatBlock {
         val startedAtMs: Long = 0L,
         val redacted: Boolean = false,
         val expandedOverride: Boolean? = null,
-        val isPlaceholder: Boolean = false,
     ) : ChatBlock {
         val expanded: Boolean
             get() = expandedOverride ?: streaming
@@ -552,6 +551,7 @@ data class WorkspaceUiState(
     val stopping: Boolean = false,
     val pendingInputs: List<QueuedPrompt> = emptyList(),
     val workingStatus: String? = null,
+    val modelWaitLabel: String? = null,
     /** 当前会话的 Agent 任务清单；悬浮卡只显示「当前窗口」，点开可看全部。 */
     val tasks: List<AgentTask> = emptyList(),
     /** 任务详情窗口是否打开。 */

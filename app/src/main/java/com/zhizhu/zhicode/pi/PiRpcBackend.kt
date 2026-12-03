@@ -1110,8 +1110,6 @@ internal class PiRpcBackend(
         val contentIndex = nested.optInt("contentIndex", 0)
         when (nested.optString("type", "")) {
             "thinking_start" -> {
-                streamedIndicesInStep.add(contentIndex)
-                thinkingStartMsByIndex[contentIndex] = android.os.SystemClock.elapsedRealtime()
                 sink.onThinkingStart(contentIndex)
             }
             "thinking_delta" -> {
@@ -1134,7 +1132,6 @@ internal class PiRpcBackend(
                 sink.onThinkingEnd(contentIndex, content, elapsedMs, redacted = false)
             }
             "text_start" -> {
-                streamedIndicesInStep.add(contentIndex)
                 sink.onTextStart(contentIndex)
             }
             "text_delta" -> {
@@ -1231,12 +1228,8 @@ internal class PiRpcBackend(
                     }
                     "text" -> {
                         val text = block.optString("text", "")
-                        if (i !in streamedIndicesInStep && text.isNotEmpty()) {
-                            sink.onTextStart(i)
-                            sink.onTextBlockDelta(i, text)
-                            sink.onTextEnd(i, text)
-                        }
                         if (text.isNotEmpty()) {
+                            sink.onTextEnd(i, text)
                             blocksJson.put(JSONObject().put("type", "text").put("text", text))
                         }
                     }

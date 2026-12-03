@@ -1,6 +1,8 @@
 package com.zhizhu.zhicode.compose.model
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,17 +27,13 @@ class StreamingThinkingTest {
     }
 
     @Test
-    fun placeholderThinkingBlockStartsExpandedAndAutoCollapsesWhenFinished() {
-        val placeholder = ChatBlock.Thinking(
+    fun streamedThinkingBlockStartsExpandedAndAutoCollapsesWhenFinished() {
+        val live = ChatBlock.Thinking(
             id = "tb-1",
-            text = "",
+            text = "先分析问题",
             streaming = true,
             startedAtMs = 100L,
-            isPlaceholder = true,
         )
-        assertTrue(placeholder.expanded)
-
-        val live = placeholder.copy(text = "先分析问题", isPlaceholder = false)
         assertTrue(live.expanded)
 
         val collapsed = live.copy(streaming = false, elapsedMs = 850L)
@@ -46,22 +44,13 @@ class StreamingThinkingTest {
     }
 
     @Test
-    fun timelineEmitsImmediatePlaceholderThinkingNode() {
-        val item = ChatItem(
-            id = "a-live",
-            kind = ChatKind.ASSISTANT,
-            streaming = true,
-            blocks = listOf(
-                ChatBlock.Thinking(
-                    id = "tb-live",
-                    text = "",
-                    streaming = true,
-                    startedAtMs = 42L,
-                    isPlaceholder = true,
-                ),
-            ),
-        )
-        val nodes = TurnLayout.timeline(listOf(item))
-        assertTrue(nodes.size == 1 && nodes[0] is TurnLayout.TimelineNode.Thinking)
+    fun waitingUsesAStableLabelWithoutAddingAThinkingBlock() {
+        val wait = WorkspaceUiState(composerBusy = true).waitingForModel()
+        assertTrue(wait.modelWaitIndicator().orEmpty().isNotBlank())
+        assertEquals(wait.modelWaitIndicator(), wait.waitingForModel().modelWaitIndicator())
+        assertTrue(TurnLayout.timeline(wait.transcript).isEmpty())
+        assertNull(wait.copy(modelWaitLabel = null).modelWaitIndicator())
+        assertNull(wait.copy(composerBusy = false).modelWaitIndicator())
+        assertEquals("正在停止…", wait.copy(stopping = true).modelWaitIndicator())
     }
 }
