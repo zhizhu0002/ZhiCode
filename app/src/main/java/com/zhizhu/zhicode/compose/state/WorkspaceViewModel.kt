@@ -83,10 +83,15 @@ import com.zhizhu.zhicode.compose.model.CopySheetState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.FileDeletePrompt
+import com.termux.app.zhicode.api.trae.TraeAuthServer
+import com.termux.app.zhicode.api.trae.TraeWire
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyAuthClient
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
+import com.zhizhu.zhicode.compose.model.TraeAccountUiState
+import com.zhizhu.zhicode.compose.model.TraeLoginState
 import com.zhizhu.zhicode.compose.model.WorkBuddyAccountUiState
 import com.zhizhu.zhicode.compose.model.WorkBuddyLoginState
+import com.zhizhu.zhicode.trae.TraeAccountManager
 import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiConfigSync
@@ -4005,10 +4010,14 @@ class WorkspaceViewModel(
     @Volatile private var subscriptionInput: OutputStream? = null
     private var workBuddyLoginJob: Job? = null
     private var workBuddyLoginRun = 0L
+    private var traeLoginJob: Job? = null
+    private var traeLoginRun = 0L
+    @Volatile private var traeAuthServer: TraeAuthServer? = null
 
     fun closeApiConfig() {
         cancelPiSubscriptionLogin()
         cancelWorkBuddyLogin()
+        cancelTraeLogin()
         _state.update { it.copy(apiConfig = null) }
     }
 
@@ -4068,6 +4077,7 @@ class WorkspaceViewModel(
     fun openWorkBuddyRealmPicker(reloginProfileId: String? = null) {
         cancelPiSubscriptionLogin()
         cancelWorkBuddyLogin()
+        cancelTraeLogin()
         _state.update {
             it.copy(
                 apiConfig = it.apiConfig?.copy(
@@ -4083,6 +4093,7 @@ class WorkspaceViewModel(
     fun startWorkBuddyLogin(region: WorkBuddyWire.Region, reloginProfileId: String? = null) {
         val targetReloginId = reloginProfileId ?: _state.value.apiConfig?.workBuddyLogin?.reloginProfileId
         cancelPiSubscriptionLogin()
+        cancelTraeLogin()
         workBuddyLoginRun++
         val run = workBuddyLoginRun
         workBuddyLoginJob?.cancel()
@@ -4287,6 +4298,230 @@ class WorkspaceViewModel(
         }
     }
 
+    fun openTraeRealmPicker(reloginProfileId: String? = null) {
+        cancelPiSubscriptionLogin()
+        cancelWorkBuddyLogin()
+        cancelTraeLogin()
+        _state.update {
+            it.copy(
+                apiConfig = it.apiConfig?.copy(
+                    traeLogin = TraeLoginState(
+                        pickingRealm = true,
+                        reloginProfileId = reloginProfileId,
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun startTraeLogin(region: TraeWire.Region, reloginProfileId: String? = null) {
+        val targetReloginId = reloginProfileId ?: _state.value.apiConfig?.traeLogin?.reloginProfileId
+        cancelPiSubscriptionLogin()
+        cancelWorkBuddyLogin()
+        traeLoginRun++
+        val run = traeLoginRun
+        traeLoginJob?.cancel()
+        runCatching { traeAuthServer?.close() }
+        traeAuthServer = null
+        _state.update {
+            it.copy(
+                apiConfig = it.apiConfig?.copy(
+                    traeLogin = TraeLoginState(
+                        pickingRealm = false,
+                        region = region,
+                        reloginProfileId = targetReloginId,
+                    ),
+                ),
+            )
+        }
+        traeLoginJob = viewModelScope.launch {
+            val server = TraeAuthServer(region)
+            traeAuthServer = server
+            try {
+                val authUrl = withContext(Dispatchers.IO) { server.start() }
+                if (run != traeLoginRun) return@launch
+                _state.update { s ->
+                    val current = s.apiConfig?.traeLogin ?: return@update s
+                    s.copy(apiConfig = s.apiConfig.copy(traeLogin = current.copy(url = authUrl)))
+                }
+                openExternalBrowser(authUrl)
+                val credential = withContext(Dispatchers.IO) {
+                    server.awaitCredential(timeoutMs = 300_000L)
+                }
+                if (run != traeLoginRun) return@launch
+                val saved = withContext(Dispatchers.IO) {
+                    val savedProfile = TraeAccountManager.saveLoggedInAccount(
+                        context = getApplication(),
+                        region = region,
+                        credential = credential,
+                        reloginProfileId = targetReloginId,
+                    )
+                    if (_state.value.apiConfig?.standalone == true) {
+                        ApiConfigStore.select(getApplication(), savedProfile.id)
+                    }
+                    savedProfile
+                }
+                val loaded = withContext(Dispatchers.IO) { ApiConfigStore.read(getApplication()) }
+                val uiProfile = loaded.profiles.firstOrNull { it.id == saved.id }
+                val accountState = TraeAccountUiState(
+                    profileId = saved.id,
+                    region = region,
+                    nickname = credential.nickname,
+                    uid = credential.uid,
+                    balanceLoading = true,
+                )
+                _state.update { s ->
+                    val current = s.apiConfig
+                    val nextForm = if (targetReloginId != null && current?.form != null) {
+                        current.form
+                    } else {
+                        uiProfile?.let { ApiProfileDraft.from(it) } ?: current?.form
+                    }
+                    s.copy(
+                        apiConfig = current?.copy(
+                            profiles = loaded.profiles,
+                            activeId = loaded.activeId,
+                            form = nextForm,
+                            traeLogin = null,
+                            traeAccount = accountState,
+                        ),
+                        message = "Trae（${region.label}）已登录",
+                        messageIsError = false,
+                    )
+                }
+                syncActiveProfile()
+                refreshModelPickerProfiles()
+                refreshTraeBalance(saved.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (run != traeLoginRun) return@launch
+                _state.update { s ->
+                    val current = s.apiConfig?.traeLogin ?: return@update s
+                    val msg = if (error is java.util.concurrent.TimeoutException) {
+                        "Trae 授权超时，请重试"
+                    } else {
+                        error.message ?: "Trae 登录失败，请重试"
+                    }
+                    s.copy(
+                        apiConfig = s.apiConfig.copy(
+                            traeLogin = current.copy(error = msg, url = ""),
+                        ),
+                    )
+                }
+            } finally {
+                runCatching { server.close() }
+                if (traeAuthServer === server) traeAuthServer = null
+            }
+        }
+    }
+
+    fun cancelTraeLogin() {
+        traeLoginRun++
+        traeLoginJob?.cancel()
+        traeLoginJob = null
+        runCatching { traeAuthServer?.close() }
+        traeAuthServer = null
+        _state.update { it.copy(apiConfig = it.apiConfig?.copy(traeLogin = null)) }
+    }
+
+    fun openTraeBrowser() {
+        val url = _state.value.apiConfig?.traeLogin?.url.orEmpty()
+        openExternalBrowser(url)
+    }
+
+    fun refreshTraeBalance(profileId: String) {
+        if (profileId.isBlank()) return
+        _state.update { s ->
+            val current = s.apiConfig?.traeAccount?.takeIf { it.profileId == profileId }
+                ?: return@update s
+            s.copy(
+                apiConfig = s.apiConfig.copy(
+                    traeAccount = current.copy(balanceLoading = true, balanceError = null),
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { TraeAccountManager.fetchBalance(getApplication(), profileId) }
+            }
+            _state.update { s ->
+                val current = s.apiConfig?.traeAccount?.takeIf { it.profileId == profileId }
+                    ?: return@update s
+                val updated = result.fold(
+                    onSuccess = { bal -> current.copy(balance = bal, balanceLoading = false, balanceError = null) },
+                    onFailure = { err -> current.copy(balanceLoading = false, balanceError = err.message ?: "读取额度失败") },
+                )
+                s.copy(apiConfig = s.apiConfig.copy(traeAccount = updated))
+            }
+        }
+    }
+
+    fun checkinTrae(profileId: String) {
+        if (profileId.isBlank()) return
+        val active = _state.value.apiConfig?.traeAccount?.takeIf { it.profileId == profileId }
+        if (active?.checkinBusy == true) return
+        _state.update { s ->
+            val current = s.apiConfig?.traeAccount?.takeIf { it.profileId == profileId }
+                ?: return@update s
+            s.copy(
+                apiConfig = s.apiConfig.copy(
+                    traeAccount = current.copy(checkinBusy = true, checkinMessage = ""),
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { TraeAccountManager.checkin(getApplication(), profileId) }
+                    .getOrElse { TraeWire.CheckinOutcome(false, it.message ?: "签到失败") }
+            }
+            _state.update { s ->
+                val current = s.apiConfig?.traeAccount?.takeIf { it.profileId == profileId }
+                    ?: return@update s
+                s.copy(
+                    apiConfig = s.apiConfig.copy(
+                        traeAccount = current.copy(checkinBusy = false, checkinMessage = outcome.message),
+                    ),
+                )
+            }
+            if (outcome.ok) refreshTraeBalance(profileId)
+        }
+    }
+
+    private fun loadTraeAccountForProfile(profile: ApiProfile?) {
+        if (profile == null || profile.protocol != com.zhizhu.zhicode.compose.model.ApiProtocol.TRAE) {
+            _state.update { it.copy(apiConfig = it.apiConfig?.copy(traeAccount = null)) }
+            return
+        }
+        viewModelScope.launch {
+            val cred = withContext(Dispatchers.IO) {
+                TraeAccountManager.loadCredential(getApplication(), profile.id)
+            }
+            val region = cred?.region ?: if (profile.baseUrl.contains("trae.ai", ignoreCase = true)) {
+                TraeWire.Region.GLOBAL
+            } else {
+                TraeWire.Region.CN
+            }
+            _state.update { s ->
+                val current = s.apiConfig ?: return@update s
+                if (current.form?.id != profile.id) return@update s
+                s.copy(
+                    apiConfig = current.copy(
+                        traeAccount = TraeAccountUiState(
+                            profileId = profile.id,
+                            region = region,
+                            nickname = cred?.nickname.orEmpty(),
+                            uid = cred?.uid.orEmpty(),
+                            balanceLoading = cred != null,
+                            balanceError = if (cred == null) "凭证缺失，请重新登录" else null,
+                        ),
+                    ),
+                )
+            }
+            if (cred != null) refreshTraeBalance(profile.id)
+        }
+    }
+
     private fun openExternalBrowser(rawUrl: String, clipLabel: String = "", clipText: String = "") {
         if (rawUrl.isBlank()) return
         val url = Uri.parse(rawUrl)
@@ -4397,6 +4632,7 @@ class WorkspaceViewModel(
                 syncActiveProfile()
                 syncRoleCardFromStore()
                 loadWorkBuddyAccountForProfile(active)
+                loadTraeAccountForProfile(active)
             }
         }
     }
@@ -4571,6 +4807,7 @@ class WorkspaceViewModel(
             it.copy(apiConfig = it.apiConfig?.copy(form = ApiProfileDraft.from(profile)))
         }
         loadWorkBuddyAccountForProfile(profile)
+        loadTraeAccountForProfile(profile)
     }
 
     fun updateApiProfileDraft(transform: (ApiProfileDraft) -> ApiProfileDraft) = _state.update {
@@ -4580,7 +4817,7 @@ class WorkspaceViewModel(
     }
 
     fun cancelApiProfileForm() = _state.update {
-        it.copy(apiConfig = it.apiConfig?.copy(form = null, workBuddyAccount = null))
+        it.copy(apiConfig = it.apiConfig?.copy(form = null, workBuddyAccount = null, traeAccount = null))
     }
 
     /** 保存一条 API 配置。 */
@@ -4639,6 +4876,7 @@ class WorkspaceViewModel(
                     com.zhizhu.zhicode.compose.model.ApiProtocol.CODEX_RESPONSES -> "codex-responses"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.ZCODE -> "zcode"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.WORKBUDDY -> WorkBuddyWire.WIRE_NAME
+                    com.zhizhu.zhicode.compose.model.ApiProtocol.TRAE -> TraeWire.WIRE_NAME
                     com.zhizhu.zhicode.compose.model.ApiProtocol.DEBUG_SCRIPTED -> "debug-scripted"
                 },
                 baseUrl = draft.baseUrl,
@@ -5633,6 +5871,8 @@ class WorkspaceViewModel(
             profile.subscription != null -> PiSubscriptionRuntime.signedIn(profile.subscription)
             profile.protocol == com.zhizhu.zhicode.compose.model.ApiProtocol.WORKBUDDY ->
                 runCatching { WorkBuddyAccountManager.loadCredential(getApplication(), profile.id) != null }.getOrDefault(false)
+            profile.protocol == com.zhizhu.zhicode.compose.model.ApiProtocol.TRAE ->
+                runCatching { TraeAccountManager.loadCredential(getApplication(), profile.id) != null }.getOrDefault(false)
             else -> runCatching {
                 !ApiSettingsStore(getApplication()).resolveProfile(profile.id, null)?.apiKey.isNullOrBlank()
             }.getOrDefault(false)

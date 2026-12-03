@@ -1,5 +1,6 @@
 package com.termux.app.zhicode.api;
 
+import com.termux.app.zhicode.api.trae.TraeWire;
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire;
 import com.termux.app.zhicode.api.zcode.ZcodeWire;
 
@@ -64,6 +65,9 @@ enum ApiProtocol {
 
     /** WorkBuddy OAuth 账号协议，通过进程内本地 Loopback 转发网关对接上游。 */
     WORKBUDDY(WorkBuddyWire.WIRE_NAME),
+
+    /** Trae OAuth 账号协议，通过进程内本地 Loopback 转发网关对接上游。 */
+    TRAE(TraeWire.WIRE_NAME),
 
     /**
      * **调试用**：不发网络请求，按脚本产出回复（见 {@link DebugScriptedProvider}）。

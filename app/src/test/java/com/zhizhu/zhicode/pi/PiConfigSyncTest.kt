@@ -234,4 +234,50 @@ class PiConfigSyncTest {
         assertEquals("bridge-sec", env["ZHICODE_KEY_0"])
         assertEquals("bridge-sec", env["ZHICODE_KEY_1"])
     }
+
+    @Test
+    fun traeUsesLoopbackBridgeUrlAndBridgeSecretInModelsJson() {
+        val snapCn = PiConfigSync.PiProviderSnapshot(
+            profileId = "trae-cn-1",
+            key = "trae",
+            name = "Trae（国内版）· 一号",
+            api = PiApiFormat.TRAE,
+            baseUrl = "https://trae-api-cn.mchost.guru",
+            apiKey = """{"accessToken":"trae-jwt-1"}""",
+            extraHeaders = "",
+            compatJson = "",
+            models = listOf(PiModelConfig("glm-5", "GLM-5")),
+            envVarName = "ZHICODE_KEY_0",
+        )
+        val snapGlobal = PiConfigSync.PiProviderSnapshot(
+            profileId = "trae-global-2",
+            key = "trae-2",
+            name = "Trae（国际版）· 二号",
+            api = PiApiFormat.TRAE,
+            baseUrl = "https://coresg-normal.trae.ai",
+            apiKey = """{"accessToken":"trae-jwt-2"}""",
+            extraHeaders = "",
+            compatJson = "",
+            models = listOf(PiModelConfig("gpt-5.4", "GPT-5.4")),
+            envVarName = "ZHICODE_KEY_1",
+        )
+
+        val providers = PiConfigSync.buildMultiProviderModelsJson(
+            snapshots = listOf(snapCn, snapGlobal),
+            traeBaseUrl = { "http://127.0.0.1:44444/p/${it.profileId}/v1" },
+        ).getJSONObject("providers")
+
+        val p1 = providers.getJSONObject("trae")
+        assertEquals("http://127.0.0.1:44444/p/trae-cn-1/v1", p1.getString("baseUrl"))
+        assertEquals("openai-completions", p1.getString("api"))
+
+        val p2 = providers.getJSONObject("trae-2")
+        assertEquals("http://127.0.0.1:44444/p/trae-global-2/v1", p2.getString("baseUrl"))
+
+        val cfg = SessionConfig().apply { protocol = "trae"; apiKey = """{"accessToken":"trae-jwt-1"}""" }
+        val env = PiConfigSync.buildProcessEnv(cfg, "default", listOf(snapCn, snapGlobal), traeBridgeSecret = "trae-sec")
+        assertEquals("trae-sec", env["ZHICODE_API_KEY"])
+        assertEquals("trae-sec", env["ZHICODE_KEY_0"])
+        assertEquals("trae-sec", env["ZHICODE_KEY_1"])
+    }
 }

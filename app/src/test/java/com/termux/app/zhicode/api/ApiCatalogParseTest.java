@@ -133,6 +133,7 @@ public class ApiCatalogParseTest {
         // openai-compatible 仍是真别名：报文与 openai-chat 完全一致。
         assertEquals(ApiProtocol.OPENAI_CHAT, ApiProtocol.fromWire("openai-compatible"));
         assertEquals(ApiProtocol.WORKBUDDY, ApiProtocol.fromWire("workbuddy"));
+        assertEquals(ApiProtocol.TRAE, ApiProtocol.fromWire("trae"));
     }
 
     @Test
@@ -143,6 +144,7 @@ public class ApiCatalogParseTest {
         assertEquals("openai-responses", ApiProtocol.OPENAI_RESPONSES.wireName());
         assertEquals("codex-responses", ApiProtocol.CODEX_RESPONSES.wireName());
         assertEquals("workbuddy", ApiProtocol.WORKBUDDY.wireName());
+        assertEquals("trae", ApiProtocol.TRAE.wireName());
     }
 
     @Test

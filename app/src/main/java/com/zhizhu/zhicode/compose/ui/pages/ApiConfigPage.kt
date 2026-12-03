@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.termux.app.zhicode.api.trae.TraeWire
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ApiProfile
@@ -53,6 +54,8 @@ import com.zhizhu.zhicode.compose.model.ApiProtocol
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MAX
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MIN
 import com.zhizhu.zhicode.compose.model.ModelOption
+import com.zhizhu.zhicode.compose.model.TraeAccountUiState
+import com.zhizhu.zhicode.compose.model.TraeLoginState
 import com.zhizhu.zhicode.compose.model.WorkBuddyAccountUiState
 import com.zhizhu.zhicode.compose.model.WorkBuddyLoginState
 import java.util.Locale
@@ -105,6 +108,12 @@ internal fun ApiConfigPage(
     onOpenWorkBuddyBrowser: () -> Unit = {},
     onRefreshWorkBuddyBalance: (String) -> Unit = {},
     onCheckinWorkBuddy: (String) -> Unit = {},
+    onOpenTraeRealm: (String?) -> Unit = {},
+    onStartTraeLogin: (TraeWire.Region, String?) -> Unit = { _, _ -> },
+    onCancelTrae: () -> Unit = {},
+    onOpenTraeBrowser: () -> Unit = {},
+    onRefreshTraeBalance: (String) -> Unit = {},
+    onCheckinTrae: (String) -> Unit = {},
 ) {
     if (config == null || (config.standalone && config.form == null)) return
     val form = config.form
@@ -113,26 +122,47 @@ internal fun ApiConfigPage(
     val isFormDirty = form != null && !form.pickingPreset && form.dirty
     var discardDialogOpen by remember { mutableStateOf(false) }
     var subscriptionPickerOpen by remember(form?.pickingPreset) { mutableStateOf(false) }
+
     val workBuddyLogin = config.workBuddyLogin
     val shownWorkBuddyRealm = rememberLastNonNull(workBuddyLogin)
     val shownWorkBuddyAuth = rememberLastNonNull(workBuddyLogin?.takeIf { !it.pickingRealm })
-    val realmTrack = remember { object { var viaRealm = false } }
-    val viaRealmNow = when {
+    val wbRealmTrack = remember { object { var viaRealm = false } }
+    val wbViaRealmNow = when {
         workBuddyLogin == null -> false
         workBuddyLogin.pickingRealm -> true
-        else -> realmTrack.viaRealm
+        else -> wbRealmTrack.viaRealm
     }
-    SideEffect { realmTrack.viaRealm = viaRealmNow }
+    SideEffect { wbRealmTrack.viaRealm = wbViaRealmNow }
+
+    val traeLogin = config.traeLogin
+    val shownTraeRealm = rememberLastNonNull(traeLogin)
+    val shownTraeAuth = rememberLastNonNull(traeLogin?.takeIf { !it.pickingRealm })
+    val traeRealmTrack = remember { object { var viaRealm = false } }
+    val traeViaRealmNow = when {
+        traeLogin == null -> false
+        traeLogin.pickingRealm -> true
+        else -> traeRealmTrack.viaRealm
+    }
+    SideEffect { traeRealmTrack.viaRealm = traeViaRealmNow }
+
     val closeSubscription: () -> Unit = {
         subscriptionPickerOpen = false
         onCancelSubscription()
         onCancelWorkBuddy()
+        onCancelTrae()
     }
     val backFromWorkBuddyAuth: () -> Unit = {
-        if (viaRealmNow) {
+        if (wbViaRealmNow) {
             onOpenWorkBuddyRealm(workBuddyLogin?.reloginProfileId ?: shownWorkBuddyAuth?.reloginProfileId)
         } else {
             onCancelWorkBuddy()
+        }
+    }
+    val backFromTraeAuth: () -> Unit = {
+        if (traeViaRealmNow) {
+            onOpenTraeRealm(traeLogin?.reloginProfileId ?: shownTraeAuth?.reloginProfileId)
+        } else {
+            onCancelTrae()
         }
     }
 
@@ -172,6 +202,11 @@ internal fun ApiConfigPage(
                     if (!workBuddyLogin.pickingRealm) {
                         add(SettingsPageKey("api.workbuddy.auth", subDepth + 2))
                     }
+                } else if (traeLogin != null) {
+                    add(SettingsPageKey("api.trae.realm", subDepth + 1))
+                    if (!traeLogin.pickingRealm) {
+                        add(SettingsPageKey("api.trae.auth", subDepth + 2))
+                    }
                 }
             } else if (form.isEditing || !form.pickingPreset) {
                 val formDepth = when {
@@ -182,13 +217,22 @@ internal fun ApiConfigPage(
                 }
                 add(SettingsPageKey("api.form", formDepth))
                 if (workBuddyLogin != null) {
-                    if (viaRealmNow) {
+                    if (wbViaRealmNow) {
                         add(SettingsPageKey("api.workbuddy.realm", formDepth + 1))
                         if (!workBuddyLogin.pickingRealm) {
                             add(SettingsPageKey("api.workbuddy.auth", formDepth + 2))
                         }
                     } else {
                         add(SettingsPageKey("api.workbuddy.auth", formDepth + 1))
+                    }
+                } else if (traeLogin != null) {
+                    if (traeViaRealmNow) {
+                        add(SettingsPageKey("api.trae.realm", formDepth + 1))
+                        if (!traeLogin.pickingRealm) {
+                            add(SettingsPageKey("api.trae.auth", formDepth + 2))
+                        }
+                    } else {
+                        add(SettingsPageKey("api.trae.auth", formDepth + 1))
                     }
                 }
             }
@@ -197,6 +241,8 @@ internal fun ApiConfigPage(
     val handleBack: () -> Unit = when (path.lastOrNull()?.id) {
         "api.workbuddy.auth" -> backFromWorkBuddyAuth
         "api.workbuddy.realm" -> onCancelWorkBuddy
+        "api.trae.auth" -> backFromTraeAuth
+        "api.trae.realm" -> onCancelTrae
         "api.subscription" -> closeSubscription
         else -> when {
             form == null -> onDismiss
@@ -237,6 +283,7 @@ internal fun ApiConfigPage(
                     onSubmitCode = onSubmitSubscriptionCode,
                     onCancel = closeSubscription,
                     onOpenWorkBuddy = { onOpenWorkBuddyRealm(null) },
+                    onOpenTrae = { onOpenTraeRealm(null) },
                 )
             }
             "api.workbuddy.realm" -> {
@@ -245,9 +292,24 @@ internal fun ApiConfigPage(
                     title = if (wb?.reloginProfileId != null) "重新登录 WorkBuddy" else "选择 WorkBuddy 版本",
                     onBack = onCancelWorkBuddy,
                 ) {
-                    WorkBuddyRealmPicker(
-                        reloginProfileId = wb?.reloginProfileId,
-                        onStart = onStartWorkBuddyLogin,
+                    OAuthRealmPicker(
+                        groupTitle = "选择 WorkBuddy 版本",
+                        options = listOf(
+                            OAuthRealmOption(
+                                title = "国内版",
+                                summary = "copilot.tencent.com · codebuddy.cn",
+                                iconKey = "tencent",
+                                iconName = "WorkBuddy",
+                                onClick = { onStartWorkBuddyLogin(WorkBuddyWire.Region.CN, wb?.reloginProfileId) },
+                            ),
+                            OAuthRealmOption(
+                                title = "国际版",
+                                summary = "www.workbuddy.ai",
+                                iconKey = "tencent",
+                                iconName = "WorkBuddy",
+                                onClick = { onStartWorkBuddyLogin(WorkBuddyWire.Region.GLOBAL, wb?.reloginProfileId) },
+                            ),
+                        ),
                         onBack = onCancelWorkBuddy,
                     )
                 }
@@ -260,11 +322,60 @@ internal fun ApiConfigPage(
                     onBack = backFromWorkBuddyAuth,
                 ) {
                     if (wb != null) {
-                        WorkBuddyAuthStep(
-                            login = wb,
-                            onStart = onStartWorkBuddyLogin,
+                        OAuthBrowserAuthStep(
+                            groupTitle = title,
+                            url = wb.url,
+                            error = wb.error,
                             onOpenBrowser = onOpenWorkBuddyBrowser,
+                            onRetry = wb.region?.let { r -> { onStartWorkBuddyLogin(r, wb.reloginProfileId) } },
                             onBack = backFromWorkBuddyAuth,
+                        )
+                    }
+                }
+            }
+            "api.trae.realm" -> {
+                val tr = traeLogin ?: shownTraeRealm
+                ProviderSubPage(
+                    title = if (tr?.reloginProfileId != null) "重新登录 Trae" else "选择 Trae 版本",
+                    onBack = onCancelTrae,
+                ) {
+                    OAuthRealmPicker(
+                        groupTitle = "选择 Trae 版本",
+                        options = listOf(
+                            OAuthRealmOption(
+                                title = "国内版",
+                                summary = "trae.cn",
+                                iconKey = "",
+                                iconName = "Trae",
+                                onClick = { onStartTraeLogin(TraeWire.Region.CN, tr?.reloginProfileId) },
+                            ),
+                            OAuthRealmOption(
+                                title = "国际版",
+                                summary = "trae.ai",
+                                iconKey = "",
+                                iconName = "Trae",
+                                onClick = { onStartTraeLogin(TraeWire.Region.GLOBAL, tr?.reloginProfileId) },
+                            ),
+                        ),
+                        onBack = onCancelTrae,
+                    )
+                }
+            }
+            "api.trae.auth" -> {
+                val tr = traeLogin?.takeIf { !it.pickingRealm } ?: shownTraeAuth
+                val title = tr?.region?.label?.let { "Trae（$it）" } ?: "Trae 登录"
+                ProviderSubPage(
+                    title = title,
+                    onBack = backFromTraeAuth,
+                ) {
+                    if (tr != null) {
+                        OAuthBrowserAuthStep(
+                            groupTitle = title,
+                            url = tr.url,
+                            error = tr.error,
+                            onOpenBrowser = onOpenTraeBrowser,
+                            onRetry = tr.region?.let { r -> { onStartTraeLogin(r, tr.reloginProfileId) } },
+                            onBack = backFromTraeAuth,
                         )
                     }
                 }
@@ -295,6 +406,7 @@ internal fun ApiConfigPage(
                     ApiProfileForm(
                         draft = draft,
                         workBuddyAccount = config.workBuddyAccount?.takeIf { it.profileId == draft.id },
+                        traeAccount = config.traeAccount?.takeIf { it.profileId == draft.id },
                         onChange = onDraftChange,
                         onSwitchPresetStep = requestLeaveForm,
                         onFetchDraftModels = onFetchDraftModels,
@@ -303,6 +415,12 @@ internal fun ApiConfigPage(
                         onReloginWorkBuddy = { profileId, region ->
                             if (region != null) onStartWorkBuddyLogin(region, profileId)
                             else onOpenWorkBuddyRealm(profileId)
+                        },
+                        onRefreshTraeBalance = onRefreshTraeBalance,
+                        onCheckinTrae = onCheckinTrae,
+                        onReloginTrae = { profileId, region ->
+                            if (region != null) onStartTraeLogin(region, profileId)
+                            else onOpenTraeRealm(profileId)
                         },
                     )
                 }
@@ -468,6 +586,7 @@ private fun SubscriptionPicker(
     onSubmitCode: (String) -> Unit,
     onCancel: () -> Unit,
     onOpenWorkBuddy: () -> Unit,
+    onOpenTrae: () -> Unit,
 ) {
     if (login == null) {
         ProviderGroup("选择供应商") {
@@ -483,6 +602,12 @@ private fun SubscriptionPicker(
                 summary = "国内版 / 国际版",
                 startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 30.dp) },
                 onClick = onOpenWorkBuddy,
+            )
+            ProviderRow(
+                title = "Trae",
+                summary = "国内版 / 国际版",
+                startAction = { ProviderBrandIconBox(icon = "", name = "Trae", size = 30.dp) },
+                onClick = onOpenTrae,
             )
         }
         return
@@ -789,25 +914,29 @@ private fun PresetGridCard(
     }
 }
 
+private data class OAuthRealmOption(
+    val title: String,
+    val summary: String,
+    val iconKey: String,
+    val iconName: String,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun WorkBuddyRealmPicker(
-    reloginProfileId: String?,
-    onStart: (WorkBuddyWire.Region, String?) -> Unit,
+private fun OAuthRealmPicker(
+    groupTitle: String,
+    options: List<OAuthRealmOption>,
     onBack: () -> Unit,
 ) {
-    ProviderGroup("选择 WorkBuddy 版本") {
-        ProviderRow(
-            title = "国内版",
-            summary = "copilot.tencent.com · codebuddy.cn",
-            startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 30.dp) },
-            onClick = { onStart(WorkBuddyWire.Region.CN, reloginProfileId) },
-        )
-        ProviderRow(
-            title = "国际版",
-            summary = "www.workbuddy.ai",
-            startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 30.dp) },
-            onClick = { onStart(WorkBuddyWire.Region.GLOBAL, reloginProfileId) },
-        )
+    ProviderGroup(groupTitle) {
+        options.forEach { opt ->
+            ProviderRow(
+                title = opt.title,
+                summary = opt.summary,
+                startAction = { ProviderBrandIconBox(icon = opt.iconKey, name = opt.iconName, size = 30.dp) },
+                onClick = opt.onClick,
+            )
+        }
     }
     Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         ProviderButton("返回", onBack)
@@ -815,34 +944,35 @@ private fun WorkBuddyRealmPicker(
 }
 
 @Composable
-private fun WorkBuddyAuthStep(
-    login: WorkBuddyLoginState,
-    onStart: (WorkBuddyWire.Region, String?) -> Unit,
+private fun OAuthBrowserAuthStep(
+    groupTitle: String,
+    url: String,
+    error: String?,
     onOpenBrowser: () -> Unit,
+    onRetry: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     val scheme = providerColors()
-    val title = "WorkBuddy（${login.region?.label.orEmpty()}）"
-    ProviderGroup(title) {
+    ProviderGroup(groupTitle) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (login.error != null) {
-                ProviderFieldError(login.error, touched = true)
+            if (error != null) {
+                ProviderFieldError(error, touched = true)
             } else {
                 ProviderText(
-                    text = if (login.url.isNotEmpty()) "请在浏览器完成登录授权" else "正在准备授权…",
+                    text = if (url.isNotEmpty()) "请在浏览器完成登录授权" else "正在准备授权…",
                     color = scheme.onSurfaceVariant,
                     fontSize = providerFontSize(small = true),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (login.url.isNotBlank()) ProviderButton("打开浏览器", onOpenBrowser)
-                if (login.error != null && login.region != null) {
-                    ProviderButton("重试") { onStart(login.region, login.reloginProfileId) }
+                if (url.isNotBlank()) ProviderButton("打开浏览器", onOpenBrowser)
+                if (error != null && onRetry != null) {
+                    ProviderButton("重试", onRetry)
                 }
-                ProviderButton(if (login.error != null) "返回" else "取消", onBack)
+                ProviderButton(if (error != null) "返回" else "取消", onBack)
             }
         }
     }
@@ -852,12 +982,16 @@ private fun WorkBuddyAuthStep(
 private fun ApiProfileForm(
     draft: ApiProfileDraft,
     workBuddyAccount: WorkBuddyAccountUiState?,
+    traeAccount: TraeAccountUiState?,
     onChange: ((ApiProfileDraft) -> ApiProfileDraft) -> Unit,
     onSwitchPresetStep: () -> Unit,
     onFetchDraftModels: suspend (ApiProfileDraft) -> Result<List<ModelOption>>,
     onRefreshWorkBuddyBalance: (String) -> Unit,
     onCheckinWorkBuddy: (String) -> Unit,
     onReloginWorkBuddy: (String, WorkBuddyWire.Region?) -> Unit,
+    onRefreshTraeBalance: (String) -> Unit,
+    onCheckinTrae: (String) -> Unit,
+    onReloginTrae: (String, TraeWire.Region?) -> Unit,
 ) {
     val scheme = providerColors()
     val scope = rememberCoroutineScope()
@@ -941,8 +1075,8 @@ private fun ApiProfileForm(
             )
             ProviderFieldError(message = draft.nameError, touched = nameTouched)
 
-            val isWorkBuddy = draft.protocol == ApiProtocol.WORKBUDDY
-            if (!isWorkBuddy) {
+            val isOAuthBridge = draft.protocol == ApiProtocol.WORKBUDDY || draft.protocol == ApiProtocol.TRAE
+            if (!isOAuthBridge) {
                 val protocols = remember {
                     ApiProtocol.entries.filter {
                         it.userSelectable && (!it.debugOnly || com.zhizhu.zhicode.compose.BuildConfig.DEBUG)
@@ -1019,6 +1153,14 @@ private fun ApiProfileForm(
                 onRefreshBalance = { onRefreshWorkBuddyBalance(draft.id) },
                 onCheckin = { onCheckinWorkBuddy(draft.id) },
                 onRelogin = { onReloginWorkBuddy(draft.id, workBuddyAccount?.region) },
+            )
+        } else if (draft.protocol == ApiProtocol.TRAE && !draft.id.isNullOrBlank()) {
+            TraeAccountSection(
+                profileId = draft.id,
+                account = traeAccount,
+                onRefreshBalance = { onRefreshTraeBalance(draft.id) },
+                onCheckin = { onCheckinTrae(draft.id) },
+                onRelogin = { onReloginTrae(draft.id, traeAccount?.region) },
             )
         }
 
@@ -1684,6 +1826,12 @@ private fun serializeHeadersList(items: List<Pair<String, String>>): String {
     return obj.toString()
 }
 
+private data class CreditPackRow(
+    val name: String,
+    val amountText: String,
+    val expiryText: String,
+)
+
 @Composable
 private fun WorkBuddyAccountSection(
     profileId: String,
@@ -1692,35 +1840,191 @@ private fun WorkBuddyAccountSection(
     onCheckin: () -> Unit,
     onRelogin: () -> Unit,
 ) {
-    val scheme = providerColors()
-    var creditDialogOpen by remember(profileId) { mutableStateOf(false) }
     val regionLabel = account?.region?.label ?: "WorkBuddy"
     val identity = account?.let { acc ->
         acc.nickname.ifBlank { acc.uid.take(8) }.takeIf { it.isNotEmpty() }
     }
     val accountTitle = if (identity != null) "$regionLabel · $identity" else regionLabel
+    val balance = account?.balance
     val balanceText = when {
         account == null || account.balanceLoading -> "正在读取…"
         account.balanceError != null -> "读取失败"
-        account.balance == null -> "未读取"
-        account.balance.unlimited -> "无限额度"
-        else -> formatWorkBuddyCredit(account.balance.total)
+        balance == null -> "未读取"
+        balance.unlimited -> "无限额度"
+        else -> formatCompactNumber(balance.total)
+    }
+    val totalText = when {
+        account == null || (account.balanceLoading && balance == null) -> "正在读取…"
+        account.balanceError != null && balance == null -> "读取失败"
+        balance == null -> "暂无积分数据"
+        balance.unlimited -> "无限额度"
+        else -> formatCompactNumber(balance.total)
+    }
+    val items = balance?.accounts.orEmpty().map { pkg ->
+        val amountText = when {
+            pkg.unlimited -> "无限额度"
+            pkg.size > 0 -> "${formatCompactNumber(pkg.remain)} / ${formatCompactNumber(pkg.size)}"
+            else -> formatCompactNumber(pkg.remain)
+        }
+        CreditPackRow(
+            name = pkg.name,
+            amountText = amountText,
+            expiryText = formatWorkBuddyExpiry(pkg, balance?.cycleEnd.orEmpty()),
+        )
+    }
+    val cycleText = if (balance?.unlimited == true) formatWorkBuddyDate(balance.cycleEnd) else ""
+
+    OAuthAccountSection(
+        groupTitle = "WorkBuddy 账号",
+        accountTitle = accountTitle,
+        uid = account?.takeIf { it.uid.isNotBlank() && it.nickname.isNotBlank() }?.uid,
+        iconKey = "tencent",
+        iconName = "WorkBuddy",
+        balanceRowTitle = "剩余积分",
+        balanceText = balanceText,
+        hasBalanceError = account?.balanceError != null,
+        dialogTitle = "积分详情",
+        totalLabel = "剩余总积分",
+        totalText = totalText,
+        showCheckin = true,
+        checkinBusy = account?.checkinBusy == true,
+        checkinMessage = account?.checkinMessage.orEmpty(),
+        balanceLoading = account?.balanceLoading == true,
+        balanceError = account?.balanceError,
+        packs = items,
+        emptyNote = when {
+            balance == null -> ""
+            balance.unlimited && cycleText.isNotEmpty() -> "周期截止：$cycleText"
+            !balance.unlimited -> "暂无积分来源明细"
+            else -> ""
+        },
+        profileId = profileId,
+        onRefreshBalance = onRefreshBalance,
+        onCheckin = onCheckin,
+        onRelogin = onRelogin,
+    )
+}
+
+@Composable
+private fun TraeAccountSection(
+    profileId: String,
+    account: TraeAccountUiState?,
+    onRefreshBalance: () -> Unit,
+    onCheckin: () -> Unit,
+    onRelogin: () -> Unit,
+) {
+    val regionLabel = account?.region?.label ?: "Trae"
+    val identity = account?.let { acc ->
+        acc.nickname.ifBlank { acc.uid.take(8) }.takeIf { it.isNotEmpty() }
+    }
+    val accountTitle = if (identity != null) "$regionLabel · $identity" else regionLabel
+    val balance = account?.balance
+    val balanceText = when {
+        account == null || account.balanceLoading -> "正在读取…"
+        account.balanceError != null -> "读取失败"
+        balance == null -> "未读取"
+        balance.unlimited -> "无限额度"
+        else -> formatTraeAmount(balance.totalRemain, balance.unit)
+    }
+    val totalText = when {
+        account == null || (account.balanceLoading && balance == null) -> "正在读取…"
+        account.balanceError != null && balance == null -> "读取失败"
+        balance == null -> "暂无额度数据"
+        balance.unlimited -> "无限额度"
+        else -> formatTraeAmount(balance.totalRemain, balance.unit)
+    }
+    val isCn = account?.region != TraeWire.Region.GLOBAL
+    val items = balance?.packs.orEmpty().map { pkg ->
+        val amountText = when {
+            pkg.unlimited -> "无限额度"
+            pkg.limit > 0 -> "${formatTraeAmount(pkg.remain, pkg.unit)} / ${formatTraeAmount(pkg.limit, pkg.unit)}"
+            else -> formatTraeAmount(pkg.remain, pkg.unit)
+        }
+        val exp = TraeWire.formatDateTimeMs(pkg.expiresAtMs)
+        CreditPackRow(
+            name = pkg.name,
+            amountText = amountText,
+            expiryText = if (exp.isNotEmpty()) "到期：$exp" else "到期：未提供",
+        )
+    }
+    val resetNote = if (balance != null && balance.packs.isEmpty() && balance.nextResetAtMs > 0L) {
+        "重置时间：${TraeWire.formatDateTimeMs(balance.nextResetAtMs)}"
+    } else {
+        ""
     }
 
-    ProviderGroup("WorkBuddy 账号") {
+    OAuthAccountSection(
+        groupTitle = "Trae 账号",
+        accountTitle = accountTitle,
+        uid = account?.takeIf { it.uid.isNotBlank() && it.nickname.isNotBlank() }?.uid,
+        iconKey = "",
+        iconName = "Trae",
+        balanceRowTitle = if (isCn) "剩余积分" else "剩余额度",
+        balanceText = balanceText,
+        hasBalanceError = account?.balanceError != null,
+        dialogTitle = if (isCn) "积分详情" else "额度详情",
+        totalLabel = if (isCn) "剩余总积分" else "剩余总额度",
+        totalText = totalText,
+        showCheckin = isCn,
+        checkinBusy = account?.checkinBusy == true,
+        checkinMessage = account?.checkinMessage.orEmpty(),
+        balanceLoading = account?.balanceLoading == true,
+        balanceError = account?.balanceError,
+        packs = items,
+        emptyNote = when {
+            resetNote.isNotEmpty() -> resetNote
+            balance != null && !balance.unlimited -> "暂无额度来源明细"
+            else -> ""
+        },
+        profileId = profileId,
+        onRefreshBalance = onRefreshBalance,
+        onCheckin = onCheckin,
+        onRelogin = onRelogin,
+    )
+}
+
+@Composable
+private fun OAuthAccountSection(
+    groupTitle: String,
+    accountTitle: String,
+    uid: String?,
+    iconKey: String,
+    iconName: String,
+    balanceRowTitle: String,
+    balanceText: String,
+    hasBalanceError: Boolean,
+    dialogTitle: String,
+    totalLabel: String,
+    totalText: String,
+    showCheckin: Boolean,
+    checkinBusy: Boolean,
+    checkinMessage: String,
+    balanceLoading: Boolean,
+    balanceError: String?,
+    packs: List<CreditPackRow>,
+    emptyNote: String,
+    profileId: String,
+    onRefreshBalance: () -> Unit,
+    onCheckin: () -> Unit,
+    onRelogin: () -> Unit,
+) {
+    val scheme = providerColors()
+    var creditDialogOpen by remember(profileId) { mutableStateOf(false) }
+
+    ProviderGroup(groupTitle) {
         ProviderRow(
             title = accountTitle,
-            summary = account?.uid?.takeIf { it.isNotBlank() && account.nickname.isNotBlank() }?.let { "UID $it" },
-            startAction = { ProviderBrandIconBox(icon = "tencent", name = "WorkBuddy", size = 28.dp) },
+            summary = uid?.let { "UID $it" },
+            startAction = { ProviderBrandIconBox(icon = iconKey, name = iconName, size = 28.dp) },
             endActions = { ProviderButton("重新登录", onRelogin) },
         )
         ProviderRow(
-            title = "剩余积分",
+            title = balanceRowTitle,
             summary = "点击查看详情",
             endActions = {
                 ProviderText(
                     text = balanceText,
-                    color = if (account?.balanceError != null) scheme.onSurfaceVariant else scheme.onBackground,
+                    color = if (hasBalanceError) scheme.onSurfaceVariant else scheme.onBackground,
                     fontSize = providerFontSize(),
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -1730,10 +2034,19 @@ private fun WorkBuddyAccountSection(
         )
     }
 
-    WorkBuddyCreditDialog(
+    AccountCreditDialog(
         visible = creditDialogOpen,
         profileId = profileId,
-        account = account,
+        title = dialogTitle,
+        totalLabel = totalLabel,
+        totalText = totalText,
+        showCheckin = showCheckin,
+        checkinBusy = checkinBusy,
+        checkinMessage = checkinMessage,
+        balanceLoading = balanceLoading,
+        balanceError = balanceError,
+        packs = packs,
+        emptyNote = emptyNote,
         onDismiss = { creditDialogOpen = false },
         onRefreshBalance = onRefreshBalance,
         onCheckin = onCheckin,
@@ -1741,24 +2054,24 @@ private fun WorkBuddyAccountSection(
 }
 
 @Composable
-private fun WorkBuddyCreditDialog(
+private fun AccountCreditDialog(
     visible: Boolean,
     profileId: String,
-    account: WorkBuddyAccountUiState?,
+    title: String,
+    totalLabel: String,
+    totalText: String,
+    showCheckin: Boolean,
+    checkinBusy: Boolean,
+    checkinMessage: String,
+    balanceLoading: Boolean,
+    balanceError: String?,
+    packs: List<CreditPackRow>,
+    emptyNote: String,
     onDismiss: () -> Unit,
     onRefreshBalance: () -> Unit,
     onCheckin: () -> Unit,
 ) {
     val scheme = providerColors()
-    val balance = account?.balance
-    val totalText = when {
-        account == null || (account.balanceLoading && balance == null) -> "正在读取…"
-        account.balanceError != null && balance == null -> "读取失败"
-        balance == null -> "暂无积分数据"
-        balance.unlimited -> "无限额度"
-        else -> formatWorkBuddyCredit(balance.total)
-    }
-
     ProviderCustomDialog(
         visible = visible,
         onDismissRequest = onDismiss,
@@ -1767,25 +2080,23 @@ private fun WorkBuddyCreditDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProviderButton(
-                    text = if (account?.checkinBusy == true) "签到中…" else "签到",
-                ) {
-                    if (account?.checkinBusy != true && profileId.isNotBlank()) onCheckin()
+                if (showCheckin) {
+                    ProviderButton(text = if (checkinBusy) "签到中…" else "签到") {
+                        if (!checkinBusy && profileId.isNotBlank()) onCheckin()
+                    }
                 }
                 ProviderText(
-                    text = "积分详情",
+                    text = title,
                     color = scheme.onBackground,
                     fontSize = providerFontSize(),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    textAlign = if (showCheckin) TextAlign.Center else TextAlign.Start,
+                    modifier = Modifier.weight(1f).padding(horizontal = if (showCheckin) 8.dp else 0.dp),
                 )
-                ProviderButton(
-                    text = if (account?.balanceLoading == true) "刷新中…" else "刷新",
-                ) {
-                    if (account?.balanceLoading != true && profileId.isNotBlank()) onRefreshBalance()
+                ProviderButton(text = if (balanceLoading) "刷新中…" else "刷新") {
+                    if (!balanceLoading && profileId.isNotBlank()) onRefreshBalance()
                 }
             }
         },
@@ -1798,7 +2109,7 @@ private fun WorkBuddyCreditDialog(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProviderText(
-                text = "剩余总积分",
+                text = totalLabel,
                 color = scheme.onSurfaceVariant,
                 fontSize = providerFontSize(small = true),
                 modifier = Modifier.weight(1f),
@@ -1811,28 +2122,20 @@ private fun WorkBuddyCreditDialog(
                 maxLines = 1,
             )
         }
-        val checkinMsg = account?.checkinMessage?.takeIf { it.isNotBlank() }
-        if (checkinMsg != null) {
+        if (checkinMessage.isNotBlank()) {
             ProviderText(
-                text = "签到：$checkinMsg",
+                text = "签到：$checkinMessage",
                 color = scheme.onSurfaceVariant,
                 fontSize = providerFontSize(small = true),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
         }
-        if (account?.balanceError != null) {
-            ProviderFieldError(account.balanceError, touched = true)
+        if (balanceError != null) {
+            ProviderFieldError(balanceError, touched = true)
         }
-        val items = balance?.accounts.orEmpty()
-        if (items.isNotEmpty()) {
+        if (packs.isNotEmpty()) {
             ProviderDivider(modifier = Modifier.padding(vertical = 4.dp))
-            items.forEachIndexed { idx, pkg ->
-                val amountText = when {
-                    pkg.unlimited -> "无限额度"
-                    pkg.size > 0 -> "${formatWorkBuddyCredit(pkg.remain)} / ${formatWorkBuddyCredit(pkg.size)}"
-                    else -> formatWorkBuddyCredit(pkg.remain)
-                }
-                val expiryText = formatWorkBuddyExpiry(pkg, balance?.cycleEnd.orEmpty())
+            packs.forEachIndexed { idx, pkg ->
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1851,7 +2154,7 @@ private fun WorkBuddyCreditDialog(
                             modifier = Modifier.weight(1f).padding(end = 8.dp),
                         )
                         ProviderText(
-                            text = amountText,
+                            text = pkg.amountText,
                             color = scheme.onBackground,
                             fontSize = providerFontSize(small = true),
                             fontWeight = FontWeight.Medium,
@@ -1859,30 +2162,20 @@ private fun WorkBuddyCreditDialog(
                         )
                     }
                     ProviderText(
-                        text = expiryText,
+                        text = pkg.expiryText,
                         color = scheme.onSurfaceVariant,
                         fontSize = providerFontSize(small = true),
                     )
                 }
-                if (idx < items.lastIndex) ProviderDivider()
+                if (idx < packs.lastIndex) ProviderDivider()
             }
-        } else if (balance != null && !balance.unlimited) {
+        } else if (emptyNote.isNotEmpty()) {
             ProviderText(
-                text = "暂无积分来源明细",
+                text = emptyNote,
                 color = scheme.onSurfaceVariant,
                 fontSize = providerFontSize(small = true),
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-        } else if (balance?.unlimited == true) {
-            val cycleText = formatWorkBuddyDate(balance.cycleEnd)
-            if (cycleText.isNotEmpty()) {
-                ProviderText(
-                    text = "周期截止：$cycleText",
-                    color = scheme.onSurfaceVariant,
-                    fontSize = providerFontSize(small = true),
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            }
         }
     }
 }
@@ -1905,7 +2198,16 @@ private fun formatWorkBuddyExpiry(pkg: WorkBuddyWire.CreditAccount, fallbackCycl
     }
 }
 
-private fun formatWorkBuddyCredit(value: Double): String {
+private fun formatTraeAmount(value: Double, unit: String): String {
+    val num = formatCompactNumber(value)
+    return when (unit.uppercase(Locale.US)) {
+        "USD" -> "$$num"
+        "CNY" -> "¥$num"
+        else -> num
+    }
+}
+
+private fun formatCompactNumber(value: Double): String {
     if (value <= 0.0) return "0"
     val asLong = value.toLong()
     return if (value == asLong.toDouble()) {
