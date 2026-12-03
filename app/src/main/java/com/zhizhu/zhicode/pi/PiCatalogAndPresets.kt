@@ -176,6 +176,12 @@ object PiCatalogAndPresets {
         val cleanKey = providerKey.trim().lowercase(Locale.US)
         val cleanName = name.trim().lowercase(Locale.US)
         if (cleanKey == "workbuddy" || cleanName.startsWith("workbuddy")) return "tencent"
+        if (cleanKey == "trae" || cleanName.startsWith("trae")) return "trae"
+        if (cleanKey == "github-copilot" || cleanKey == "githubcopilot" || cleanKey == "copilot" || cleanName.contains("copilot")) {
+            return "github-copilot"
+        }
+        if (cleanKey == "github" || cleanName == "github") return "github"
+        if (cleanKey == "openai-codex" || cleanName == "chatgpt") return "openai"
         if (cleanKey.isNotEmpty()) {
             presets.firstOrNull {
                 !it.isCustom && (it.providerKey.equals(cleanKey, ignoreCase = true) || it.id.equals(cleanKey, ignoreCase = true))

@@ -258,6 +258,16 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "额度/签到查询及 llm_utils_chat / SSE 双向协议转换实现，适配接入 ZhiCode。详见根 NOTICE 第 12.3 节。",
     ),
     LicenseEntry(
+        name = "@lobehub/icons",
+        license = "MIT",
+        version = "1.107.0",
+        group = "资源与致谢",
+        author = "LobeHub",
+        homepage = "https://github.com/lobehub/lobe-icons",
+        detail = "提取其 @lobehub/icons-static-svg 中的 GitHub、GitHub Copilot 与 Trae 品牌 SVG 路径并转换为 " +
+            "Android VectorDrawable，随供应商品牌图标列表分发。详见根 NOTICE 第 12.4 节。",
+    ),
+    LicenseEntry(
         name = "ZhiCode 自身",
         license = "MIT",
         version = "—",

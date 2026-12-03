@@ -12,6 +12,7 @@
 | `webgl-noise-MIT.txt` | FlowReveal 的 3D simplex 噪声所用的上游 MIT 原文 | ❌ 保留原文 |
 | `WorkBuddy-Hub-Android-MIT.txt` | WorkBuddy Hub Android 的 MIT 原文（`Copyright (c) 2026 WB Hub contributors`） | ❌ **逐字保留，不得改写** |
 | `opencode-trae-auth-MIT.txt` | `@magpie-community/opencode-trae-auth` 的 MIT 原文（`Copyright (c) 2026 magpie-community contributors`） | ❌ **逐字保留，不得改写** |
+| `lobe-icons-MIT.txt` | `@lobehub/icons`（`@lobehub/icons-static-svg`）的 MIT 原文（`Copyright (c) 2023 LobeHub`） | ❌ **逐字保留，不得改写** |
 
 不在本目录里的许可
 --------------------------------------------------------------------------------

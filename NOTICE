@@ -450,6 +450,24 @@ src/icons/svg/ 下的供应商 SVG 图标转换为 Android VectorDrawable 随应
 本工程参照其 `trae-cn` 与 `trae-global` OAuth 本地回调流程、ECDSA P-256 设备绑定刷新、模型列表筛选、CN 套餐过滤、用量与签到解析及 `llm_utils_chat` / SSE 双向转换逻辑，以纯 Kotlin/JVM 改写并接入 ZhiCode `ApiSettingsStore` / `PiConfigSync` 供应商管理体系。
 
 
+## 12.4. @lobehub/icons — MIT
+
+来源 : https://github.com/lobehub/lobe-icons
+
+许可 : MIT License, Copyright (c) 2023 LobeHub
+
+许可原文: THIRD-PARTY-LICENSES/lobe-icons-MIT.txt（逐字保留，未做任何改写）
+
+对应文件 :
+```
+  app/src/main/res/drawable/ccs_github.xml
+  app/src/main/res/drawable/ccs_githubcopilot.xml
+  app/src/main/res/drawable/ccs_trae.xml
+```
+
+本工程从 `@lobehub/icons-static-svg`（v1.107.0）提取 GitHub、GitHub Copilot 与 Trae 的品牌 SVG 路径并转换为 Android VectorDrawable，用于供应商列表与登录页图标展示。
+
+
 ## 13. ZhiCode 自己的代码
 
 
