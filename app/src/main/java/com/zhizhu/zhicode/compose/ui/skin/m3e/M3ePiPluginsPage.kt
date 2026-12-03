@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -475,7 +476,10 @@ private fun M3ePiPluginCard(
                             ),
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     M3ePluginPill(entry.sourceKind.label)
                     M3ePluginPill(if (entry.scope == PiPluginScope.PROJECT) "项目级" else "用户级")
                     if (!entry.installed) M3ePluginPill("未下载")
@@ -655,11 +659,32 @@ private fun M3eScopeSelector(scope: PiPluginScope, onSelect: (PiPluginScope) -> 
     val entries = PiPluginScope.entries
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         entries.forEachIndexed { index, item ->
+            val selected = scope == item
             SegmentedButton(
                 shape = SegmentedButtonDefaults.itemShape(index, entries.size),
-                selected = scope == item,
+                selected = selected,
                 onClick = { onSelect(item) },
-                label = { Text(item.label, maxLines = 1) },
+                icon = {},
+                label = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (item == PiPluginScope.USER) "用户级" else item.label,
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selected) {
+                            Icon(
+                                painter = ZhiIcons.check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                },
             )
         }
     }
@@ -698,6 +723,8 @@ private fun M3ePluginPill(label: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
