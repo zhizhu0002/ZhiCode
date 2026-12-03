@@ -1110,7 +1110,7 @@ data class SettingsDraft(
             summaryPrompt = summaryPrompt,
             compactPromptHead = compactPromptHead,
         ),
-        settingsDraft = if (keepDraft) this else null,
+        settingsDraft = if (keepDraft) copy(profileName = state.profileName, modelLabel = state.modelLabel) else null,
     )
 }
 

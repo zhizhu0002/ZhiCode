@@ -7025,6 +7025,8 @@ class WorkspaceViewModel(
                     availableEfforts = modelState.availableEfforts,
                     contextWindow = modelState.contextWindow,
                     settingsDraft = it.settingsDraft?.copy(
+                        profileName = modelState.profileName,
+                        modelLabel = modelState.modelLabel,
                         effort = modelState.effort,
                         availableEfforts = modelState.availableEfforts,
                         contextWindow = modelState.contextWindow,
@@ -8761,6 +8763,8 @@ class WorkspaceViewModel(
                 availableEfforts = supported,
                 effort = clampedEffort,
                 settingsDraft = state.settingsDraft?.copy(
+                    profileName = nextProfileName,
+                    modelLabel = nextModelLabel,
                     contextWindow = window,
                     availableEfforts = supported,
                     effort = clampedEffort,
