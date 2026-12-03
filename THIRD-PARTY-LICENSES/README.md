@@ -10,6 +10,7 @@
 | `MIT.txt` | 本工程自己代码的 MIT 全文（与根目录 `LICENSE` 的条款部分相同，另在开头注明了覆盖面），同时也是 `termux-shared` 里 `TermuxConstants.java` 所用的那份 MIT 文本 | ❌ 条款部分不能改；只允许在**开头以分节形式**补充「这份文件覆盖哪些组件」的说明（当前就是这样做的） |
 | `IQ-Code-MIT.txt` | 上游 IQ Code 的 MIT 原文（`Copyright (c) 2026 IQge`） | ❌ **逐字保留，不得改写** —— 版权行与条款都是 MIT 要求随附的内容 |
 | `webgl-noise-MIT.txt` | FlowReveal 的 3D simplex 噪声所用的上游 MIT 原文 | ❌ 保留原文 |
+| `WorkBuddy-Hub-Android-MIT.txt` | WorkBuddy Hub Android 的 MIT 原文（`Copyright (c) 2026 WB Hub contributors`） | ❌ **逐字保留，不得改写** |
 
 不在本目录里的许可
 --------------------------------------------------------------------------------

@@ -410,6 +410,26 @@ src/icons/svg/ 下的供应商 SVG 图标转换为 Android VectorDrawable 随应
 - 余弦调色公式，Inigo Quilez。https://iquilezles.org/articles/palettes/
 
 
+## 12.2. WorkBuddy Hub Android — MIT
+
+来源 : https://github.com/xc3qaq/WorkBuddy-Hub-Android
+
+许可 : MIT License, Copyright (c) 2026 WB Hub contributors
+
+许可原文: THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt（逐字保留，未做任何改写）
+
+对应文件 :
+```
+  app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyWire.kt
+  app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyGzip.kt
+  app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyAuthClient.kt
+  app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyUpstreamClient.kt
+  app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyBridgeServer.kt
+```
+
+本工程迁移并精简其 WorkBuddy OAuth 登录、协议整形、Gzip 回退、模型目录解析、积分余额/签到及本地 Loopback 转发能力，移除悬浮窗、局域网暴露、TLS 与调用日志等独立应用交互部分，并适配至 `ApiSettingsStore` / `PiConfigSync` 体系。
+
+
 ## 13. ZhiCode 自己的代码
 
 

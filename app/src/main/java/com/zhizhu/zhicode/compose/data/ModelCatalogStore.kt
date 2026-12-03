@@ -3,8 +3,10 @@ package com.zhizhu.zhicode.compose.data
 import android.content.Context
 import com.zhizhu.zhicode.compose.model.ModelOption
 import com.zhizhu.zhicode.compose.model.QuotaRow
+import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
 import com.termux.app.zhicode.api.ModelCatalogClient
 import com.termux.app.zhicode.api.ZcodeProvider
+import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.api.zcode.ZcodeWire
 import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.storage.ApiSettingsStore
@@ -27,7 +29,13 @@ internal object ModelCatalogStore {
 
     /** 用当前生效的 API 配置拉一次模型目录（含 ZCode 的额度）。 */
     fun fetch(context: Context): Result<Catalog> =
-        runCatching { ApiSettingsStore(context).load() }.mapCatching { fetchConfig(it).getOrThrow() }
+        runCatching { ApiSettingsStore(context).load() }.mapCatching { config ->
+            if (config.protocol == WorkBuddyWire.WIRE_NAME) {
+                fetchWorkBuddy(context, config.profileId).getOrThrow()
+            } else {
+                fetchConfig(config).getOrThrow()
+            }
+        }
 
     /** 按表单草稿直连拉取模型目录（无需先保存供应商）。 */
     fun fetchForDraft(
@@ -38,6 +46,9 @@ internal object ModelCatalogStore {
         rawApiKey: String,
         extraHeaders: String,
     ): Result<Catalog> = runCatching {
+        if (protocolWire == WorkBuddyWire.WIRE_NAME) {
+            return fetchWorkBuddy(context, profileId)
+        }
         val config = SessionConfig().apply {
             protocol = protocolWire
             this.baseUrl = baseUrl.trim()
@@ -50,6 +61,25 @@ internal object ModelCatalogStore {
             }
         }
         return fetchConfig(config)
+    }
+
+    private fun fetchWorkBuddy(context: Context, profileId: String?): Result<Catalog> = runCatching {
+        val id = profileId?.trim().orEmpty()
+        require(id.isNotEmpty()) { "请先完成 WorkBuddy 账号登录" }
+        val models = WorkBuddyAccountManager.fetchModels(context, id).map { model ->
+            val rateHint = model.rate.takeIf { it.isNotEmpty() }?.let { if (model.isFree) "免费" else it }
+            val summary = listOfNotNull(
+                model.id.takeIf { it != model.name },
+                rateHint,
+            ).joinToString(" · ").ifBlank { null }
+            ModelOption(
+                id = model.id,
+                displayName = model.name.ifBlank { model.id },
+                summary = summary,
+                presetConfig = WorkBuddyAccountManager.toPiModelConfig(model),
+            )
+        }
+        Catalog(models = models)
     }
 
     private fun fetchConfig(config: com.termux.app.zhicode.model.SessionConfig): Result<Catalog> = runCatching {

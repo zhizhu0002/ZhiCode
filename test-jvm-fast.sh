@@ -50,6 +50,11 @@ MAIN_KT_SOURCES=(
     app/src/main/java/com/termux/app/zhicode/core/ProviderLog.kt
     app/src/main/java/com/termux/app/zhicode/api/zcode/ZcodeWire.kt
     app/src/main/java/com/termux/app/zhicode/api/zcode/ZcodeHarness.kt
+    app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyWire.kt
+    app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyGzip.kt
+    app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyAuthClient.kt
+    app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyUpstreamClient.kt
+    app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyBridgeServer.kt
     app/src/main/java/com/zhizhu/zhicode/compose/model/ToolKind.kt
     app/src/main/java/com/zhizhu/zhicode/compose/model/ToolActions.kt
     app/src/main/java/com/zhizhu/zhicode/compose/model/LiveOutput.kt
@@ -83,6 +88,8 @@ DEFAULT_TESTS=(
     com.termux.app.zhicode.core.DocumentTreeTest
     com.termux.app.zhicode.core.ProviderLogTest
     com.termux.app.zhicode.api.zcode.ZcodeWireTest
+    com.termux.app.zhicode.api.workbuddy.WorkBuddyWireTest
+    com.termux.app.zhicode.api.workbuddy.WorkBuddyBridgeServerTest
     com.termux.app.zhicode.api.ApiPureLogicTest
     com.termux.app.zhicode.tools.WebSearchJsonTest
     com.zhizhu.zhicode.compose.model.ToolActionsTest

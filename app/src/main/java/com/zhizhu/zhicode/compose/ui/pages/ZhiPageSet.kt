@@ -183,6 +183,12 @@ interface ZhiPageSet {
             onOpenSubscriptionBrowser = viewModel::openPiSubscriptionBrowser,
             onSubmitSubscriptionCode = viewModel::submitPiSubscriptionCode,
             onLogoutSubscription = viewModel::logoutPiSubscription,
+            onOpenWorkBuddyRealm = viewModel::openWorkBuddyRealmPicker,
+            onStartWorkBuddyLogin = viewModel::startWorkBuddyLogin,
+            onCancelWorkBuddy = viewModel::cancelWorkBuddyLogin,
+            onOpenWorkBuddyBrowser = viewModel::openWorkBuddyBrowser,
+            onRefreshWorkBuddyBalance = viewModel::refreshWorkBuddyBalance,
+            onCheckinWorkBuddy = viewModel::checkinWorkBuddy,
         )
     }
 

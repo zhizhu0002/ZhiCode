@@ -85,6 +85,7 @@ ZhiCode 自有代码采用 [MIT 许可](LICENSE)。APK 还包含各自授权的�
 - **BlackBox、Dobby 与 Shizuku** 提供 Android 虚拟化、底层调试与系统 shell 接入能力。[BlackBox](https://github.com/ALEX5402/NewBlackbox) · [Dobby](https://github.com/jmpews/Dobby) · [Shizuku](https://github.com/RikkaApps/Shizuku)
 - **Miuix、Sora Editor、TextMate 与 Material Symbols** 提供界面组件、编辑器、语法资源与图标。[Miuix](https://github.com/compose-miuix-ui/miuix) · [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate 资源署名](app/src/main/assets/sora/textmate/NOTICE.md) · [完整致谢](NOTICE)
 - **GitHub Actions Setup Node.js** 为 CI 中的 Pi 会话回归测试提供 Node.js。[源码及 MIT 许可](https://github.com/actions/setup-node)
+- **WorkBuddy Hub Android** 提供 WorkBuddy OAuth 登录、模型目录解析、积分与签到及本地转发协议实现。[源码](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT 许可](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
 
 [android-badge]: https://img.shields.io/badge/Android-7.0%2B%20%7C%20arm64--v8a-3DDC84?logo=android&logoColor=white
 [kotlin-badge]: https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white

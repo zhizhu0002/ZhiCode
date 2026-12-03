@@ -1,6 +1,7 @@
 package com.zhizhu.zhicode.pi
 
 import android.content.Context
+import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.api.zcode.ZcodeDeviceMid
 import com.termux.app.zhicode.api.zcode.ZcodeWire
 import com.termux.app.zhicode.core.PermissionModePolicy
@@ -8,6 +9,7 @@ import com.termux.app.zhicode.model.ApiProfile
 import com.termux.app.zhicode.model.SessionConfig
 import com.termux.app.zhicode.storage.ApiSettingsStore
 import com.zhizhu.zhicode.ContainerPaths
+import com.zhizhu.zhicode.workbuddy.WorkBuddyBridgeRuntime
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -104,7 +106,14 @@ internal object PiConfigSync {
         } else {
             ""
         }
-        val modelsJson = buildMultiProviderModelsJson(snapshots, deviceMid)
+        val hasWorkBuddy = snapshots.any { it.api == PiApiFormat.WORKBUDDY } ||
+            WorkBuddyWire.WIRE_NAME.equals(config.protocol, ignoreCase = true)
+        val wbEndpoint = if (hasWorkBuddy) WorkBuddyBridgeRuntime.ensureStarted(context) else null
+        val modelsJson = buildMultiProviderModelsJson(
+            snapshots = snapshots,
+            deviceMid = deviceMid,
+            workBuddyBaseUrl = wbEndpoint?.let { ep -> { snap -> ep.baseUrlFor(snap.profileId) } },
+        )
         val modelsText = modelsJson.toString(2)
         writeAtomic(File(piAgentDir, "models.json"), modelsText)
 
@@ -153,7 +162,7 @@ internal object PiConfigSync {
             pluginFingerprint = pluginFingerprint,
             subscriptionRevision = PiSubscriptionRuntime.revision,
             activeModelConfig = activeModelCfg,
-            env = buildProcessEnv(config, effectiveMode, snapshots),
+            env = buildProcessEnv(config, effectiveMode, snapshots, wbEndpoint?.secret.orEmpty()),
         )
     }
 
@@ -331,9 +340,11 @@ internal object PiConfigSync {
         config: SessionConfig,
         effectiveMode: String,
         snapshots: List<PiProviderSnapshot> = emptyList(),
+        workBuddyBridgeSecret: String = "",
     ): Map<String, String> {
+        val activeIsWorkBuddy = WorkBuddyWire.WIRE_NAME.equals(config.protocol, ignoreCase = true)
         val env = linkedMapOf(
-            "ZHICODE_API_KEY" to (config.apiKey ?: "").trim(),
+            "ZHICODE_API_KEY" to if (activeIsWorkBuddy) workBuddyBridgeSecret else (config.apiKey ?: "").trim(),
             "ZHICODE_PERMISSION_MODE" to effectiveMode,
             "ZHICODE_ROOT_ENABLED" to if (config.rootExecutionEnabled) "1" else "0",
             "ZHICODE_SHIZUKU_ENABLED" to if (config.shizukuExecutionEnabled) "1" else "0",
@@ -341,8 +352,9 @@ internal object PiConfigSync {
         )
         for (snapshot in snapshots) {
             if (snapshot.subscription != null) continue
-            if (snapshot.envVarName.isNotBlank() && snapshot.apiKey.isNotBlank()) {
-                env[snapshot.envVarName] = snapshot.apiKey
+            val value = if (snapshot.api == PiApiFormat.WORKBUDDY) workBuddyBridgeSecret else snapshot.apiKey
+            if (snapshot.envVarName.isNotBlank() && value.isNotBlank()) {
+                env[snapshot.envVarName] = value
             }
         }
         return env
@@ -356,11 +368,16 @@ internal object PiConfigSync {
     internal fun buildMultiProviderModelsJson(
         snapshots: List<PiProviderSnapshot>,
         deviceMid: String = "",
+        workBuddyBaseUrl: ((PiProviderSnapshot) -> String)? = null,
     ): JSONObject {
         val providers = JSONObject()
         for (snapshot in snapshots) {
             if (snapshot.subscription != null) continue
-            val resolvedBaseUrl = resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
+            val resolvedBaseUrl = if (snapshot.api == PiApiFormat.WORKBUDDY) {
+                workBuddyBaseUrl?.invoke(snapshot) ?: resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
+            } else {
+                resolveProviderBaseUrl(snapshot.api.wire, snapshot.baseUrl)
+            }
             val headers = JSONObject()
             if (snapshot.api == PiApiFormat.ZCODE) {
                 val zHeaders = ZcodeWire.headers(
@@ -478,7 +495,8 @@ internal object PiConfigSync {
             PiApiFormat.GOOGLE_GENERATIVE_AI,
             PiApiFormat.BEDROCK_CONVERSE_STREAM,
             PiApiFormat.MISTRAL_CONVERSATIONS -> stripped
-            PiApiFormat.OPENAI_COMPLETIONS -> {
+            PiApiFormat.OPENAI_COMPLETIONS,
+            PiApiFormat.WORKBUDDY -> {
                 var base = stripped
                 if (base.endsWith("/chat/completions", ignoreCase = true)) {
                     base = stripTrailingSlashes(base.dropLast("/chat/completions".length))

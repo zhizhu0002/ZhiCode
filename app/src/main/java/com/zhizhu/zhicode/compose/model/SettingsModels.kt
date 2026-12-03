@@ -5,6 +5,7 @@ import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiProviderPreset
 import com.zhizhu.zhicode.pi.sanitizePiProviderKey
 
+import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.storage.ApiSettingsStore
 
 /** 设置页的 6 个分类，对齐原版 `MainActivity.showSettings()` 的分类 Tab。 */
@@ -247,7 +248,7 @@ enum class WebSearchProvider(
 }
 
 /** API 协议。对应参考图表单里「协议」值框的 `OpenAI Responses`。 */
-enum class ApiProtocol(val label: String) {
+enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
     OPENAI_RESPONSES("OpenAI Responses"),
     OPENAI_CHAT("OpenAI Chat Completions"),
     ANTHROPIC("Anthropic Messages"),
@@ -256,6 +257,7 @@ enum class ApiProtocol(val label: String) {
     MISTRAL_CONVERSATIONS("Mistral"),
     CODEX_RESPONSES("Codex Responses"),
     ZCODE("ZCode"),
+    WORKBUDDY("WorkBuddy", userSelectable = false),
     DEBUG_SCRIPTED("调试 · 本地模拟（无网络）"),
     ;
 
@@ -271,6 +273,7 @@ enum class ApiProtocol(val label: String) {
         MISTRAL_CONVERSATIONS -> PiApiFormat.MISTRAL_CONVERSATIONS
         CODEX_RESPONSES -> PiApiFormat.OPENAI_CODEX_RESPONSES
         ZCODE -> PiApiFormat.ZCODE
+        WORKBUDDY -> PiApiFormat.WORKBUDDY
         DEBUG_SCRIPTED -> PiApiFormat.DEBUG_SCRIPTED
     }
 }
@@ -376,7 +379,7 @@ data class ApiProfileDraft(
         ) != savedFingerprint
 
     val nameError: String? get() = if (name.isBlank()) "请填写名称" else null
-    val baseUrlError: String? get() = if (baseUrl.isBlank() && protocol != ApiProtocol.BEDROCK_CONVERSE_STREAM && protocol != ApiProtocol.DEBUG_SCRIPTED) "请填写 API Base URL" else null
+    val baseUrlError: String? get() = if (baseUrl.isBlank() && protocol != ApiProtocol.BEDROCK_CONVERSE_STREAM && protocol != ApiProtocol.DEBUG_SCRIPTED && protocol != ApiProtocol.WORKBUDDY) "请填写 API Base URL" else null
     val saveable: Boolean get() = !pickingPreset && nameError == null && baseUrlError == null
 
     companion object {
@@ -392,6 +395,7 @@ data class ApiProfileDraft(
                 PiApiFormat.MISTRAL_CONVERSATIONS -> ApiProtocol.MISTRAL_CONVERSATIONS
                 PiApiFormat.OPENAI_CODEX_RESPONSES -> ApiProtocol.CODEX_RESPONSES
                 PiApiFormat.ZCODE -> ApiProtocol.ZCODE
+                PiApiFormat.WORKBUDDY -> ApiProtocol.WORKBUDDY
                 PiApiFormat.DEBUG_SCRIPTED -> ApiProtocol.DEBUG_SCRIPTED
             }
             return ApiProfileDraft(
@@ -428,6 +432,26 @@ data class ApiProfileDraft(
     }
 }
 
+data class WorkBuddyLoginState(
+    val pickingRealm: Boolean = true,
+    val region: WorkBuddyWire.Region? = null,
+    val url: String = "",
+    val reloginProfileId: String? = null,
+    val error: String? = null,
+)
+
+data class WorkBuddyAccountUiState(
+    val profileId: String,
+    val region: WorkBuddyWire.Region,
+    val nickname: String = "",
+    val uid: String = "",
+    val balance: WorkBuddyWire.Balance? = null,
+    val balanceLoading: Boolean = false,
+    val balanceError: String? = null,
+    val checkinBusy: Boolean = false,
+    val checkinMessage: String = "",
+)
+
 /** API 配置页的状态（含已整合的上下文压缩与提示词入口）。 */
 data class ApiConfigState(
     val profiles: List<ApiProfile>,
@@ -439,10 +463,17 @@ data class ApiConfigState(
     val autoCompactPercent: Int = 60,
     val customSystemPrompt: String = "",
     val subscriptionLogin: com.zhizhu.zhicode.pi.PiSubscriptionLogin? = null,
+    val workBuddyLogin: WorkBuddyLoginState? = null,
+    val workBuddyAccount: WorkBuddyAccountUiState? = null,
 )
 
 /** 模型目录里的一项。[displayName] 可能与 [id] 相同，界面据此决定要不要重复显示。 */
-data class ModelOption(val id: String, val displayName: String)
+data class ModelOption(
+    val id: String,
+    val displayName: String,
+    val summary: String? = null,
+    val presetConfig: PiModelConfig? = null,
+)
 
 /** 模型选择面板里的一行套餐额度。 */
 data class QuotaRow(

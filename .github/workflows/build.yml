@@ -109,8 +109,15 @@ jobs:
           tar -xzf app/src/main/assets/node-pi-linux-arm64.tgz -C "$pi_test_dir" usr/local/lib/node_modules
           export ZHI_TEST_PI_TMP="$pi_test_dir"
           export ZHI_TEST_PI_ENTRY="$pi_test_dir/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/rpc-entry.js"
-          ./gradlew --no-daemon --stacktrace --console=plain \
-            :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+          gradle_args=(
+            --no-daemon
+            --stacktrace
+            --console=plain
+            "-Dorg.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8"
+            "-Pkotlin.daemon.jvmargs=-Xmx2560m"
+          )
+          ./gradlew "${gradle_args[@]}" :app:testDebugUnitTest :app:assembleDebug
+          ./gradlew "${gradle_args[@]}" :app:assembleRelease
 
       - name: Verify signed release APK
         if: steps.signing.outputs.signed == 'true'

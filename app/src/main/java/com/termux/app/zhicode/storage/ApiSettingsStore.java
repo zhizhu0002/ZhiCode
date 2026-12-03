@@ -452,6 +452,24 @@ public final class ApiSettingsStore {
         return saved.copy();
     }
 
+    /** 原子轮换并更新指定配置的密钥槽位，保留其元数据与列表激活态。 */
+    public synchronized boolean updateProfileSecret(String profileId, String nextSecret)
+            throws Exception {
+        if (isBlank(profileId)) return false;
+        List<ApiProfile> profiles = getProfiles();
+        ApiProfile existing = findProfile(profiles, profileId);
+        if (existing == null) return false;
+        int prevRevision = existing.credentialRevision;
+        ApiProfile updated = existing.copy();
+        updated.credentialRevision = prevRevision + 1;
+        secrets.setApiKey(updated.id, updated.credentialRevision, trimToEmpty(nextSecret));
+        replaceAt(profiles, updated);
+        String activeId = prefs.getString(Key.ACTIVE_PROFILE, updated.id);
+        persistProfiles(profiles, activeId.isEmpty() ? updated.id : activeId, true);
+        secrets.removeApiKey(updated.id, prevRevision);
+        return true;
+    }
+
     /**
      * 把一份草稿补成可落盘的记录。
      *
