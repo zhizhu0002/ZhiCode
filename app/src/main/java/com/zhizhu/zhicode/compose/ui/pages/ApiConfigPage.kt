@@ -38,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.ApiConfigState
@@ -211,7 +213,7 @@ internal fun ApiConfigPage(
                     ApiProfileForm(
                         draft = draft,
                         onChange = onDraftChange,
-                        onSwitchPresetStep = { onDraftChange { it.copy(pickingPreset = true) } },
+                        onSwitchPresetStep = requestLeaveForm,
                         onFetchDraftModels = onFetchDraftModels,
                     )
                 }
@@ -487,7 +489,7 @@ private fun PresetPickerStep(
     ) {
         PresetActionCard(
             title = "自定义供应商",
-            summary = "手动配置接口协议、Base URL、API Key 与模型及思考档位",
+            summary = "Base URL · API Key",
             icon = ZhiIcons.tune,
             selected = selectedPresetId == customPreset.id,
             onClick = { onPick(customPreset) },
@@ -502,7 +504,7 @@ private fun PresetPickerStep(
         ProviderDivider(modifier = Modifier.padding(vertical = 2.dp))
 
         ProviderLabel(
-            text = "内置供应商预设（共 ${builtInPresets.size} 个）",
+            text = "内置供应商",
             insideMargin = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
         )
 
@@ -575,7 +577,7 @@ private fun PresetPickerStep(
 
         if (filteredPresets.isEmpty()) {
             ProviderText(
-                text = "未找到匹配的供应商预设，可点顶部「自定义供应商」手动创建。",
+                text = "未找到匹配的供应商",
                 color = scheme.onSurfaceVariant,
                 fontSize = providerFontSize(small = true),
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
@@ -700,20 +702,23 @@ private fun ApiProfileForm(
 ) {
     val scheme = providerColors()
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     var allowCleartext by remember(draft.id) {
         mutableStateOf(draft.baseUrl.startsWith("http://", ignoreCase = true))
     }
     var nameTouched by remember(draft.id) { mutableStateOf(false) }
     var baseUrlTouched by remember(draft.id) { mutableStateOf(false) }
     var expandedModelKeys by remember(draft.id) {
-        mutableStateOf(draft.models.firstOrNull()?.let { setOf(it.id) } ?: emptySet())
+        mutableStateOf<Set<String>>(emptySet())
     }
     var expandedThinkingKeys by remember(draft.id) { mutableStateOf<Set<String>>(emptySet()) }
     var advancedExpanded by remember(draft.id) { mutableStateOf(false) }
-    var fetchingCatalog by remember(draft.id) { mutableStateOf(false) }
-    var fetchStatus by remember(draft.id) { mutableStateOf("") }
-    var fetchedModels by remember(draft.id) { mutableStateOf<List<ModelOption>>(emptyList()) }
-    var showAllFetched by remember(draft.id) { mutableStateOf(false) }
+    val connection = listOf(draft.id, draft.protocol, draft.baseUrl, draft.apiKey, draft.extraHeaders)
+    var fetchingCatalog by remember(connection) { mutableStateOf(false) }
+    var fetchStatus by remember(connection) { mutableStateOf("") }
+    var fetchedModels by remember(connection) { mutableStateOf<List<ModelOption>>(emptyList()) }
+    var modelQuery by remember(fetchedModels) { mutableStateOf("") }
+    var fetchedLimit by remember(fetchedModels, modelQuery) { mutableStateOf(15) }
 
     LaunchedEffect(draft.baseUrl) {
         val url = draft.baseUrl
@@ -765,27 +770,17 @@ private fun ApiProfileForm(
 
         ProviderGroup("基本连接") {
             ProviderField(
-                value = draft.providerKey,
-                onValueChange = { value ->
-                    val cleaned = value.lowercase().replace(Regex("[^a-z0-9-]"), "")
-                    onChange { it.copy(providerKey = cleaned) }
-                },
-                label = "Pi Provider Key（小写字母/数字/连字符，留空自动派生）",
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            ProviderField(
                 value = draft.name,
                 onValueChange = { value ->
                     nameTouched = true
                     onChange { it.copy(name = value) }
                 },
                 label = "供应商显示名称",
-                useLabelAsPlaceholder = true,
+                useLabelAsPlaceholder = false,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             )
+            ProviderFieldError(message = draft.nameError, touched = nameTouched)
 
             val protocols = remember {
                 ApiProtocol.entries.filter {
@@ -816,27 +811,29 @@ private fun ApiProfileForm(
             )
 
             ProviderField(
-                value = draft.apiKey,
-                onValueChange = { value -> onChange { it.copy(apiKey = value) } },
-                label = when {
-                    draft.isEditing -> "API Key（留空 = 沿用原密钥）"
-                    draft.protocol == ApiProtocol.ZCODE -> "ZCode 授权码"
-                    else -> "API Key"
-                },
-                secret = true,
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-
-            ProviderField(
                 value = draft.baseUrl,
                 onValueChange = { value ->
                     baseUrlTouched = true
                     onChange { it.copy(baseUrl = value) }
                 },
                 label = if (draft.protocol == ApiProtocol.BEDROCK_CONVERSE_STREAM) "Base URL（Bedrock 可留空）" else "Base URL",
-                useLabelAsPlaceholder = true,
+                useLabelAsPlaceholder = false,
+                keyboardType = KeyboardType.Uri,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            ProviderFieldError(message = draft.baseUrlError, touched = baseUrlTouched)
+
+            ProviderField(
+                value = draft.apiKey,
+                onValueChange = { value -> onChange { it.copy(apiKey = value) } },
+                label = when {
+                    draft.isEditing -> "API Key（留空沿用原密钥）"
+                    draft.protocol == ApiProtocol.ZCODE -> "ZCode 授权码"
+                    else -> "API Key"
+                },
+                secret = true,
+                useLabelAsPlaceholder = false,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             )
@@ -851,25 +848,6 @@ private fun ApiProfileForm(
                     },
                 )
             }
-
-            ProviderToggle(
-                title = "允许明文 HTTP",
-                summary = if (allowCleartext) "当前地址走 http（不加密）" else "仅使用 https",
-                checked = allowCleartext,
-                onCheckedChange = { checked ->
-                    allowCleartext = checked
-                    onChange { current ->
-                        val url = current.baseUrl
-                        when {
-                            checked && url.startsWith("https://", ignoreCase = true) ->
-                                current.copy(baseUrl = "http://" + url.drop(8))
-                            !checked && url.startsWith("http://", ignoreCase = true) ->
-                                current.copy(baseUrl = "https://" + url.drop(7))
-                            else -> current
-                        }
-                    }
-                },
-            )
         }
 
         ProviderGroup("模型配置") {
@@ -879,7 +857,7 @@ private fun ApiProfileForm(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ProviderText(
-                    text = if (draft.models.isEmpty()) "尚未添加模型" else "已添加模型（${draft.models.size}）",
+                    text = "已配置 ${draft.models.size} 个",
                     color = scheme.onSurfaceVariant,
                     fontSize = providerFontSize(small = true),
                     modifier = Modifier.weight(1f),
@@ -888,21 +866,20 @@ private fun ApiProfileForm(
                     text = if (fetchingCatalog) "拉取中…" else "获取模型",
                     onClick = {
                         if (!fetchingCatalog) {
-                            fetchingCatalog = true
-                            fetchStatus = "正在从端点请求模型列表…"
-                            scope.launch {
-                                val result = onFetchDraftModels(draft)
-                                val models = result.getOrNull()
-                                fetchingCatalog = false
-                                if (models == null) {
-                                    fetchStatus = result.exceptionOrNull()?.message ?: "拉取失败"
-                                } else {
-                                    fetchedModels = models
-                                    showAllFetched = false
-                                    fetchStatus = if (models.isEmpty()) {
-                                        "端点未返回可用模型，请手动添加"
-                                    } else {
-                                        "从端点获取到 ${models.size} 个模型（点击添加到上方已添加列表）"
+                            baseUrlTouched = true
+                            focusManager.clearFocus()
+                            if (draft.baseUrlError == null) {
+                                fetchingCatalog = true
+                                fetchedModels = emptyList()
+                                fetchStatus = ""
+                                scope.launch {
+                                    val result = onFetchDraftModels(draft)
+                                    fetchingCatalog = false
+                                    fetchedModels = result.getOrDefault(emptyList())
+                                    fetchStatus = when {
+                                        result.isFailure -> result.exceptionOrNull()?.message ?: "获取模型失败"
+                                        fetchedModels.isEmpty() -> "端点未返回可用模型"
+                                        else -> ""
                                     }
                                 }
                             }
@@ -910,7 +887,7 @@ private fun ApiProfileForm(
                     },
                 )
                 ProviderButton(
-                    text = "+ 添加模型",
+                    text = "手动添加",
                     onClick = {
                         val suffix = draft.models.size + 1
                         val freshId = if (draft.models.none { it.id == "new-model-$suffix" }) {
@@ -933,6 +910,83 @@ private fun ApiProfileForm(
                         expandedModelKeys = expandedModelKeys + fresh.id
                     },
                 )
+            }
+
+            if (fetchStatus.isNotBlank()) {
+                ProviderText(
+                    text = fetchStatus,
+                    color = scheme.onSurfaceVariant,
+                    fontSize = providerFontSize(small = true),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (fetchedModels.isNotEmpty()) {
+                if (fetchedModels.size > 15) {
+                    ProviderField(
+                        value = modelQuery,
+                        onValueChange = { modelQuery = it },
+                        label = "搜索模型",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                val matches = remember(fetchedModels, modelQuery) {
+                    val query = modelQuery.trim()
+                    fetchedModels.filter {
+                        it.id.contains(query, ignoreCase = true) || it.displayName.contains(query, ignoreCase = true)
+                    }
+                }
+                if (matches.isEmpty()) {
+                    ProviderText(
+                        text = "未找到匹配的模型",
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                val configuredIds = draft.models.mapTo(HashSet()) { it.id }
+                matches.take(fetchedLimit).forEach { option ->
+                    val added = option.id in configuredIds
+                    ProviderRow(
+                        title = option.displayName,
+                        summary = option.id.takeUnless { it == option.displayName },
+                        endActions = {
+                            ProviderIcon(
+                                painter = if (added) ZhiIcons.check else ZhiIcons.add,
+                                contentDescription = if (added) "已添加" else "添加模型",
+                                tint = if (added) scheme.primary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        onClick = if (added) null else {
+                            {
+                                focusManager.clearFocus()
+                                val model = PiCatalogAndPresets.inferModelConfig(
+                                    id = option.id,
+                                    displayName = option.displayName,
+                                    api = draft.protocol.toPiFormat(),
+                                )
+                                onChange { current ->
+                                    if (current.models.any { it.id == model.id }) current
+                                    else current.copy(
+                                        models = current.models + model,
+                                        model = current.model.ifBlank { model.id },
+                                    )
+                                }
+                            }
+                        },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                if (matches.size > fetchedLimit) {
+                    ProviderRow(
+                        title = "显示更多模型",
+                        onClick = { fetchedLimit += 15 },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                if (draft.models.isNotEmpty()) {
+                    ProviderDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
             }
 
             draft.models.forEachIndexed { index, modelCfg ->
@@ -1034,68 +1088,11 @@ private fun ApiProfileForm(
                     )
                 }
             }
-
-            if (fetchedModels.isNotEmpty() || fetchStatus.isNotBlank()) {
-                ProviderDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                if (fetchStatus.isNotBlank()) {
-                    ProviderText(
-                        text = fetchStatus,
-                        color = scheme.onSurfaceVariant,
-                        fontSize = providerFontSize(small = true),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
-                if (fetchedModels.isNotEmpty()) {
-                    val configuredIds = draft.models.mapTo(HashSet()) { it.id }
-                    val visibleFetched = if (showAllFetched) fetchedModels else fetchedModels.take(15)
-                    visibleFetched.forEach { opt ->
-                        val added = opt.id in configuredIds
-                        ProviderRow(
-                            title = opt.displayName,
-                            summary = if (added) "${opt.id} · 已在上方列表" else "${opt.id} · 点击添加并自动匹配参数",
-                            endActions = {
-                                ProviderIcon(
-                                    painter = if (added) ZhiIcons.check else ZhiIcons.add,
-                                    contentDescription = if (added) "已添加" else "添加到列表",
-                                    tint = if (added) scheme.primary else scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            onClick = {
-                                if (!added) {
-                                    val inferred = PiCatalogAndPresets.inferModelConfig(
-                                        id = opt.id,
-                                        displayName = opt.displayName,
-                                        api = draft.protocol.toPiFormat(),
-                                    )
-                                    onChange { current ->
-                                        if (current.models.any { it.id == opt.id }) current
-                                        else current.copy(
-                                            models = current.models + inferred,
-                                            model = current.model.ifBlank { opt.id },
-                                        )
-                                    }
-                                    expandedModelKeys = expandedModelKeys + opt.id
-                                }
-                            },
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                    if (!showAllFetched && fetchedModels.size > 15) {
-                        ProviderRow(
-                            title = "展开剩余 ${fetchedModels.size - 15} 个获取到的模型",
-                            onClick = { showAllFetched = true },
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
         }
 
         ProviderGroup("高级选项") {
             ProviderRow(
-                title = "自定义请求头与兼容性参数",
-                summary = if (advancedExpanded) "点击收起 headers 与 compat" else "点击展开 headers 键值对与 compat JSON",
+                title = "连接与兼容性",
                 startAction = {
                     ProviderIcon(
                         painter = if (advancedExpanded) ZhiIcons.collapse else ZhiIcons.expand,
@@ -1112,6 +1109,34 @@ private fun ApiProfileForm(
                 exit = fadeOut(skinMotion().fadeOutSpec),
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    ProviderField(
+                        value = draft.providerKey,
+                        onValueChange = { value ->
+                            val cleaned = value.lowercase().replace(Regex("[^a-z0-9-]"), "")
+                            onChange { it.copy(providerKey = cleaned) }
+                        },
+                        label = "Pi Provider Key（可选）",
+                        useLabelAsPlaceholder = false,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    ProviderToggle(
+                        title = "允许明文 HTTP",
+                        checked = allowCleartext,
+                        onCheckedChange = { checked ->
+                            allowCleartext = checked
+                            onChange { current ->
+                                val url = current.baseUrl
+                                when {
+                                    checked && url.startsWith("https://", ignoreCase = true) ->
+                                        current.copy(baseUrl = "http://" + url.drop(8))
+                                    !checked && url.startsWith("http://", ignoreCase = true) ->
+                                        current.copy(baseUrl = "https://" + url.drop(7))
+                                    else -> current
+                                }
+                            }
+                        },
+                    )
                     RequestHeadersKvEditor(
                         rawJson = draft.extraHeaders,
                         onUpdateJson = { json -> onChange { it.copy(extraHeaders = json) } },
@@ -1128,10 +1153,6 @@ private fun ApiProfileForm(
             }
         }
 
-        ProviderFieldError(
-            message = draft.nameError ?: draft.baseUrlError,
-            touched = nameTouched || baseUrlTouched,
-        )
     }
 }
 
