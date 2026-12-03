@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -611,9 +612,9 @@ private fun McpServerCard(
                                 ),
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         ZhiSmallPill(label = transportLabel(server.type))
                         ZhiSmallPill(label = if (server.scope == McpScope.PROJECT) "项目级" else "用户级")
@@ -1143,7 +1144,10 @@ private fun McpToolRow(
                     )
                 }
                 if (tool.parameters.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         tool.parameters.take(6).forEach { parameter ->
                             ZhiSmallPill(
                                 label = parameter + if (parameter in tool.required) " *" else "",
