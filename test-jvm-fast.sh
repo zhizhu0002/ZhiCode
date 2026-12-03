@@ -50,6 +50,7 @@ MAIN_KT_SOURCES=(
     app/src/main/java/com/termux/app/zhicode/core/ProviderLog.kt
     app/src/main/java/com/termux/app/zhicode/api/zcode/ZcodeWire.kt
     app/src/main/java/com/termux/app/zhicode/api/zcode/ZcodeHarness.kt
+    app/src/main/java/com/termux/app/zhicode/api/LocalBridgeLifecycle.kt
     app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyWire.kt
     app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyGzip.kt
     app/src/main/java/com/termux/app/zhicode/api/workbuddy/WorkBuddyAuthClient.kt
@@ -93,6 +94,7 @@ DEFAULT_TESTS=(
     com.termux.app.zhicode.core.DocumentTreeTest
     com.termux.app.zhicode.core.ProviderLogTest
     com.termux.app.zhicode.api.zcode.ZcodeWireTest
+    com.termux.app.zhicode.api.LocalBridgeLifecycleTest
     com.termux.app.zhicode.api.workbuddy.WorkBuddyWireTest
     com.termux.app.zhicode.api.workbuddy.WorkBuddyBridgeServerTest
     com.termux.app.zhicode.api.trae.TraeWireTest

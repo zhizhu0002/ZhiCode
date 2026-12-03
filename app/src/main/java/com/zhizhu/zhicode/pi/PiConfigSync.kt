@@ -1,6 +1,7 @@
 package com.zhizhu.zhicode.pi
 
 import android.content.Context
+import com.termux.app.zhicode.api.LocalBridgeCoordinator
 import com.termux.app.zhicode.api.trae.TraeWire
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyWire
 import com.termux.app.zhicode.api.zcode.ZcodeDeviceMid
@@ -16,6 +17,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.charset.StandardCharsets
+
+internal object PiBridgeRegistry {
+    val coordinator = LocalBridgeCoordinator(
+        listOf(
+            WorkBuddyBridgeRuntime,
+            TraeBridgeRuntime,
+        ),
+    )
+}
 
 /** 将 ZhiCode 多供应商配置与会话参数同步到 Debian 容器内的 Pi 原生配置文件。 */
 internal object PiConfigSync {
@@ -108,12 +118,10 @@ internal object PiConfigSync {
         } else {
             ""
         }
-        val hasWorkBuddy = snapshots.any { it.api == PiApiFormat.WORKBUDDY } ||
-            WorkBuddyWire.WIRE_NAME.equals(config.protocol, ignoreCase = true)
-        val wbEndpoint = if (hasWorkBuddy) WorkBuddyBridgeRuntime.ensureStarted(context) else null
-        val hasTrae = snapshots.any { it.api == PiApiFormat.TRAE } ||
-            TraeWire.WIRE_NAME.equals(config.protocol, ignoreCase = true)
-        val traeEndpoint = if (hasTrae) TraeBridgeRuntime.ensureStarted(context) else null
+        val activeFormat = resolveActiveApiFormat(config, activeKey, snapshots)
+        val activeBridges = PiBridgeRegistry.coordinator.reconcile(context, activeFormat)
+        val wbEndpoint = activeBridges[PiApiFormat.WORKBUDDY]
+        val traeEndpoint = activeBridges[PiApiFormat.TRAE]
         val modelsJson = buildMultiProviderModelsJson(
             snapshots = snapshots,
             deviceMid = deviceMid,
@@ -198,6 +206,15 @@ internal object PiConfigSync {
             .put("rootEnabled", config.rootExecutionEnabled)
             .put("shizukuEnabled", config.shizukuExecutionEnabled)
             .put("webSearchEnabled", config.webSearchEnabled)
+    }
+
+    internal fun resolveActiveApiFormat(
+        config: SessionConfig,
+        activeKey: String,
+        snapshots: List<PiProviderSnapshot>,
+    ): PiApiFormat {
+        val activeSnapshot = snapshots.firstOrNull { it.key == activeKey } ?: snapshots.firstOrNull()
+        return activeSnapshot?.api ?: PiApiFormat.fromWire(config.protocol)
     }
 
     internal fun collectProviderSnapshots(

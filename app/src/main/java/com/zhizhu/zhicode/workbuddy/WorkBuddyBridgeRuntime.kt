@@ -2,30 +2,23 @@ package com.zhizhu.zhicode.workbuddy
 
 import android.content.Context
 import android.util.Log
+import com.termux.app.zhicode.api.LocalBridgeEndpoint
+import com.termux.app.zhicode.api.LocalBridgeEntry
+import com.termux.app.zhicode.api.ManagedLocalBridge
 import com.termux.app.zhicode.api.workbuddy.WorkBuddyBridgeServer
-import java.util.UUID
+import com.zhizhu.zhicode.pi.PiApiFormat
 
 /** 进程内按需拉起的 WorkBuddy Loopback 转发桥单例。 */
-internal object WorkBuddyBridgeRuntime {
+internal object WorkBuddyBridgeRuntime : LocalBridgeEntry<PiApiFormat, Context> {
 
     private const val TAG = "ZhiWorkBuddyBridge"
+    override val key: PiApiFormat = PiApiFormat.WORKBUDDY
+    private val bridge = ManagedLocalBridge<WorkBuddyBridgeServer>()
 
-    data class Endpoint(val port: Int, val secret: String) {
-        fun baseUrlFor(profileId: String): String = "http://127.0.0.1:$port/p/$profileId/v1"
-    }
-
-    private val lock = Any()
-    private val secret = UUID.randomUUID().toString()
-    private var server: WorkBuddyBridgeServer? = null
-
-    fun ensureStarted(context: Context): Endpoint {
+    override fun ensureStarted(context: Context): LocalBridgeEndpoint {
         val app = context.applicationContext
-        synchronized(lock) {
-            val current = server
-            if (current != null && current.port > 0) {
-                return Endpoint(current.port, secret)
-            }
-            val created = WorkBuddyBridgeServer(
+        return bridge.ensureStarted { secret ->
+            WorkBuddyBridgeServer(
                 secret = secret,
                 resolveCredential = { profileId, forceRefresh ->
                     WorkBuddyAccountManager.resolveValidCredential(app, profileId, forceRefresh)
@@ -34,10 +27,11 @@ internal object WorkBuddyBridgeRuntime {
                     WorkBuddyAccountManager.configuredModelIds(app, profileId)
                 },
                 logger = { msg, err -> Log.w(TAG, msg, err) },
-            )
-            val port = created.start()
-            server = created
-            return Endpoint(port, secret)
+            ).apply { start() }
         }
     }
+
+    override fun scheduleStop() = bridge.scheduleStop()
+
+    override fun stopNow() = bridge.stopNow()
 }

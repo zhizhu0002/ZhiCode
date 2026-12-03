@@ -1,8 +1,8 @@
 package com.termux.app.zhicode.api.trae
 
+import com.termux.app.zhicode.api.StoppableBridge
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.Closeable
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -11,6 +11,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** 进程内 Trae Loopback OpenAI 兼容网关（127.0.0.1），将标准对话请求转换为 llm_utils_chat 并翻译响应。 */
@@ -21,9 +22,10 @@ class TraeBridgeServer(
     private val resolveRoutes: (profileId: String, credential: TraeWire.Credential) -> Map<String, TraeWire.ModelRoute> = { _, _ -> emptyMap() },
     private val client: TraeUpstreamClient = TraeUpstreamClient(),
     private val logger: ((String, Throwable?) -> Unit)? = null,
-) : Closeable {
+) : StoppableBridge {
 
     private var serverSocket: ServerSocket? = null
+    private val inFlight = AtomicInteger(0)
     private val pool: ExecutorService = Executors.newCachedThreadPool { r ->
         Thread(r, "ZhiTraeBridgeWorker").apply { isDaemon = true }
     }
@@ -33,8 +35,11 @@ class TraeBridgeServer(
     private val candidateFunctions = listOf("chat_v3", "solo_work_lite", "solo_agent", "solo_agent_lite", "solo_coder")
 
     @Volatile
-    var port: Int = -1
+    override var port: Int = -1
         private set
+
+    override val inFlightCount: Int
+        get() = inFlight.get()
 
     fun start(): Int {
         val sock = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
@@ -43,13 +48,26 @@ class TraeBridgeServer(
         thread(isDaemon = true, name = "ZhiTraeBridgeAccept") {
             while (!sock.isClosed) {
                 val conn = runCatching { sock.accept() }.getOrNull() ?: break
-                pool.submit { handleSocket(conn) }
+                inFlight.incrementAndGet()
+                try {
+                    pool.submit {
+                        try {
+                            handleSocket(conn)
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
+                    }
+                } catch (_: Exception) {
+                    inFlight.decrementAndGet()
+                    runCatching { conn.close() }
+                }
             }
         }
         return port
     }
 
     override fun close() {
+        port = -1
         runCatching { serverSocket?.close() }
         serverSocket = null
         pool.shutdownNow()
