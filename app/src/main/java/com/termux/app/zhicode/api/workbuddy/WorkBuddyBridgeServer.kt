@@ -1,5 +1,6 @@
 package com.termux.app.zhicode.api.workbuddy
 
+import com.termux.app.zhicode.api.StoppableBridge
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -13,6 +14,7 @@ import java.net.SocketException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 本地 Loopback 转发网关，把标准 OpenAI Chat Completions 流式请求转为 WorkBuddy 上游调用。 */
 class WorkBuddyBridgeServer(
@@ -22,16 +24,20 @@ class WorkBuddyBridgeServer(
     private val client: WorkBuddyUpstreamClient = WorkBuddyUpstreamClient(),
     private val requestedPort: Int = 0,
     private val logger: ((String, Throwable?) -> Unit)? = null,
-) {
+) : StoppableBridge {
 
     private val loopbackHosts = setOf("127.0.0.1", "localhost", "[::1]")
     private val requestBodyLimit = 64 * 1024 * 1024
     private val running = AtomicBoolean(false)
+    private val inFlight = AtomicInteger(0)
     private val pool = Executors.newCachedThreadPool()
     private var server: ServerSocket? = null
 
-    val port: Int
+    override val port: Int
         get() = server?.localPort ?: -1
+
+    override val inFlightCount: Int
+        get() = inFlight.get()
 
     fun start(): Int {
         if (running.getAndSet(true)) return port
@@ -53,6 +59,8 @@ class WorkBuddyBridgeServer(
         pool.shutdownNow()
     }
 
+    override fun close() = stop()
+
     private fun acceptLoop(listener: ServerSocket) {
         Thread {
             while (running.get()) {
@@ -64,7 +72,19 @@ class WorkBuddyBridgeServer(
                     if (running.get()) logger?.invoke("accept failed", e)
                     continue
                 }
-                pool.submit { handle(accepted) }
+                inFlight.incrementAndGet()
+                try {
+                    pool.submit {
+                        try {
+                            handle(accepted)
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
+                    }
+                } catch (_: Exception) {
+                    inFlight.decrementAndGet()
+                    runCatching { accepted.close() }
+                }
             }
         }.apply {
             isDaemon = true

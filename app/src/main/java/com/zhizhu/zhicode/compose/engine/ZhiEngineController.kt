@@ -30,6 +30,7 @@ import com.zhizhu.zhicode.compose.model.readChatImageBlocks
 import com.termux.app.zhicode.storage.ApiSettingsStore
 import com.termux.app.zhicode.storage.SessionStore
 import com.termux.app.zhicode.tasks.TaskStore
+import com.zhizhu.zhicode.pi.PiBridgeRegistry
 import com.zhizhu.zhicode.pi.PiRpcBackend
 import com.zhizhu.zhicode.pi.PiSessionHistory
 import com.zhizhu.zhicode.pi.PiSlashCommandMeta
@@ -477,6 +478,7 @@ internal class ZhiEngineController(
     )
 
     /** 引擎**生命周期**调用的串行后台线程。 */
+    private val configLock = Any()
     private val engineOps = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "zhi-engine-ops").apply { isDaemon = true }
     }
@@ -499,32 +501,43 @@ internal class ZhiEngineController(
     fun configure(overrides: EngineOverrides): SessionConfig =
         configure(overrides, prepareForPrompt = false)
 
+    fun configureAsync(overrides: EngineOverrides) {
+        if (closed.get()) return
+        engineOps.execute {
+            if (!closed.get() && !isBusy()) {
+                runCatching { configure(overrides, prepareForPrompt = false) }
+            }
+        }
+    }
+
     private fun resolveConfig(store: ApiSettingsStore, base: SessionConfig, overrides: EngineOverrides): SessionConfig {
         val config = overrides.modelProfileId?.let { store.resolveProfile(it, base) ?: base.copy() } ?: base
         applyEngineOverrides(config, overrides)
         return config
     }
 
-    private fun configure(overrides: EngineOverrides, prepareForPrompt: Boolean): SessionConfig {
-        val store = apiStore ?: ApiSettingsStore(appContext).also { apiStore = it }
-        val base = runCatching { store.load() }.getOrElse { SessionConfig() }
-        val config = resolveConfig(store, base, overrides)
-        val fingerprint = configurationFingerprint(config)
-        val changed = fingerprint != lastConfiguredFingerprint
-        sessionConfig = config
-        if (usePiBackend(config)) {
-            if (!prepareForPrompt) pi().configure(config)
-        } else {
-            piBackend?.cancelHostTools()
-            engine().configure(config)
+    private fun configure(overrides: EngineOverrides, prepareForPrompt: Boolean): SessionConfig =
+        synchronized(configLock) {
+            val store = apiStore ?: ApiSettingsStore(appContext).also { apiStore = it }
+            val base = runCatching { store.load() }.getOrElse { SessionConfig() }
+            val config = resolveConfig(store, base, overrides)
+            val fingerprint = configurationFingerprint(config)
+            val changed = fingerprint != lastConfiguredFingerprint
+            sessionConfig = config
+            if (usePiBackend(config)) {
+                if (!prepareForPrompt) pi().configure(config)
+            } else {
+                piBackend?.cancelHostTools()
+                PiBridgeRegistry.coordinator.reconcile(appContext, null)
+                engine().configure(config)
+            }
+            if (changed) {
+                lastConfiguredFingerprint = fingerprint
+                if (config !== base) applyEngineOverrides(base, overrides.forGlobalSettings())
+                runCatching { store.saveGlobalSettings(base, false) }
+            }
+            config
         }
-        if (changed) {
-            lastConfiguredFingerprint = fingerprint
-            if (config !== base) applyEngineOverrides(base, overrides.forGlobalSettings())
-            runCatching { store.saveGlobalSettings(base, false) }
-        }
-        return config
-    }
 
     fun prewarm(overrides: EngineOverrides): Deferred<Result<Unit>> {
         val expected = generation
@@ -706,6 +719,7 @@ internal class ZhiEngineController(
         engineOps.execute {
             synchronized(this) {
                 runCatching { piBackend?.shutdown() }
+                runCatching { PiBridgeRegistry.coordinator.stopAll() }
                 runCatching { engine?.shutdown() }
                 piBackend = null
                 engine = null

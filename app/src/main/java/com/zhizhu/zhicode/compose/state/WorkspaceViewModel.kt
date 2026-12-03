@@ -6342,6 +6342,9 @@ class WorkspaceViewModel(
         if (sessionId.isNotEmpty()) {
             persistSessionModel(sessionId, profile.id, modelId, state.effort)
         }
+        if (!restoringSession && !engine.isBusy()) {
+            engine.configureAsync(engineOverrides())
+        }
     }
 
     private fun persistSessionModel(sessionId: String, profileId: String, modelId: String, effort: EffortLevel) {
@@ -6846,6 +6849,9 @@ class WorkspaceViewModel(
                 modelThinkingPicker = null,
                 message = "已开始新会话，第一条消息会创建会话记录",
             )
+        }
+        if (!restoringSession && !engine.isBusy()) {
+            engine.configureAsync(engineOverrides())
         }
     }
 

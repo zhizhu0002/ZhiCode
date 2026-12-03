@@ -718,6 +718,7 @@ internal class PiRpcBackend(
         cancelHostTools()
         cancelPendingUiInputs()
         stopProcessQuietly()
+        PiBridgeRegistry.coordinator.stopAll()
         awaitStoreWrites()
         runCatching { sessionStore?.flush() }
         storeWriteExecutor.shutdownNow()

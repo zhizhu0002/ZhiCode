@@ -280,4 +280,52 @@ class PiConfigSyncTest {
         assertEquals("trae-sec", env["ZHICODE_KEY_0"])
         assertEquals("trae-sec", env["ZHICODE_KEY_1"])
     }
+
+    @Test
+    fun resolveActiveApiFormat_tracksSelectedProviderRatherThanUnusedSavedProfiles() {
+        val openai = PiConfigSync.PiProviderSnapshot(
+            profileId = "openai-1",
+            key = "openai",
+            name = "OpenAI",
+            api = PiApiFormat.OPENAI_RESPONSES,
+            baseUrl = "https://api.openai.com/v1",
+            apiKey = "sk-test",
+            extraHeaders = "",
+            compatJson = "",
+            models = listOf(PiModelConfig("gpt-5.4")),
+            envVarName = "ZHICODE_KEY_0",
+        )
+        val wb = openai.copy(
+            profileId = "wb-1",
+            key = "workbuddy",
+            name = "WorkBuddy",
+            api = PiApiFormat.WORKBUDDY,
+            envVarName = "ZHICODE_KEY_1",
+        )
+        val trae = openai.copy(
+            profileId = "trae-1",
+            key = "trae",
+            name = "Trae",
+            api = PiApiFormat.TRAE,
+            envVarName = "ZHICODE_KEY_2",
+        )
+        val snapshots = listOf(openai, wb, trae)
+
+        assertEquals(
+            PiApiFormat.OPENAI_RESPONSES,
+            PiConfigSync.resolveActiveApiFormat(SessionConfig().apply { protocol = "openai-responses" }, "openai", snapshots),
+        )
+        assertEquals(
+            PiApiFormat.WORKBUDDY,
+            PiConfigSync.resolveActiveApiFormat(SessionConfig().apply { protocol = "workbuddy" }, "workbuddy", snapshots),
+        )
+        assertEquals(
+            PiApiFormat.TRAE,
+            PiConfigSync.resolveActiveApiFormat(SessionConfig().apply { protocol = "trae" }, "trae", snapshots),
+        )
+        assertEquals(
+            PiApiFormat.ANTHROPIC_MESSAGES,
+            PiConfigSync.resolveActiveApiFormat(SessionConfig().apply { protocol = "anthropic" }, "", emptyList()),
+        )
+    }
 }
