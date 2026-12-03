@@ -314,26 +314,15 @@ private fun ClaudeThinkingRow(
                             ),
                         )
                     }
-                    when {
-                        block.text.isNotEmpty() -> {
-                            BasicText(
-                                text = block.text,
-                                style = TextStyle(
-                                    color = tokens.onSurfaceVariant,
-                                    fontSize = tokens.labelSize,
-                                    lineHeight = tokens.labelSize * 1.45f,
-                                ),
-                            )
-                        }
-                        block.streaming -> {
-                            BasicText(
-                                text = if (block.redacted) "正在生成推理内容…" else "正在等待思考内容…",
-                                style = TextStyle(
-                                    color = tokens.onSurfaceVariant.copy(alpha = 0.65f),
-                                    fontSize = tokens.labelSize,
-                                ),
-                            )
-                        }
+                    if (block.text.isNotEmpty()) {
+                        BasicText(
+                            text = block.text,
+                            style = TextStyle(
+                                color = tokens.onSurfaceVariant,
+                                fontSize = tokens.labelSize,
+                                lineHeight = tokens.labelSize * 1.45f,
+                            ),
+                        )
                     }
                 }
             }
@@ -828,7 +817,7 @@ private fun DiffStatChip(text: String, color: Color) {
 }
 
 @Composable
-internal fun ClaudeWorkingIndicator(stopping: Boolean) {
+internal fun ClaudeWorkingIndicator(label: String, stopping: Boolean) {
     val tokens = LocalSkinTokens.current
     Row(
         modifier = Modifier
@@ -839,7 +828,7 @@ internal fun ClaudeWorkingIndicator(stopping: Boolean) {
     ) {
         PulseDot(color = if (stopping) ZhiColors.amber() else tokens.primary)
         BasicText(
-            text = if (stopping) "正在停止…" else "等待模型响应…",
+            text = label,
             style = TextStyle(
                 color = tokens.onSurfaceVariant,
                 fontSize = tokens.labelSize,

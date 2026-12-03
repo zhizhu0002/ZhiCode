@@ -159,6 +159,7 @@ import com.zhizhu.zhicode.compose.model.ThemeMode
 import com.zhizhu.zhicode.compose.model.ToolActivity
 import com.zhizhu.zhicode.compose.model.ToolActions
 import com.zhizhu.zhicode.compose.model.ToolKind
+import com.zhizhu.zhicode.compose.model.waitingForModel
 import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.model.UpdatePhase
@@ -242,9 +243,6 @@ class WorkspaceViewModel(
     /** 当前正在流式输出的助手气泡 id。为 null 表示还没有任何 delta。 */
     private var streamingAssistantId: String? = null
 
-    /** 发送消息后立即挂上的占位思考块 id，收到首段思考时原地接管。 */
-    private var placeholderThinkingBlockId: String? = null
-
     /** 当前步骤的 Pi contentIndex 到块 id 的映射。 */
     private val blockIndexToId = mutableMapOf<Int, String>()
     private val thinkingStartedAtMs = mutableMapOf<Int, Long>()
@@ -262,37 +260,11 @@ class WorkspaceViewModel(
 
     private fun clearTurnStreamingState() {
         streamingAssistantId = null
-        placeholderThinkingBlockId = null
         blockIndexToId.clear()
         thinkingStartedAtMs.clear()
         currentGroupId = null
         liveTools.clear()
         progressBuffers.clear()
-    }
-
-    private fun newImmediateThinkingAssistant(nowMs: Long = SystemClock.elapsedRealtime()): ChatItem {
-        clearTurnStreamingState()
-        val assistantId = nextId("a")
-        val thinkingId = "$assistantId-${nextId("tb")}"
-        streamingAssistantId = assistantId
-        placeholderThinkingBlockId = thinkingId
-        thinkingStartedAtMs[0] = nowMs
-        return ChatItem(
-            id = assistantId,
-            kind = ChatKind.ASSISTANT,
-            title = "ZhiCode",
-            body = "",
-            streaming = true,
-            blocks = listOf(
-                ChatBlock.Thinking(
-                    id = thinkingId,
-                    text = "",
-                    streaming = true,
-                    startedAtMs = nowMs,
-                    isPlaceholder = true,
-                ),
-            ),
-        )
     }
 
     /** 正在等待用户回执的权限请求 id。 */
@@ -1715,14 +1687,14 @@ class WorkspaceViewModel(
         runCatching { engine.cancelPlanModeFromUi("/init 使用快速直接模式") }
 
         val item = ChatItem(id = newUserMessageId(), kind = ChatKind.USER, title = "你", body = "/init")
-        val assistantItem = newImmediateThinkingAssistant()
+        clearTurnStreamingState()
         _state.update {
             it.copy(
-                transcript = it.transcript + item + assistantItem,
+                transcript = it.transcript + item,
                 composerBusy = true,
-                workingStatus = "正在整理项目说明…",
+                modelWaitLabel = null,
                 busySessionIds = it.busySessionIds + it.activeSessionId,
-            )
+            ).waitingForModel().copy(workingStatus = "正在整理项目说明…")
         }
         startTurn(PromptSlot.INIT.resolve(_state.value.settings.initPrompt), chatItemId = item.id)
     }
@@ -2242,18 +2214,18 @@ class WorkspaceViewModel(
     private fun dispatchComposerMessage(message: ComposerQueue.Message) {
         activeComposerMessage = message
         val promptEstimate = maxOf(1, (message.prompt.length + 3) / 4)
-        val assistantItem = newImmediateThinkingAssistant()
+        clearTurnStreamingState()
         _state.update {
             it.copy(
                 pendingInputs = composerQueue.preview(),
-                transcript = it.transcript + message.item + assistantItem,
+                transcript = it.transcript + message.item,
                 contextTokens = it.contextTokens + promptEstimate,
                 composerBusy = true,
-                workingStatus = "正在思考…",
+                modelWaitLabel = null,
                 busySessionIds = it.busySessionIds + it.activeSessionId,
                 // 发送即恢复吸底：用户可能正在翻历史，气泡不能落在屏幕外。
                 scrollToBottomToken = it.scrollToBottomToken + 1,
-            )
+            ).waitingForModel()
         }
         startTurn(message.prompt, message.images, message.item.id)
     }
@@ -2526,6 +2498,7 @@ class WorkspaceViewModel(
                 stopping = false,
                 composerBusy = false,
                 workingStatus = null,
+                modelWaitLabel = null,
                 busySessionIds = it.busySessionIds - it.activeSessionId,
                 message = message ?: it.message,
                 messageIsError = if (message == null) it.messageIsError else false,
@@ -2540,14 +2513,7 @@ class WorkspaceViewModel(
         if (turnStartedAtElapsedMs <= 0L) {
             turnStartedAtElapsedMs = SystemClock.elapsedRealtime()
         }
-        if (placeholderThinkingBlockId == null) {
-            clearTurnStreamingState()
-        } else {
-            blockIndexToId.clear()
-            currentGroupId = null
-            liveTools.clear()
-            progressBuffers.clear()
-        }
+        clearTurnStreamingState()
         // 新回合开跑，上一轮的停止流程自动作废：看门狗若还挂着，
         // 它几秒后会去问"停了没有"，而那时候已经在跑新任务了。
         resetStopTracking()
@@ -2555,9 +2521,8 @@ class WorkspaceViewModel(
             it.copy(
                 stopping = false,
                 composerBusy = true,
-                workingStatus = "正在思考…",
                 busySessionIds = it.busySessionIds + it.activeSessionId,
-            )
+            ).waitingForModel()
         }
     }
 
@@ -2584,6 +2549,7 @@ class WorkspaceViewModel(
         itemId: String,
         workingStatus: String? = null,
         bumpRevision: Boolean = false,
+        modelResponded: Boolean = false,
         transform: (ChatItem) -> ChatItem,
     ) {
         _state.update { s ->
@@ -2594,6 +2560,7 @@ class WorkspaceViewModel(
             s.copy(
                 transcript = updated,
                 workingStatus = workingStatus ?: s.workingStatus,
+                modelWaitLabel = if (modelResponded) null else s.modelWaitLabel,
                 transcriptRevision = if (bumpRevision) s.transcriptRevision + 1 else s.transcriptRevision,
             )
         }
@@ -2624,20 +2591,16 @@ class WorkspaceViewModel(
     ): ChatItem {
         if (item.blocks.isEmpty()) return item
         var changed = false
-        val settled = item.blocks.mapNotNull { block ->
+        val settled = item.blocks.map { block ->
             when (block) {
                 is ChatBlock.Thinking -> when {
                     block.id == preserveThinkingId -> block
-                    block.isPlaceholder && block.text.isEmpty() && !block.redacted -> {
-                        changed = true
-                        null
-                    }
                     !block.streaming -> block
                     else -> {
                         changed = true
                         val elapsed = if (block.elapsedMs > 0L) block.elapsedMs
                         else block.startedAtMs.takeIf { it > 0L }?.let { maxOf(0L, nowMs - it) } ?: -1L
-                        block.copy(streaming = false, elapsedMs = elapsed, isPlaceholder = false)
+                        block.copy(streaming = false, elapsedMs = elapsed)
                     }
                 }
                 is ChatBlock.Text -> if (!block.streaming) block else {
@@ -2663,7 +2626,6 @@ class WorkspaceViewModel(
     private fun sealStreamingAssistant() {
         val id = streamingAssistantId ?: return
         clearStepBlockTracking()
-        placeholderThinkingBlockId = null
         streamingAssistantId = null
         _state.update { s ->
             s.copy(
@@ -2686,6 +2648,7 @@ class WorkspaceViewModel(
 
     override fun onEngineStepStart() {
         clearStepBlockTracking()
+        _state.update { if (it.composerBusy && !it.stopping) it.waitingForModel() else it }
     }
 
     override fun onEngineAssistantStepStart() {
@@ -2695,36 +2658,6 @@ class WorkspaceViewModel(
 
     override fun onEngineThinkingStart(contentIndex: Int) {
         agentLiveActivity.thinking(contentIndex)
-        val assistantId = ensureStreamingAssistant()
-        val now = SystemClock.elapsedRealtime()
-        val adoptedId = placeholderThinkingBlockId?.also { placeholderThinkingBlockId = null }
-        val blockId = blockIndexToId.getOrPut(contentIndex) { adoptedId ?: "$assistantId-${nextId("tb")}" }
-        thinkingStartedAtMs.putIfAbsent(contentIndex, now)
-        updateTranscriptItem(assistantId, workingStatus = "正在思考…") { item ->
-            val settled = settleStreamingBlocks(item, now, preserveThinkingId = blockId)
-            val existing = settled.blocks.indexOfFirst { it.id == blockId }
-            val nextBlocks = if (existing >= 0) {
-                settled.blocks.toMutableList().also { list ->
-                    val prev = list[existing] as? ChatBlock.Thinking
-                    if (prev != null) {
-                        val effectiveStart = if (prev.isPlaceholder && prev.startedAtMs > 0L) prev.startedAtMs else now
-                        list[existing] = prev.copy(
-                            streaming = true,
-                            startedAtMs = effectiveStart,
-                            isPlaceholder = false,
-                        )
-                    }
-                }
-            } else {
-                settled.blocks + ChatBlock.Thinking(
-                    id = blockId,
-                    text = "",
-                    streaming = true,
-                    startedAtMs = now,
-                )
-            }
-            settled.copy(blocks = nextBlocks)
-        }
     }
 
     override fun onEngineThinkingBlock(contentIndex: Int, delta: String) {
@@ -2734,9 +2667,9 @@ class WorkspaceViewModel(
 
     override fun onEngineThinkingEnd(contentIndex: Int, content: String, elapsedMs: Long, redacted: Boolean) {
         agentLiveActivity.endThinking(contentIndex, redacted)
-        val assistantId = streamingAssistantId ?: if (redacted) ensureStreamingAssistant() else return
-        val adoptedId = placeholderThinkingBlockId?.also { placeholderThinkingBlockId = null }
-        val blockId = blockIndexToId.getOrPut(contentIndex) { adoptedId ?: "$assistantId-${nextId("tb")}" }
+        val hasContent = redacted || content.isNotEmpty()
+        val assistantId = streamingAssistantId ?: if (hasContent) ensureStreamingAssistant() else return
+        val blockId = blockIndexToId.getOrPut(contentIndex) { "$assistantId-${nextId("tb")}" }
         val now = SystemClock.elapsedRealtime()
         val startedAt = thinkingStartedAtMs.remove(contentIndex) ?: 0L
         val finalElapsed = when {
@@ -2744,25 +2677,20 @@ class WorkspaceViewModel(
             startedAt > 0L -> maxOf(0L, now - startedAt)
             else -> -1L
         }
-        updateTranscriptItem(assistantId, bumpRevision = true) { item ->
+        val status = if (hasContent && _state.value.modelWaitLabel != null) "思考过程" else null
+        updateTranscriptItem(assistantId, workingStatus = status, bumpRevision = true, modelResponded = hasContent) { item ->
             val idx = item.blocks.indexOfFirst { it.id == blockId }
             val nextBlocks = if (idx >= 0) {
                 item.blocks.toMutableList().also { list ->
                     val prev = list[idx] as? ChatBlock.Thinking
                     if (prev != null) {
                         val finalText = content.takeIf { it.length >= prev.text.length && it.isNotEmpty() } ?: prev.text
-                        if (prev.isPlaceholder && finalText.isBlank() && !redacted) {
-                            list.removeAt(idx)
-                        } else {
-                            val totalSinceStart = if (prev.startedAtMs > 0L) maxOf(0L, now - prev.startedAtMs) else -1L
-                            list[idx] = prev.copy(
-                                text = finalText.takeLast(THINKING_LIMIT),
-                                streaming = false,
-                                elapsedMs = maxOf(prev.elapsedMs, finalElapsed, totalSinceStart),
-                                redacted = redacted || prev.redacted,
-                                isPlaceholder = false,
-                            )
-                        }
+                        list[idx] = prev.copy(
+                            text = finalText.takeLast(THINKING_LIMIT),
+                            streaming = false,
+                            elapsedMs = maxOf(prev.elapsedMs, finalElapsed),
+                            redacted = redacted || prev.redacted,
+                        )
                     }
                 }
             } else if (redacted || content.isNotBlank()) {
@@ -2783,16 +2711,6 @@ class WorkspaceViewModel(
 
     override fun onEngineTextStart(contentIndex: Int) {
         agentLiveActivity.answering()
-        placeholderThinkingBlockId = null
-        val assistantId = ensureStreamingAssistant()
-        val blockId = blockIndexToId.getOrPut(contentIndex) { "$assistantId-${nextId("tx")}" }
-        updateTranscriptItem(assistantId, workingStatus = "正在回复…") { item ->
-            val settled = settleStreamingBlocks(item)
-            val exists = settled.blocks.any { it.id == blockId }
-            if (exists) settled else settled.copy(
-                blocks = settled.blocks + ChatBlock.Text(id = blockId, text = "", streaming = true),
-            )
-        }
     }
 
     override fun onEngineTextBlock(contentIndex: Int, delta: String) {
@@ -2801,6 +2719,7 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineTextEnd(contentIndex: Int, content: String) {
+        if (content.isNotEmpty() && contentIndex !in blockIndexToId) appendTextDelta(contentIndex, content)
         val assistantId = streamingAssistantId ?: return
         val blockId = blockIndexToId[contentIndex] ?: return
         updateTranscriptItem(assistantId) { item ->
@@ -2818,13 +2737,12 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineToolPrepare(contentIndex: Int, toolId: String, toolName: String) {
-        placeholderThinkingBlockId = null
         if (ToolText.isWorkflowTool(toolName)) {
             streamingAssistantId?.let { assistantId ->
-                updateTranscriptItem(assistantId, workingStatus = "正在执行 $toolName…") { item ->
+                updateTranscriptItem(assistantId, workingStatus = "正在执行 $toolName…", modelResponded = true) { item ->
                     settleStreamingBlocks(item)
                 }
-            } ?: _state.update { it.copy(workingStatus = "正在执行 $toolName…") }
+            } ?: _state.update { it.copy(workingStatus = "正在执行 $toolName…", modelWaitLabel = null) }
             return
         }
         val assistantId = ensureStreamingAssistant()
@@ -2839,7 +2757,7 @@ class WorkspaceViewModel(
             startedAtMs = now,
             streamingArgs = true,
         )
-        updateTranscriptItem(assistantId, workingStatus = "正在准备 $toolName…") { item ->
+        updateTranscriptItem(assistantId, workingStatus = "正在准备 $toolName…", modelResponded = true) { item ->
             val settled = settleStreamingBlocks(item, now)
             if (settled.blocks.any { it.id == id }) settled
             else settled.copy(blocks = settled.blocks + ChatBlock.Tool(id = id, activity = placeholder))
@@ -2847,7 +2765,6 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineToolPrepared(contentIndex: Int, id: String, name: String, input: JSONObject?) {
-        placeholderThinkingBlockId = null
         val previousPlaceholderId = blockIndexToId[contentIndex]
         if (ToolText.isWorkflowTool(name)) {
             if (previousPlaceholderId != null) {
@@ -2859,7 +2776,7 @@ class WorkspaceViewModel(
                     }
                 }
             }
-            _state.update { it.copy(workingStatus = "正在执行 $name…") }
+            _state.update { it.copy(workingStatus = "正在执行 $name…", modelWaitLabel = null) }
             return
         }
         upsertPiToolBlock(id, name, input, placeholderId = previousPlaceholderId, stillPreparing = false)
@@ -2867,7 +2784,6 @@ class WorkspaceViewModel(
 
     override fun onEngineText(delta: String) {
         if (delta.isEmpty()) return
-        agentLiveActivity.answering()
         appendTextDelta(-1, delta)
     }
 
@@ -2880,15 +2796,11 @@ class WorkspaceViewModel(
         agentLiveActivity.appendThinking(contentIndex, delta)
         val id = ensureStreamingAssistant()
         val now = SystemClock.elapsedRealtime()
-        val adoptedId = placeholderThinkingBlockId?.also { placeholderThinkingBlockId = null }
         if (contentIndex >= 0 && !thinkingStartedAtMs.containsKey(contentIndex)) {
             thinkingStartedAtMs[contentIndex] = now
         }
-        val mappedId = when {
-            contentIndex >= 0 -> blockIndexToId.getOrPut(contentIndex) { adoptedId ?: "$id-${nextId("tb")}" }
-            else -> adoptedId
-        }
-        updateTranscriptItem(id, workingStatus = "正在思考…") { item ->
+        val mappedId = if (contentIndex >= 0) blockIndexToId.getOrPut(contentIndex) { "$id-${nextId("tb")}" } else null
+        updateTranscriptItem(id, workingStatus = "正在思考…", modelResponded = true) { item ->
             val targetIdx = when {
                 mappedId != null -> item.blocks.indexOfFirst { it.id == mappedId }
                 else -> {
@@ -2903,7 +2815,6 @@ class WorkspaceViewModel(
                         text = (prev.text + delta).takeLast(THINKING_LIMIT),
                         streaming = true,
                         startedAtMs = if (prev.startedAtMs > 0L) prev.startedAtMs else now,
-                        isPlaceholder = false,
                     )
                 }
             } else {
@@ -2923,10 +2834,10 @@ class WorkspaceViewModel(
     }
 
     private fun appendTextDelta(contentIndex: Int, delta: String) {
-        placeholderThinkingBlockId = null
+        agentLiveActivity.answering()
         val id = ensureStreamingAssistant()
         val mappedId = if (contentIndex >= 0) blockIndexToId.getOrPut(contentIndex) { "$id-${nextId("tx")}" } else null
-        updateTranscriptItem(id, workingStatus = "正在回复…") { item ->
+        updateTranscriptItem(id, workingStatus = "正在回复…", modelResponded = true) { item ->
             val targetIdx = when {
                 mappedId != null -> item.blocks.indexOfFirst { it.id == mappedId }
                 else -> {
@@ -2972,7 +2883,7 @@ class WorkspaceViewModel(
     override fun onEngineToolUse(id: String, name: String, input: JSONObject?) {
         agentLiveActivity.startTool(id, ToolText.userFacingName(name).take(40))
         if (ToolText.isWorkflowTool(name)) {
-            _state.update { it.copy(workingStatus = "正在执行 $name…") }
+            _state.update { it.copy(workingStatus = "正在执行 $name…", modelWaitLabel = null) }
             appendProcessStep("调用工具：$name")
             return
         }
@@ -3010,11 +2921,10 @@ class WorkspaceViewModel(
         placeholderId: String?,
         stillPreparing: Boolean,
     ) {
-        placeholderThinkingBlockId = null
         val assistantId = ensureStreamingAssistant()
         val activity = buildToolActivity(id, name, input, streamingArgs = stillPreparing)
         liveTools[id] = LiveTool(assistantId, name, activity.command)
-        updateTranscriptItem(assistantId, workingStatus = "正在执行 $name…") { item ->
+        updateTranscriptItem(assistantId, workingStatus = "正在执行 $name…", modelResponded = true) { item ->
             val settled = settleStreamingBlocks(item)
             val idx = settled.blocks.indexOfFirst {
                 it is ChatBlock.Tool && (it.id == id || (placeholderId != null && it.id == placeholderId))
@@ -3049,6 +2959,7 @@ class WorkspaceViewModel(
                     if (item.id != groupId) item else item.copy(tools = item.tools + activity)
                 },
                 workingStatus = "正在执行 $name…",
+                modelWaitLabel = null,
             )
         }
         appendProcessStep("调用工具：$name")
@@ -3361,28 +3272,14 @@ class WorkspaceViewModel(
         agentLiveActivity.nextStep()
         clearStepBlockTracking()
         discardStreamingAssistant()
-        val retryAssistant = newImmediateThinkingAssistant()
-        _state.update {
-            it.copy(
-                transcript = it.transcript + retryAssistant,
-                workingStatus = "连接中断，正在重试模型请求…",
-                composerBusy = true,
-            )
-        }
+        _state.update { it.copy(composerBusy = true).waitingForModel("连接中断，正在重试模型请求…") }
     }
 
     override fun onEngineInterruptedBySteering() {
         agentLiveActivity.nextStep()
         clearStepBlockTracking()
         discardStreamingAssistant()
-        val steeringAssistant = newImmediateThinkingAssistant()
-        _state.update {
-            it.copy(
-                transcript = it.transcript + steeringAssistant,
-                workingStatus = "旧响应已打断，正在按最新纠正重新规划…",
-                composerBusy = true,
-            )
-        }
+        _state.update { it.copy(composerBusy = true).waitingForModel("旧响应已打断，正在按最新纠正重新规划…") }
     }
 
     override fun onEngineUsage(inputTokens: Long, outputTokens: Long) {
@@ -3408,9 +3305,9 @@ class WorkspaceViewModel(
     }
 
     override fun onEngineStatus(status: String) {
-        val text = ToolText.displayStatus(status, "thinking", true)
-        _state.update { it.copy(workingStatus = text) }
-        appendProcessStep(text)
+        val text = status.takeIf { it.isNotBlank() }?.let { ToolText.displayStatus(it, "thinking", true) }
+        _state.update { it.copy(workingStatus = text ?: it.modelWaitLabel) }
+        if (text != null) appendProcessStep(text)
     }
 
     override fun onEngineTurnComplete(stopReason: String) {
@@ -3436,6 +3333,7 @@ class WorkspaceViewModel(
                 stopping = false,
                 composerBusy = false,
                 workingStatus = null,
+                modelWaitLabel = null,
                 busySessionIds = s.busySessionIds - s.activeSessionId,
                 contextTokens = engine.estimateContextTokens().takeIf { it > 0 } ?: s.contextTokens,
                 contextStats = engine.contextStats(),
@@ -3520,6 +3418,7 @@ class WorkspaceViewModel(
                 stopping = false,
                 composerBusy = false,
                 workingStatus = null,
+                modelWaitLabel = null,
                 permissionRequest = null,
                 busySessionIds = s.busySessionIds - s.activeSessionId,
             )
@@ -3533,7 +3432,6 @@ class WorkspaceViewModel(
         val id = streamingAssistantId
         val pendingItems = liveTools.values.map { it.itemId }.toSet() + listOfNotNull(id, currentGroupId)
         clearStepBlockTracking()
-        placeholderThinkingBlockId = null
         streamingAssistantId = null
         val now = SystemClock.elapsedRealtime()
         _state.update { s ->
@@ -3558,7 +3456,6 @@ class WorkspaceViewModel(
     private fun discardStreamingAssistant() {
         val id = streamingAssistantId ?: return
         clearStepBlockTracking()
-        placeholderThinkingBlockId = null
         streamingAssistantId = null
         _state.update { s -> s.copy(transcript = s.transcript.filterNot { it.id == id }) }
     }
