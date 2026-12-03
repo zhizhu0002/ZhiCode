@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -506,7 +507,10 @@ private fun McpServerCard(
                             ),
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     M3ePill(label = mcpTransportLabel(server.type))
                     M3ePill(label = if (server.scope == McpScope.PROJECT) "项目级" else "用户级")
                     M3ePill(label = server.exposure.shortLabel)
@@ -649,6 +653,8 @@ private fun M3ePill(label: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
@@ -1047,6 +1053,8 @@ private fun McpToolRow(
                                 "跟随 · ${tool.effectiveExposure.shortLabel}"
                             },
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
@@ -1085,7 +1093,10 @@ private fun McpToolRow(
                         )
                     }
                     if (tool.parameters.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             tool.parameters.take(6).forEach { parameter ->
                                 M3ePill(label = parameter + if (parameter in tool.required) " *" else "")
                             }
