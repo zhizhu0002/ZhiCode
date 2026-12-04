@@ -14,8 +14,14 @@ import java.util.concurrent.atomic.AtomicReference
 
 enum class PiSubscription(val id: String, val title: String, val protocol: String, val icon: String) {
     ANTHROPIC("anthropic", "Claude", "anthropic", "anthropic"),
-    CHATGPT("openai-codex", "ChatGPT", "codex-responses", "openai"),
+    CHATGPT("openai-codex", "ChatGPT (Codex)", "codex-responses", "openai"),
+    OPENAI("openai", "ChatGPT (OpenAI)", "openai-responses", "openai"),
     COPILOT("github-copilot", "GitHub Copilot", "openai-chat", "github-copilot"),
+    KIMI("kimi-coding", "Kimi Code", "openai-chat", "kimi"),
+    META("meta", "Meta Muse", "openai-responses", "meta"),
+    XAI("xai", "SuperGrok / X Premium", "openai-responses", "xai"),
+    OPENROUTER("openrouter", "OpenRouter", "openai-chat", "openrouter"),
+    RADIUS("radius", "Radius", "openai-responses", "radius"),
     ;
 
     companion object {
@@ -28,9 +34,15 @@ data class PiSubscriptionLogin(
     val url: String = "",
     val deviceCode: String = "",
     val needsCode: Boolean = false,
+    val promptId: Int = 0,
+    val promptMessage: String = "",
+    val promptOptions: List<PiSubscriptionChoice> = emptyList(),
+    val allowEmpty: Boolean = false,
     val authorized: Boolean = false,
     val error: String? = null,
 )
+
+data class PiSubscriptionChoice(val id: String, val label: String)
 
 internal object PiSubscriptionRuntime {
     private const val SDK = "/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js"
@@ -77,7 +89,21 @@ internal object PiSubscriptionRuntime {
                     url = event.getString("url"),
                     deviceCode = event.optString("code"),
                 )
-                "prompt" -> progress.copy(needsCode = true)
+                "prompt" -> progress.copy(
+                    needsCode = true,
+                    promptId = event.getInt("id"),
+                    promptMessage = event.optString("message"),
+                    promptOptions = event.optJSONArray("options").let { options ->
+                        List(options?.length() ?: 0) { index ->
+                            val option = checkNotNull(options).getJSONObject(index)
+                            PiSubscriptionChoice(option.getString("id"), option.getString("label"))
+                        }
+                    },
+                    allowEmpty = event.optBoolean("allowEmpty"),
+                )
+                "prompt_closed" -> if (progress.promptId == event.getInt("id")) {
+                    progress.copy(needsCode = false, promptOptions = emptyList())
+                } else return@execute
                 "authorized" -> {
                     revisionCounter.incrementAndGet()
                     progress.copy(authorized = true, needsCode = false, deviceCode = "", url = "")
