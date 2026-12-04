@@ -25,6 +25,9 @@ import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.model.SlashCommand
 import com.zhizhu.zhicode.compose.ui.chat.QueuedPromptList
+import com.zhizhu.zhicode.compose.ui.chat.QueuedPromptSurface
+import com.zhizhu.zhicode.compose.ui.Glass
+import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -185,6 +188,8 @@ fun FilePalette(
 @Composable
 fun QueuedPromptPanel(
     items: List<com.zhizhu.zhicode.compose.model.QueuedPrompt>,
+    glass: Glass,
+    wide: Boolean,
     onRemove: (String) -> Unit,
     onEdit: (String) -> Unit,
     onFinishEdit: (String, String?) -> Unit,
@@ -192,14 +197,13 @@ fun QueuedPromptPanel(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    Card(
-        modifier = modifier.fillMaxWidth().padding(bottom = 6.dp),
-        cornerRadius = LocalZhiPageSet.current.cardCorner,
-        insideMargin = PaddingValues(vertical = 4.dp),
-        colors = CardDefaults.defaultColors(
-            color = if (ZhiColors.isDark()) scheme.surfaceContainerHigh else LocalZhiPageSet.current.cardSurface(),
-            contentColor = scheme.onSurface,
-        ),
+    QueuedPromptSurface(
+        glass = glass,
+        wide = wide,
+        shape = ZhiSquircle(LocalZhiPageSet.current.cardCorner),
+        containerColor = if (ZhiColors.isDark()) scheme.surfaceContainerHigh else LocalZhiPageSet.current.cardSurface(),
+        borderColor = scheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
+        modifier = modifier.padding(bottom = 2.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),

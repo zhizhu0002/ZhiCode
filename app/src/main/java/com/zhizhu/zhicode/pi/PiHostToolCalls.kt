@@ -11,6 +11,21 @@ import java.util.concurrent.TimeoutException
 internal class PiHostToolCalls {
     private val calls = mutableMapOf<String, Request>()
     private var active = false
+    @get:Synchronized
+    var cancelledProcess: Process? = null
+        private set
+
+    @Synchronized
+    fun cancelTurn(process: Process?) {
+        if (endTurn()) cancelledProcess = process
+    }
+
+    @Synchronized
+    fun settleTurn(process: Process?) {
+        if (cancelledProcess != null && cancelledProcess !== process) return
+        endTurn()
+        if (cancelledProcess === process) cancelledProcess = null
+    }
 
     @Synchronized
     fun beginTurn() {

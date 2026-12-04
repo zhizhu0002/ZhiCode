@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.Attachment
 import com.zhizhu.zhicode.compose.ui.chat.QueuedPromptList
+import com.zhizhu.zhicode.compose.ui.chat.QueuedPromptSurface
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.PermissionMode
@@ -233,6 +234,8 @@ internal fun M3eComposer(
         ) {
             M3eQueuedPromptPanel(
                 items = state.pendingInputs,
+                glass = glass,
+                wide = wide,
                 onRemove = onRemoveQueued,
                 onEdit = onEditQueued,
                 onFinishEdit = onFinishQueuedEdit,
@@ -1032,6 +1035,8 @@ private fun M3eContextDetailsDialog(
 @Composable
 private fun M3eQueuedPromptPanel(
     items: List<QueuedPrompt>,
+    glass: Glass,
+    wide: Boolean,
     onRemove: (String) -> Unit,
     onEdit: (String) -> Unit,
     onFinishEdit: (String, String?) -> Unit,
@@ -1039,7 +1044,14 @@ private fun M3eQueuedPromptPanel(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    M3ePanelSurface(modifier = modifier.padding(bottom = 8.dp)) {
+    QueuedPromptSurface(
+        glass = glass,
+        wide = wide,
+        shape = MaterialTheme.shapes.large,
+        containerColor = scheme.surfaceContainerHigh,
+        borderColor = scheme.outlineVariant,
+        modifier = modifier.padding(bottom = 4.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

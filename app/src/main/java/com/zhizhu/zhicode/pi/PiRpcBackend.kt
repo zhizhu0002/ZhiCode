@@ -117,7 +117,6 @@ internal class PiRpcBackend(
     private val hostBridge by lazy { AndroidHostBridge(appContext) }
     private val hostToolCalls = PiHostToolCalls()
     private var hostTurn = 0L
-    private var cancelledHostProcess: Process? = null
     private val cmdSeq = AtomicLong(0L)
     private val busyFlag = AtomicBoolean(false)
     private val shutdownFlag = AtomicBoolean(false)
@@ -331,7 +330,7 @@ internal class PiRpcBackend(
                 val synced = PiConfigSync.syncToContainer(appContext, config)
                 activeProviderKey = synced.providerId
                 activeModelId = synced.modelId
-                val cancelledProcess = synchronized(hostToolCalls) { cancelledHostProcess }
+                val cancelledProcess = hostToolCalls.cancelledProcess
                 if (process?.isAlive == true && (process === cancelledProcess || needsRestartForEnvChange ||
                         activeProcessEnvKey != processRestartKey(config, synced))
                 ) {
@@ -393,7 +392,7 @@ internal class PiRpcBackend(
         cancelHostTools()
         cancelPendingUiInputs()
         val awaitingSettlement = waitForTurnEnd && synchronized(hostToolCalls) {
-            process?.isAlive == true && cancelledHostProcess === process
+            process?.isAlive == true && hostToolCalls.cancelledProcess === process
         }
         if (!awaitingSettlement) busyFlag.set(false)
         turnStartedAtElapsedMs = 0L
@@ -655,7 +654,7 @@ internal class PiRpcBackend(
     fun cancelHostTools() {
         synchronized(hostToolCalls) {
             ++hostTurn
-            if (hostToolCalls.endTurn()) cancelledHostProcess = process
+            hostToolCalls.cancelTurn(process)
         }
     }
 
@@ -958,8 +957,7 @@ internal class PiRpcBackend(
 
     private fun clearHostProcess(exited: Process?) {
         synchronized(hostToolCalls) {
-            hostToolCalls.endTurn()
-            if (cancelledHostProcess === exited) cancelledHostProcess = null
+            hostToolCalls.settleTurn(exited)
         }
     }
 
@@ -1082,7 +1080,7 @@ internal class PiRpcBackend(
                     if (err.isNotEmpty()) sink.onStatus("上下文压缩未完成：$err")
                 }
             }
-            "agent_settled" -> handleAgentSettled(event)
+            "agent_settled" -> handleAgentSettled(event, source)
         }
     }
 
@@ -1460,10 +1458,10 @@ internal class PiRpcBackend(
         }
     }
 
-    private fun handleAgentSettled(event: JSONObject) {
+    private fun handleAgentSettled(event: JSONObject, source: Process) {
         val aborted = event.optBoolean("aborted", false)
         val failure = modelOutcome.settled(aborted)
-        hostToolCalls.endTurn()
+        hostToolCalls.settleTurn(source)
         cancelPendingUiInputs()
         busyFlag.set(false)
         val elapsed = when {
