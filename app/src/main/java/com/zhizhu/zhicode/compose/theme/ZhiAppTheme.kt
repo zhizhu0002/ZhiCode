@@ -6,8 +6,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.zhizhu.zhicode.compose.data.ChatFontLoader
+import com.zhizhu.zhicode.compose.data.SystemWallpaperSeed
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ThemeMode
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -31,6 +34,13 @@ fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
     // 期间图标会一直是相反的明暗。
     ZhiThemeMode.ApplySystemBars(isDark)
 
+    val context = LocalContext.current
+    val fontFamily = remember(theme.appFontPath, ChatFontLoader.stamp(context, theme.appFontPath)) {
+        ChatFontLoader.appFontFamily(context, theme)
+    }
+    // 桌面壁纸的种子色只给 Monet 用，不落盘。
+    val systemSeed = remember(theme.dynamicColor) { if (theme.dynamicColor) SystemWallpaperSeed.read(context) else null }
+
     CompositionLocalProvider(
         LocalZhiDark provides isDark,
         LocalThemeSettings provides theme,
@@ -39,14 +49,14 @@ fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
         LocalDensity provides scaledDensity(theme.uiScale),
     ) {
         MiuixTheme(
-            colors = rememberZhiColors(theme, isDark),
-            textStyles = zhiTextStyles(),
+            colors = rememberZhiColors(theme, isDark, systemSeed),
+            textStyles = remember(fontFamily) { zhiTextStyles(fontFamily) },
         ) {
             CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(theme.pageSetId)) {
                 CompositionLocalProvider(
                     LocalSkinTokens provides rememberMiuixSkinTokens(),
                 ) {
-                    ZhiMaterial3ExpressiveTheme(theme = theme, content = content)
+                    ZhiMaterial3ExpressiveTheme(theme = theme, fontFamily = fontFamily, content = content)
                 }
             }
         }
@@ -60,7 +70,7 @@ val LocalThemeSettings = androidx.compose.runtime.compositionLocalOf { ThemeSett
 private val OnBrightSeed = Color(0xFF141414)
 
 @Composable
-private fun rememberZhiColors(theme: ThemeSettings, isDark: Boolean): Colors {
+private fun rememberZhiColors(theme: ThemeSettings, isDark: Boolean, systemSeed: Long?): Colors {
     val backdrop = ZhiColors.backdrop()
     val fixedM3ePalette = !theme.dynamicColor && theme.pageSetId == M3E_PAGE_SET_ID
     if (!theme.dynamicColor && !fixedM3ePalette) {
@@ -89,18 +99,20 @@ private fun rememberZhiColors(theme: ThemeSettings, isDark: Boolean): Colors {
         ThemePaletteStyle.entries.firstOrNull { it.name == theme.paletteStyle } ?: ThemePaletteStyle.TonalSpot
     val colorSpec = if (fixedM3ePalette) ThemeColorSpec.Spec2021 else
         ThemeColorSpec.entries.firstOrNull { it.name == theme.colorSpec } ?: ThemeColorSpec.Spec2021
-    val controller = remember(theme.seedArgb, paletteStyle, colorSpec, isDark) {
+    // 种子色优先级：桌面壁纸 → 强调色预设。
+    val seedArgb = systemSeed ?: theme.seedArgb
+    val controller = remember(seedArgb, paletteStyle, colorSpec, isDark) {
         ThemeController(
             colorSchemeMode = ColorSchemeMode.MonetSystem,
-            keyColor = Color(theme.seedArgb),
+            keyColor = Color(seedArgb),
             paletteStyle = paletteStyle,
             colorSpec = colorSpec,
             isDark = isDark,
         )
     }
     val generated = controller.currentColors()
-    return remember(generated, isDark, fixedM3ePalette, theme.seedArgb, theme.darkBackdropArgb) {
-        if (fixedM3ePalette) return@remember generated.withM3eFixedPalette(isDark, theme.seedArgb, theme.darkBackdropArgb)
+    return remember(generated, isDark, fixedM3ePalette, seedArgb, theme.darkBackdropArgb) {
+        if (fixedM3ePalette) return@remember generated.withM3eFixedPalette(isDark, seedArgb, theme.darkBackdropArgb)
         if (isDark) {
             generated.copy(
                 onBackgroundVariant = ZhiColors.MutedDark,

@@ -73,6 +73,10 @@ data class ThemeSettings(
     val pageSetId: String = MIUIX_PAGE_SET_ID,
     /** 顶部自定义品牌签名；空串时显示默认 "ZhiCode"。 */
     val topBrandSignature: String = "",
+    /** 界面字体的**相对路径**（相对 `filesDir`），为空表示用系统字体。 */
+    val appFontPath: String = "",
+    /** 界面字体的显示名，仅用于界面展示。 */
+    val appFontName: String = "",
 ) {
     val resolvedTopBrand: String
         get() = topBrandSignature.trim().ifBlank { "ZhiCode" }
@@ -129,6 +133,9 @@ internal object ThemeStore {
     private const val LEGACY_MOCHI_GLASS = PREFIX + "mochi_glass"
     private const val TOP_BRAND_SIGNATURE = PREFIX + "top_brand_signature"
 
+    private const val APP_FONT_PATH = PREFIX + "app_font_path"
+    private const val APP_FONT_NAME = PREFIX + "app_font_name"
+
     /** 聊天字号比例的合法区间。与 `UI_SCALE_MIN/MAX` 分开：正文可以拉得比界面密度更开。 */
     const val CHAT_FONT_SCALE_MIN = 0.8f
     const val CHAT_FONT_SCALE_MAX = 1.6f
@@ -178,6 +185,8 @@ internal object ThemeStore {
             codeLineNumbers = prefs.getBoolean(CODE_LINE_NUMBERS, false),
             pageSetId = pageSetId,
             topBrandSignature = prefs.getString(TOP_BRAND_SIGNATURE, "")?.trim() ?: "",
+            appFontPath = prefs.getString(APP_FONT_PATH, "") ?: "",
+            appFontName = prefs.getString(APP_FONT_NAME, "") ?: "",
         )
     }
 
@@ -210,6 +219,8 @@ internal object ThemeStore {
                 .putBoolean(CODE_LINE_NUMBERS, settings.codeLineNumbers)
                 .putString(PAGE_SET, ZhiPageSets.byId(settings.pageSetId).id)
                 .putString(TOP_BRAND_SIGNATURE, settings.topBrandSignature.trim())
+                .putString(APP_FONT_PATH, settings.appFontPath)
+                .putString(APP_FONT_NAME, settings.appFontName)
                 .commit()
         }
     }

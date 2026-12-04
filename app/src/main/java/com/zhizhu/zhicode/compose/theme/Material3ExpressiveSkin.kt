@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -11,6 +12,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
 import top.yukonga.miuix.kmp.theme.Colors
@@ -21,13 +24,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun ZhiMaterial3ExpressiveTheme(
     theme: ThemeSettings,
+    fontFamily: FontFamily = FontFamily.Default,
     content: @Composable () -> Unit,
 ) {
     val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
     val colors = zhiM3eColors(theme = theme, isDark = isDark)
 
     /*
-     * 刻意**不传** `shapes` 与 `typography`，见 UI-SPEC.md §2.1 / §2.2：
+     * 刻意**不传** `shapes`，`typography` 只传界面字体，见 UI-SPEC.md §2.1 / §2.2：
      *
      * - `shapes`：M3 的内部组件（ListItem / Card / Sheet / Dialog / Menu）直接引
      *   `ShapeTokens` / `ListTokens` 的档位，外面再传只会改外层，组件内部仍用自己的档位，
@@ -35,6 +39,7 @@ fun ZhiMaterial3ExpressiveTheme(
      *
      * - `typography`：`Typography()` 的 15 个角色已经是完整层级，逐处覆盖会「自己长出
      *   一套字号」，和组件默认值对不上。需要强调时在调用点传 `fontWeight`，不改主题。
+     *   这里只为用户导入的界面字体覆盖各角色的 `fontFamily`，字号字重仍是 M3 基线。
      *
      * 历史上这里传过二者，其中 shapes 传的是 4/8/12/16/28 —— 与 M3 基线完全一致，
      * 等于白传；typography 则把 7 个角色的字重调粗，是实质偏离。
@@ -42,6 +47,7 @@ fun ZhiMaterial3ExpressiveTheme(
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
+        typography = remember(fontFamily) { m3eTypography(fontFamily) },
     ) {
         // 共享渲染器（Markdown / 图片 / 工具输出）从这里取 M3E 的色与字号，
         // 见 ui/core/SkinTokens.kt。放在 MaterialExpressiveTheme 之内，
@@ -53,6 +59,29 @@ fun ZhiMaterial3ExpressiveTheme(
             content()
         }
     }
+}
+
+/** 在 M3 基线字号字重上只替换字体。 */
+private fun m3eTypography(family: FontFamily): Typography {
+    val base = Typography()
+    fun TextStyle.withFamily(): TextStyle = copy(fontFamily = family)
+    return Typography(
+        displayLarge = base.displayLarge.withFamily(),
+        displayMedium = base.displayMedium.withFamily(),
+        displaySmall = base.displaySmall.withFamily(),
+        headlineLarge = base.headlineLarge.withFamily(),
+        headlineMedium = base.headlineMedium.withFamily(),
+        headlineSmall = base.headlineSmall.withFamily(),
+        titleLarge = base.titleLarge.withFamily(),
+        titleMedium = base.titleMedium.withFamily(),
+        titleSmall = base.titleSmall.withFamily(),
+        bodyLarge = base.bodyLarge.withFamily(),
+        bodyMedium = base.bodyMedium.withFamily(),
+        bodySmall = base.bodySmall.withFamily(),
+        labelLarge = base.labelLarge.withFamily(),
+        labelMedium = base.labelMedium.withFamily(),
+        labelSmall = base.labelSmall.withFamily(),
+    )
 }
 
 @Composable

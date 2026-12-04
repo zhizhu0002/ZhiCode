@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -80,6 +81,8 @@ import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
 import com.zhizhu.zhicode.compose.ui.settings.SettingsToggle
+import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
+import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -168,12 +171,13 @@ internal fun LazyListScope.miuixThemeSettingsItems(
                 title = "Monet 动态取色",
                 checked = theme.dynamicColor,
                 onCheckedChange = { on -> onChange { it.copy(dynamicColor = on) } },
-                summary = "根据强调色生成整套动态色板",
+                summary = "从系统壁纸取色生成整套动态色板",
                 icon = ZhiIcons.layers,
                 plate = SettingsPlateColors.purple,
             )
             PresetRow(
                 selectedId = theme.presetId,
+                enabled = !theme.dynamicColor,
                 onSelect = { preset -> onChange { it.copy(presetId = preset.id, customSeedArgb = null) } },
             )
             ColoredCascade(visible = theme.dynamicColor) {
@@ -191,6 +195,31 @@ internal fun LazyListScope.miuixThemeSettingsItems(
                         renderInRootScaffold = false, onSelectedIndexChange = { index -> specs.getOrNull(index)?.let { spec -> onChange { it.copy(colorSpec = spec.name) } } },
                     )
                 }
+            }
+        }
+    }
+    if (!forOobe) {
+        item(key = "appFont") {
+            val actions = rememberAppFontActions(theme, onChange)
+            SettingsGroup("界面字体") {
+                SettingsEntry(
+                    title = "自定义字体",
+                    valueText = theme.appFontName.ifBlank { "未设置" },
+                    onClick = actions.import,
+                    summary = "应用于整个界面，终端和代码块仍用等宽字体",
+                    icon = ZhiIcons.link,
+                    plate = SettingsPlateColors.blue,
+                )
+                if (theme.appFontPath.isNotBlank()) {
+                    SettingsEntry(
+                        title = "移除字体",
+                        valueText = "",
+                        onClick = actions.remove,
+                        icon = ZhiIcons.delete,
+                        plate = SettingsPlateColors.red,
+                    )
+                }
+                ThemeAssetError(actions.error)
             }
         }
     }
@@ -277,17 +306,20 @@ private fun LazyListScope.pageSetItem(
     }
 }
 
+private const val DISABLED_ALPHA = 0.38f
+
 @Composable
-private fun PresetRow(selectedId: String, onSelect: (ThemePreset) -> Unit) {
+private fun PresetRow(selectedId: String, enabled: Boolean, onSelect: (ThemePreset) -> Unit) {
     val scheme = MiuixTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).alpha(if (enabled) 1f else DISABLED_ALPHA)) {
         Text("预设强调色", color = scheme.onSurface, fontSize = MiuixTheme.textStyles.body2.fontSize, modifier = Modifier.padding(bottom = 8.dp))
         THEME_PRESETS.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { preset ->
-                    Column(Modifier.weight(1f).clickable { onSelect(preset) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(32.dp).clip(ZhiSquircle(ZhiRadius.actionKey)).background(Color(preset.seedArgb)).then(if (preset.id == selectedId) Modifier.border(2.dp, scheme.onSurface, ZhiSquircle(ZhiRadius.actionKey)) else Modifier))
-                        Text(preset.name, color = if (preset.id == selectedId) scheme.primary else scheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.footnote2, modifier = Modifier.padding(top = 3.dp))
+                    val marked = enabled && preset.id == selectedId
+                    Column(Modifier.weight(1f).clickable(enabled = enabled) { onSelect(preset) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(32.dp).clip(ZhiSquircle(ZhiRadius.actionKey)).background(Color(preset.seedArgb)).then(if (marked) Modifier.border(2.dp, scheme.onSurface, ZhiSquircle(ZhiRadius.actionKey)) else Modifier))
+                        Text(preset.name, color = if (marked) scheme.primary else scheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.footnote2, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
                 repeat(4 - row.size) { Box(Modifier.weight(1f)) }
