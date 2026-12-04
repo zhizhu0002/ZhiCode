@@ -456,7 +456,7 @@ data class AgentTask(
 )
 
 /** 一条已排队等待执行的预输入消息。[chatItemId] 是它在对话流里那条用户气泡的 id。 */
-data class QueuedPrompt(val chatItemId: String, val text: String)
+data class QueuedPrompt(val chatItemId: String, val text: String, val editing: Boolean = false)
 
 /** 上下文各组成项占比（千分比，1000 = 100.0%，三项之和固定为 1000）。 */
 data class ContextCompositionTenths(

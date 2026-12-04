@@ -121,8 +121,9 @@ fun Composer(
     onPickFile: (String) -> Unit,
     /** 取消一条排队中的预输入。 */
     onRemoveQueued: (String) -> Unit = {},
-    /** 把一条排队中的预输入取回输入框。 */
     onEditQueued: (String) -> Unit = {},
+    onFinishQueuedEdit: (String, String?) -> Unit = { _, _ -> },
+    onSendQueuedNow: (String) -> Unit = {},
     onSend: () -> Unit,
     /** 长按发送键：只把消息发进对话流，不触发模型回复。 */
     onSendWithoutReply: () -> Unit,
@@ -247,6 +248,8 @@ fun Composer(
                 items = state.pendingInputs,
                 onRemove = onRemoveQueued,
                 onEdit = onEditQueued,
+                onFinishEdit = onFinishQueuedEdit,
+                onSendNow = onSendQueuedNow,
             )
         }
 

@@ -1,6 +1,5 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +24,7 @@ import com.zhizhu.zhicode.compose.ui.skinMotion
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.model.SlashCommand
+import com.zhizhu.zhicode.compose.ui.chat.QueuedPromptList
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -187,6 +187,8 @@ fun QueuedPromptPanel(
     items: List<com.zhizhu.zhicode.compose.model.QueuedPrompt>,
     onRemove: (String) -> Unit,
     onEdit: (String) -> Unit,
+    onFinishEdit: (String, String?) -> Unit,
+    onSendNow: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -217,41 +219,14 @@ fun QueuedPromptPanel(
                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             )
         }
-        items.forEach { queued ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = queued.text,
-                    color = scheme.onSurface,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // 两个动作都用文字而不是图标：这一行很窄，图标在中文语境里
-                // 靠猜（编辑是笔、取消是叉），文字没有歧义。
-                Text(
-                    text = "取回",
-                    color = scheme.primary,
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .clickable { onEdit(queued.chatItemId) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-                Text(
-                    text = "取消",
-                    color = scheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .clickable { onRemove(queued.chatItemId) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-        }
+        QueuedPromptList(
+            prompts = items,
+            textStyle = MiuixTheme.textStyles.body2.copy(color = scheme.onSurface),
+            actionColor = scheme.onSurfaceVariantSummary,
+            onEdit = onEdit,
+            onFinishEdit = onFinishEdit,
+            onRemove = onRemove,
+            onSendNow = onSendNow,
+        )
     }
 }

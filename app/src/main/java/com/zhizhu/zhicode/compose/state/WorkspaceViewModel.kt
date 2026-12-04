@@ -2060,7 +2060,6 @@ class WorkspaceViewModel(
         send()
     }
 
-    /** 从输入框发送，并**等待回复**（普通点按发送键）。 */
     fun removeQueuedPrompt(chatItemId: String) {
         if (composerQueue.remove(chatItemId) == null) return
         _state.update { s ->
@@ -2071,27 +2070,40 @@ class WorkspaceViewModel(
                 message = "已取消这条排队消息",
             )
         }
+        sendNextQueuedIfIdle()
     }
 
-    /** 把队列里的一条取回输入框（编辑后重新发送）。 */
     fun editQueuedPrompt(chatItemId: String) {
-        val current = _state.value
-        if (current.composerText.isNotBlank() || current.attachments.isNotEmpty()) {
-            _state.update { it.copy(message = "输入栏已有草稿，处理后再取回") }
-            return
+        composerQueue.beginEdit(chatItemId)
+        _state.update { it.copy(pendingInputs = composerQueue.preview()) }
+    }
+
+    fun finishQueuedEdit(chatItemId: String, text: String?) {
+        composerQueue.finishEdit(chatItemId, text)
+        _state.update { it.copy(pendingInputs = composerQueue.preview()) }
+        sendNextQueuedIfIdle()
+    }
+
+    fun sendQueuedNow(chatItemId: String) {
+        if (showSessionSendBlock() || !composerQueue.requestSendNow(chatItemId)) return
+        if (_state.value.stopping) return
+        if (engine.isBusy() || _state.value.composerBusy) {
+            stopCurrentTurn(keepQueue = true)
+        } else {
+            sendNextQueued()
         }
-        val queued = composerQueue.remove(chatItemId) ?: return
-        restoreQueuedDrafts(listOf(queued))
-        _state.update {
-            val remaining = composerQueue.preview()
-            it.copy(
-                pendingInputs = remaining,
-                workingStatus = if (remaining.isEmpty()) null else queuedStatus(remaining.size),
-                composerText = queued.item.body,
-                composerTextEpoch = it.composerTextEpoch + 1,
-                message = "已取回输入框，可修改后重新发送",
-            )
-        }
+    }
+
+    private fun sendNextQueuedIfIdle() {
+        val state = _state.value
+        if (!state.composerBusy && !state.stopping && !engine.isBusy()) sendNextQueued()
+    }
+
+    private fun sendNextQueued(): Boolean {
+        if (_state.value.sessionSendBlockReason != null) return false
+        val next = composerQueue.takeNext() ?: return false
+        dispatchComposerMessage(next)
+        return true
     }
 
     private fun restoreQueuedDrafts(messages: List<ComposerQueue.Message>) {
@@ -2160,7 +2172,8 @@ class WorkspaceViewModel(
             userItem, buildPromptWithTextAttachments(text, draftAttachments), buildImageBlocks(), draftAttachments, draftImages,
         )
         clearAttachments()
-        if (waitForReply && (engine.isBusy() || _state.value.composerBusy)) {
+        val state = _state.value
+        if (waitForReply && (engine.isBusy() || state.composerBusy || state.stopping || composerQueue.isNotEmpty)) {
             composerQueue.add(message)
             _state.update { s ->
                 val queue = composerQueue.preview()
@@ -2171,9 +2184,9 @@ class WorkspaceViewModel(
                     slashMatches = emptyList(),
                     pendingInputs = queue,
                     workingStatus = queuedStatus(queue.size),
-                    message = "已预输入：当前回合结束后发送",
                 )
             }
+            sendNextQueuedIfIdle()
             return
         }
         _state.update {
@@ -2403,7 +2416,9 @@ class WorkspaceViewModel(
         )
     }
 
-    fun stop() {
+    fun stop() = stopCurrentTurn(keepQueue = false)
+
+    private fun stopCurrentTurn(keepQueue: Boolean) {
         val snapshot = _state.value
         // 什么都没跑时不进停止流程：否则会点亮一个"正在停止…"，
         // 三秒后再由看门狗自己收掉 —— 无中生有的一句状态。
@@ -2415,12 +2430,12 @@ class WorkspaceViewModel(
         stopAttempts = attempt
         val firstAttempt = attempt == 1
         agentLiveActivity.stopping()
-        val queued = composerQueue.takeAll()
+        val queued = if (keepQueue) emptyList() else composerQueue.takeAll()
         restoreQueuedDrafts(queued)
 
         // 引擎的 cancel() 会一并取消权限/提问/计划三个门控，
         // 所以这里不需要再单独回执一次权限，只要把界面状态收干净。
-        engine.cancel()
+        engine.cancel(waitForTurnEnd = true)
         if (firstAttempt) {
             pendingPermissionId = null
             progressBuffers.clear()
@@ -2443,11 +2458,11 @@ class WorkspaceViewModel(
                 },
                 permissionRequest = null,
                 composerText = restored,
-                composerTextEpoch = it.composerTextEpoch + 1,
-                pendingInputs = emptyList(),
+                composerTextEpoch = if (queued.isEmpty()) it.composerTextEpoch else it.composerTextEpoch + 1,
+                pendingInputs = composerQueue.preview(),
                 message = when {
-                    firstAttempt && it.pendingInputs.isNotEmpty() ->
-                        "正在停止当前任务，${it.pendingInputs.size} 条预输入已放回输入框"
+                    keepQueue -> "正在打断当前回复"
+                    queued.isNotEmpty() -> "正在停止当前任务，${queued.size} 条预输入已放回输入框"
                     firstAttempt -> "正在停止当前任务"
                     else -> "已再次发送停止指令"
                 },
@@ -2519,6 +2534,7 @@ class WorkspaceViewModel(
                 messageIsError = if (message == null) it.messageIsError else false,
             )
         }
+        sendNextQueued()
     }
 
     // ==================================================================
@@ -3334,8 +3350,6 @@ class WorkspaceViewModel(
         activeComposerMessage = null
         val stopped = _state.value.stopping || stopReason.equals("cancelled", ignoreCase = true) ||
             stopReason.equals("aborted", ignoreCase = true)
-        val canSendQueued = _state.value.sessionSendBlockReason == null && !_state.value.stopping &&
-            !stopReason.equals("cancelled", ignoreCase = true) && !stopReason.equals("aborted", ignoreCase = true)
         finalizeStreaming(keepIfEmpty = false)
         // 停止流程到此为止：引擎已经把这一轮收干净了（见 stop() 的说明）。
         // 这里取消看门狗，所以"等一下就好"那条兜底路径不会再多说一句话。
@@ -3377,9 +3391,7 @@ class WorkspaceViewModel(
         // 第一轮结束后会话才真正落库（引擎在 sendPrompt 里创建 SessionStore），
         // 所以这里必须重读列表，否则新会话在侧栏里不存在。
         syncActiveSessionFromDisk()
-        val queued = if (canSendQueued) composerQueue.takeNext() else null
-        if (queued != null) dispatchComposerMessage(queued)
-        else agentLiveActivity.finish(
+        if (!sendNextQueued()) agentLiveActivity.finish(
             if (stopped) AgentActivityOutcome.STOPPED else AgentActivityOutcome.COMPLETED,
             engine.sessionId(),
         )
@@ -3445,6 +3457,7 @@ class WorkspaceViewModel(
         }
         pendingPermissionId = null
         syncActiveSessionFromDisk()
+        sendNextQueuedIfIdle()
     }
 
     /** 结束流式状态。[keepIfEmpty] 为 false 时，空白气泡会被丢弃（原版 discardEmptyStreamingMessage）。 */

@@ -64,6 +64,61 @@ class ComposerQueueTest {
         assertNull(queue.takeNext())
     }
 
+    @Test
+    fun immediateMessageRunsOnceAndTheRestKeepTheirOrder() {
+        val queue = ComposerQueue()
+        val urgent = message("urgent").copy(images = JSONArray().put("image"))
+        queue.add(message("first"))
+        queue.add(urgent)
+        queue.add(message("last"))
+
+        assertEquals(false, queue.requestSendNow("missing"))
+        assertEquals(true, queue.requestSendNow("urgent"))
+        assertEquals(urgent, queue.takeNext())
+        assertEquals("first", queue.takeNext()?.item?.id)
+        assertEquals("last", queue.takeNext()?.item?.id)
+        assertNull(queue.takeNext())
+    }
+
+    @Test
+    fun editingHoldsTheMessageInPlaceAndPreservesAttachments() {
+        val queue = ComposerQueue()
+        val file = Attachment("file", "note.txt", "", false, textBody = "attachment body")
+        val original = message("first").copy(draftAttachments = listOf(file), images = JSONArray().put("image"))
+        queue.add(original)
+        queue.add(message("second"))
+
+        queue.beginEdit("first")
+        assertNull(queue.takeNext())
+        assertEquals(false, queue.requestSendNow("first"))
+        queue.finishEdit("first", "  ")
+        assertNull(queue.takeNext())
+        queue.finishEdit("first", "updated")
+        val edited = requireNotNull(queue.takeNext())
+        assertEquals("updated", edited.item.body)
+        assertEquals(buildPromptWithTextAttachments("updated", listOf(file)), edited.prompt)
+        assertEquals(original.images, edited.images)
+        assertEquals("second", queue.takeNext()?.item?.id)
+    }
+
+    @Test
+    fun cancellingEditKeepsOriginalAndClearingQueueForgetsInterruptAndEdit() {
+        val queue = ComposerQueue()
+        val original = message("a")
+        queue.add(original)
+        queue.beginEdit("a")
+        queue.finishEdit("a", null)
+        assertEquals(original, queue.takeNext())
+        queue.add(original)
+        queue.add(message("b"))
+        queue.beginEdit("a")
+        queue.requestSendNow("b")
+        queue.clear()
+        queue.add(original)
+        queue.add(message("b"))
+        assertEquals(original, queue.takeNext())
+    }
+
     private fun message(id: String) =
         ComposerQueue.Message(ChatItem(id = id, kind = ChatKind.USER, body = id), id, JSONArray())
 }

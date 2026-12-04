@@ -352,6 +352,8 @@ private fun M3eComposerHost(
         onPickSlash = viewModel::pickSlashCommand,
         onRemoveQueued = viewModel::removeQueuedPrompt,
         onEditQueued = viewModel::editQueuedPrompt,
+        onFinishQueuedEdit = viewModel::finishQueuedEdit,
+        onSendQueuedNow = viewModel::sendQueuedNow,
         debugMode = state.debugAppMode,
         onFocusChanged = onFocusChanged,
     )

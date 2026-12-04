@@ -17,18 +17,55 @@ internal class ComposerQueue {
 
     private val messages = LinkedHashMap<String, Message>()
     private val failed = mutableMapOf<String, Message>()
+    private var editingId: String? = null
+    private var immediateId: String? = null
+
+    val isNotEmpty: Boolean get() = messages.isNotEmpty()
 
     fun add(message: Message) {
         messages[message.item.id] = message
     }
 
-    fun remove(id: String): Message? = messages.remove(id)
+    fun beginEdit(id: String) {
+        if (editingId == null && id in messages && id != immediateId) editingId = id
+    }
 
-    fun takeNext(): Message? = messages.keys.firstOrNull()?.let(::remove)
+    fun finishEdit(id: String, text: String?) {
+        if (editingId != id) return
+        val message = messages[id] ?: return
+        if (text != null) {
+            val body = text.trim()
+            if (body.isEmpty()) return
+            messages[id] = message.copy(
+                item = message.item.copy(body = body),
+                prompt = buildPromptWithTextAttachments(body, message.draftAttachments),
+            )
+        }
+        editingId = null
+    }
 
-    fun takeAll(): List<Message> = messages.values.toList().also { messages.clear() }
+    fun requestSendNow(id: String): Boolean {
+        if (id !in messages || id == editingId) return false
+        immediateId = id
+        return true
+    }
 
-    fun preview(): List<QueuedPrompt> = messages.values.map { QueuedPrompt(it.item.id, it.item.body) }
+    fun remove(id: String): Message? {
+        if (id == editingId) editingId = null
+        if (id == immediateId) immediateId = null
+        return messages.remove(id)
+    }
+
+    fun takeNext(): Message? {
+        val id = immediateId ?: messages.keys.firstOrNull() ?: return null
+        return if (id == editingId) null else remove(id)
+    }
+
+    fun takeAll(): List<Message> = messages.values.toList().also { clearPending() }
+
+    fun preview(): List<QueuedPrompt> = messages.values.map {
+        QueuedPrompt(it.item.id, it.item.body, editing = it.item.id == editingId)
+    }
 
     fun rememberFailure(errorId: String, message: Message, retainedItems: List<ChatItem>) {
         failed.keys.retainAll(retainedItems.mapTo(HashSet()) { it.id })
@@ -38,7 +75,13 @@ internal class ComposerQueue {
     fun failedMessage(errorId: String?): Message? = errorId?.let(failed::get)
 
     fun clear() {
-        messages.clear()
+        clearPending()
         failed.clear()
+    }
+
+    private fun clearPending() {
+        messages.clear()
+        editingId = null
+        immediateId = null
     }
 }
