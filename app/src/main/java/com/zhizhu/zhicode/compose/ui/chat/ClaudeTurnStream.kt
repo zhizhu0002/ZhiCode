@@ -45,6 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -659,37 +663,35 @@ private fun ClaudeToolGroupRow(
             enter = expandVertically(animationSpec = ZhiMotion.sizeSpec, expandFrom = Alignment.Top),
             exit = shrinkVertically(animationSpec = ZhiMotion.sizeSpec, shrinkTowards = Alignment.Top),
         ) {
-            Row(
+            val lineColor = tokens.divider
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(start = 5.dp, top = 2.dp),
+                    .padding(start = 5.dp, top = 2.dp)
+                    .drawBehind {
+                        val radius = 1.dp.toPx()
+                        drawRoundRect(
+                            color = lineColor,
+                            topLeft = Offset.Zero,
+                            size = Size(1.5.dp.toPx(), size.height),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    }
+                    .padding(start = 11.5.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(1.5.dp)
-                        .fillMaxHeight()
-                        .background(tokens.divider, RoundedCornerShape(1.dp)),
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    memberPairs.forEach { (itemId, toolBlock) ->
-                        key(toolBlock.activity.id) {
-                            ClaudeToolRow(
-                                activity = toolBlock.activity,
-                                nowMs = nowMs,
-                                cards = cards,
-                                onToggle = { onToggleTool(toolBlock.activity.id) },
-                                onToolAction = { label ->
-                                    onToolAction(itemId, toolBlock.activity.id, label)
-                                },
-                                onImageOpen = onImageOpen,
-                            )
-                        }
+                memberPairs.forEach { (itemId, toolBlock) ->
+                    key(toolBlock.activity.id) {
+                        ClaudeToolRow(
+                            activity = toolBlock.activity,
+                            nowMs = nowMs,
+                            cards = cards,
+                            onToggle = { onToggleTool(toolBlock.activity.id) },
+                            onToolAction = { label ->
+                                onToolAction(itemId, toolBlock.activity.id, label)
+                            },
+                            onImageOpen = onImageOpen,
+                        )
                     }
                 }
             }

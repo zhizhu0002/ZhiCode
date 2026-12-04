@@ -88,4 +88,15 @@ class PiBackendAndDecouplingTest {
         val settled = backend.substringAfter("private fun handleAgentSettled(").substringBefore("// ------")
         assertTrue(settled.contains("sink.onError("))
     }
+
+    @Test
+    fun `tool group row avoids IntrinsicSize around lazy output rows`() {
+        val stream = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/chat/ClaudeTurnStream.kt").readText()
+        val groupBody = stream.substringAfter("private fun ClaudeToolGroupRow(")
+            .substringBefore("@Composable\nprivate fun ClaudeTurnFooter(")
+        assertFalse(
+            "ClaudeToolGroupRow 内部包含 OutputLines/DiffLines 的 LazyColumn，禁止外层使用 IntrinsicSize",
+            groupBody.contains("IntrinsicSize"),
+        )
+    }
 }
