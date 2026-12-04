@@ -301,6 +301,19 @@ data class CopySheetState(
     val text: String,
 )
 
+/** 对话轮次结束后的文件变更审查抽屉状态。 */
+data class TurnChangesSheetState(
+    val files: List<TurnFileChange>,
+    val totalAdditions: Int,
+    val totalDeletions: Int,
+    val itemIds: List<String> = emptyList(),
+    val selectedPath: String = files.firstOrNull()?.path.orEmpty(),
+    val loadingFullDiff: Boolean = false,
+) {
+    val selectedFile: TurnFileChange?
+        get() = files.firstOrNull { it.path == selectedPath } ?: files.firstOrNull()
+}
+
 data class ChoicePickerState(
     val title: String,
     val options: List<ChoiceOption>,
@@ -624,6 +637,7 @@ data class WorkspaceUiState(
     val planApproval: PlanApproval? = null,
     val choicePicker: ChoicePickerState? = null,
     val copySheet: CopySheetState? = null,
+    val turnChangesSheet: TurnChangesSheetState? = null,
     val attachments: List<Attachment> = emptyList(),
     val terminalLines: List<TerminalLine> = emptyList(),
     val filePath: String = "",

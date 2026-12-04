@@ -259,41 +259,54 @@ internal fun QuestionDock(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(tokens.primary, CircleShape),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicText(
+                            text = picker.title.ifBlank { "问题" },
+                            style = TextStyle(
+                                color = tokens.onSurface,
+                                fontSize = tokens.bodySize,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (picker.questionTotalSteps > 1) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            DockTagChip(text = "${picker.questionStepIndex + 1} / ${picker.questionTotalSteps}")
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val skipLabel = if (picker.intent == ChoiceIntent.QUESTION) "跳过" else picker.cancelLabel
+                    val skipShape = RoundedCornerShape(8.dp)
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
-                            .background(tokens.primary, CircleShape),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BasicText(
-                        text = picker.title.ifBlank { "问题" },
-                        style = TextStyle(
-                            color = tokens.onSurface,
-                            fontSize = tokens.bodySize,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (picker.questionTotalSteps > 1) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        DockTagChip(text = "${picker.questionStepIndex + 1} / ${picker.questionTotalSteps}")
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    val skipLabel = if (picker.intent == ChoiceIntent.QUESTION) "跳过" else picker.cancelLabel
-                    BasicText(
-                        text = skipLabel,
-                        style = TextStyle(
-                            color = tokens.onSurfaceVariant,
-                            fontSize = tokens.labelSize,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(tokens.innerCorner))
+                            .clip(skipShape)
+                            .background(tokens.containerHigh, skipShape)
+                            .border(0.5.dp, tokens.divider, skipShape)
                             .clickable(onClick = onDismiss)
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = skipLabel,
+                            style = TextStyle(
+                                color = tokens.onSurfaceVariant,
+                                fontSize = tokens.labelSize,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                 }
 
                 if (picker.prompt.isNotBlank()) {

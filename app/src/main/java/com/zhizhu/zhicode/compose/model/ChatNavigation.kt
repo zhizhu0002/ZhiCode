@@ -28,6 +28,7 @@ internal fun WorkspaceUiState.clearSessionInteractions(): WorkspaceUiState {
         pendingInputs = emptyList(),
         permissionRequest = null,
         planApproval = null,
+        turnChangesSheet = null,
         choicePicker = choicePicker?.takeUnless {
             it.intent == ChoiceIntent.QUESTION || it.intent == ChoiceIntent.PLAN_GOAL ||
                 it.intent == ChoiceIntent.MESSAGE_ACTION
@@ -61,5 +62,6 @@ internal fun WorkspaceUiState.revealAgentConversation(): WorkspaceUiState = copy
     modelPicker = null,
     modelThinkingPicker = null,
     copySheet = null,
+    turnChangesSheet = null,
     choicePicker = choicePicker?.takeIf { it.isInlineDock },
 )

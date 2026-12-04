@@ -134,6 +134,7 @@ internal fun ChatPage(
             anchoredMenu = { anchorId, fingerOffset ->
                 ZhiAnchoredMenuHost(state, viewModel, anchorId, fingerOffset)
             },
+            onReviewTurnChanges = viewModel::openTurnChangesSheet,
             // 列表滚到顶时往前补一页更早的历史。恢复历史是分页的，重复调用由
             // ViewModel 里的守卫挡掉（"正在加载"/"已经没有更早的"）。
             onLoadOlder = viewModel::loadOlderTranscript,

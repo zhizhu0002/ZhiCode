@@ -110,6 +110,7 @@ internal fun ConversationList(
     onMessageActions: (ChatItem) -> Unit,
     onToolAction: (ChatItem, String, String) -> Unit,
     anchoredMenu: @Composable (String, DpOffset?) -> Unit,
+    onReviewTurnChanges: (List<ChatItem>) -> Unit = {},
     onLoadOlder: () -> Unit = {},
     onLoadLatest: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -500,6 +501,7 @@ internal fun ConversationList(
                                                         onToolAction(targetItem, toolId, label)
                                                     },
                                                     onLongPressTurn = longPress,
+                                                    onReviewChanges = { onReviewTurnChanges(members) },
                                                 )
                                             }
                                             members.forEach { member ->

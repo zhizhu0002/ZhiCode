@@ -47,9 +47,11 @@ import com.zhizhu.zhicode.compose.model.CopySheetState
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.model.FileRoot
 import com.zhizhu.zhicode.compose.model.TaskState
+import com.zhizhu.zhicode.compose.model.TurnChangesSheetState
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.chat.TurnChangesSheetBody
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 
@@ -348,8 +350,46 @@ internal fun M3eAttachOverlay(
 }
 
 @Composable
+internal fun M3eTurnChangesOverlay(
+    sheet: TurnChangesSheetState?,
+    onSelectFile: (String) -> Unit,
+    onCopyDiff: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val shown = rememberLastNonNull(sheet) ?: return
+    val currentDiff = shown.selectedFile?.diff.orEmpty()
+    M3eSheetHost(open = sheet != null, onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "已修改 ${shown.files.size} 个文件",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (currentDiff.isNotBlank()) {
+                    TextButton(onClick = { onCopyDiff(currentDiff) }) { Text("复制 Diff") }
+                }
+            }
+            TurnChangesSheetBody(sheet = shown, onSelectFile = onSelectFile)
+        }
+    }
+}
+
+@Composable
 internal fun M3eOverlayHost(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
     M3eCopyOverlay(state.copySheet, viewModel::closeCopySheet, viewModel::copySheetAll)
+    M3eTurnChangesOverlay(
+        sheet = state.turnChangesSheet,
+        onSelectFile = viewModel::selectTurnChangeFile,
+        onCopyDiff = viewModel::copyTurnChangeDiff,
+        onDismiss = viewModel::closeTurnChangesSheet,
+    )
     M3eChoiceOverlay(state.choicePicker?.takeUnless { it.isActionMenu || it.isInlineDock }, viewModel::onSubmitSelection, viewModel::closeChoicePicker, viewModel::onSubmitFreeForm)
     M3eAttachOverlay(state.attachPickerOpen, state.attachBrowser, viewModel::updateAttachFilter, viewModel::attachNavigateTo, viewModel::attachSwitchRoot, { viewModel.attachProjectFile(it.path) }, viewModel::closeAttachPicker)
     M3eTaskOverlay(state.tasks, state.taskListOpen, viewModel::closeTaskList)

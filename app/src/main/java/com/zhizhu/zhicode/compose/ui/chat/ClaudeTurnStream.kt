@@ -63,7 +63,9 @@ import com.zhizhu.zhicode.compose.model.ToolActions
 import com.zhizhu.zhicode.compose.model.ToolActivity
 import com.zhizhu.zhicode.compose.model.ToolGrouping
 import com.zhizhu.zhicode.compose.model.ToolKind
+import com.zhizhu.zhicode.compose.model.TurnChangesSummary
 import com.zhizhu.zhicode.compose.model.TurnLayout
+import com.zhizhu.zhicode.compose.model.summarizeTurnChanges
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
@@ -98,10 +100,14 @@ internal fun ClaudeTurnStream(
     onToggleGroup: (hostItemId: String, groupKey: String) -> Unit,
     onToolAction: (itemId: String, toolId: String, label: String) -> Unit,
     onLongPressTurn: (ChatItem) -> Unit,
+    onReviewChanges: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val nodes = remember(members) { TurnLayout.timeline(members) }
     val anyStreaming = remember(members) { members.any { it.streaming } }
+    val turnChanges = remember(members, anyStreaming) {
+        if (anyStreaming) null else summarizeTurnChanges(members)
+    }
     val anyToolRunning = remember(members) {
         members.any { m -> m.allTools().any { !it.completed } }
     }
@@ -184,6 +190,9 @@ internal fun ClaudeTurnStream(
 
         if (!anyStreaming) {
             ClaudeTurnFooter(members = members)
+            turnChanges?.let { summary ->
+                TurnChangesCard(summary = summary, onClick = onReviewChanges)
+            }
         }
     }
 
@@ -717,6 +726,95 @@ private fun ClaudeTurnFooter(members: List<ChatItem>) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(top = 2.dp, start = 2.dp),
     )
+}
+
+@Composable
+private fun TurnChangesCard(
+    summary: TurnChangesSummary,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalSkinTokens.current
+    val cardShape = RoundedCornerShape(tokens.innerCorner)
+    val buttonShape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp)
+            .clip(cardShape)
+            .background(tokens.containerHigh, cardShape)
+            .border(0.5.dp, tokens.divider, cardShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = "已修改 ${summary.fileCount} 个文件",
+                style = TextStyle(
+                    color = tokens.onSurface,
+                    fontSize = tokens.labelSize,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (summary.totalAdditions > 0 || summary.totalDeletions > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                if (summary.totalAdditions > 0) {
+                    BasicText(
+                        text = "+${summary.totalAdditions}",
+                        style = TextStyle(
+                            color = ZhiColors.green(),
+                            fontSize = tokens.labelSize,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                    if (summary.totalDeletions > 0) Spacer(modifier = Modifier.width(6.dp))
+                }
+                if (summary.totalDeletions > 0) {
+                    BasicText(
+                        text = "-${summary.totalDeletions}",
+                        style = TextStyle(
+                            color = ZhiColors.red(),
+                            fontSize = tokens.labelSize,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .background(tokens.containerHighest, buttonShape)
+                .border(0.5.dp, tokens.divider, buttonShape)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Image(
+                painter = ZhiIcons.changes,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(tokens.onSurface),
+                modifier = Modifier.size(14.dp),
+            )
+            BasicText(
+                text = "查看 Diff",
+                style = TextStyle(
+                    color = tokens.onSurface,
+                    fontSize = tokens.captionSize,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable

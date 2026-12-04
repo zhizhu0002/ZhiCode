@@ -12,6 +12,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.CopySheetOverlay
 import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.EnvironmentOverlay
 import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.PermissionOverlay
 import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.TaskListOverlay
+import com.zhizhu.zhicode.compose.ui.skin.miuix.overlays.TurnChangesOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3ePermissionOverlay
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eOverlayHost
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
@@ -41,6 +42,12 @@ internal fun ZhiOverlayHost(
             sheet = state.copySheet,
             onDismiss = viewModel::closeCopySheet,
             onCopyAll = viewModel::copySheetAll,
+        )
+        TurnChangesOverlay(
+            sheet = state.turnChangesSheet,
+            onSelectFile = viewModel::selectTurnChangeFile,
+            onCopyDiff = viewModel::copyTurnChangeDiff,
+            onDismiss = viewModel::closeTurnChangesSheet,
         )
         AttachFileOverlay(
             open = state.attachPickerOpen,

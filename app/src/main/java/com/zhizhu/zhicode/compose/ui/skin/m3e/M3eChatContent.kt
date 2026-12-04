@@ -116,6 +116,7 @@ internal fun M3eChatContent(
             anchoredMenu = { anchorId, fingerOffset ->
                 M3eAnchoredMenuHost(state, viewModel, anchorId, fingerOffset)
             },
+            onReviewTurnChanges = viewModel::openTurnChangesSheet,
             onLoadOlder = viewModel::loadOlderTranscript,
             onLoadLatest = viewModel::jumpToLatest,
             modifier = glass.capture(Modifier.fillMaxSize()),

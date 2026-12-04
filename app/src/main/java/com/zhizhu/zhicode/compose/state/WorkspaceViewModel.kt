@@ -81,6 +81,9 @@ import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.ChoiceOption
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
 import com.zhizhu.zhicode.compose.model.CopySheetState
+import com.zhizhu.zhicode.compose.model.TurnChangesSheetState
+import com.zhizhu.zhicode.compose.model.needsFullToolDiff
+import com.zhizhu.zhicode.compose.model.summarizeTurnChanges
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.FileDeletePrompt
@@ -6503,6 +6506,95 @@ class WorkspaceViewModel(
         val sheet = _state.value.copySheet ?: return
         copyText(sheet.text, sheet.title)
         closeCopySheet()
+    }
+
+    fun openTurnChangesSheet(members: List<ChatItem>) {
+        val summary = summarizeTurnChanges(members) ?: return
+        val itemIds = members.map { it.id }
+        val itemIdSet = itemIds.toSet()
+        val needIds = members.flatMap { it.allTools() }
+            .filter { it.completed && !it.failed && needsFullToolDiff(it) }
+            .map { it.id }
+            .distinct()
+        val sessionId = _state.value.activeSessionId
+        val shouldLoadFull = needIds.isNotEmpty() && sessionId.isNotEmpty()
+        _state.update {
+            it.copy(
+                turnChangesSheet = TurnChangesSheetState(
+                    files = summary.files,
+                    totalAdditions = summary.totalAdditions,
+                    totalDeletions = summary.totalDeletions,
+                    itemIds = itemIds,
+                    loadingFullDiff = shouldLoadFull,
+                ),
+            )
+        }
+        if (!shouldLoadFull) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = buildMap {
+                for (toolId in needIds) {
+                    val full = SessionStore.readToolDiff(sessionId, toolId)
+                    if (full.isNotEmpty()) put(toolId, full)
+                }
+            }
+            _state.update { s ->
+                val updatedTranscript = if (loaded.isEmpty()) s.transcript else s.transcript.map { item ->
+                    if (item.id !in itemIdSet) item
+                    else {
+                        var next = item
+                        for ((tid, fullDiff) in loaded) {
+                            if (next.findTool(tid) != null) {
+                                next = updateToolInItem(next, tid) { it.copy(diff = fullDiff) }
+                            }
+                        }
+                        next
+                    }
+                }
+                val currentSheet = s.turnChangesSheet
+                val refreshedSheet = if (currentSheet == null || currentSheet.itemIds != itemIds) {
+                    currentSheet
+                } else {
+                    val refreshed = if (loaded.isEmpty()) null else {
+                        updatedTranscript.filter { it.id in itemIdSet }.let(::summarizeTurnChanges)
+                    }
+                    if (refreshed == null) {
+                        currentSheet.copy(loadingFullDiff = false)
+                    } else {
+                        val nextSelected = refreshed.files.firstOrNull { it.path == currentSheet.selectedPath }
+                            ?.path ?: refreshed.files.firstOrNull()?.path.orEmpty()
+                        currentSheet.copy(
+                            files = refreshed.files,
+                            totalAdditions = refreshed.totalAdditions,
+                            totalDeletions = refreshed.totalDeletions,
+                            selectedPath = nextSelected,
+                            loadingFullDiff = false,
+                        )
+                    }
+                }
+                s.copy(
+                    transcript = updatedTranscript,
+                    transcriptRevision = if (loaded.isEmpty()) s.transcriptRevision else s.transcriptRevision + 1,
+                    turnChangesSheet = refreshedSheet,
+                )
+            }
+        }
+    }
+
+    fun selectTurnChangeFile(path: String) {
+        _state.update { s ->
+            val sheet = s.turnChangesSheet ?: return@update s
+            if (sheet.selectedPath == path) s
+            else s.copy(turnChangesSheet = sheet.copy(selectedPath = path))
+        }
+    }
+
+    fun closeTurnChangesSheet() {
+        _state.update { it.copy(turnChangesSheet = null) }
+    }
+
+    fun copyTurnChangeDiff(diff: String) {
+        if (diff.isBlank()) return
+        copyText(diff, "改动 Diff")
     }
 
     /** `/copy`：复制最近一条助手回复。 */
