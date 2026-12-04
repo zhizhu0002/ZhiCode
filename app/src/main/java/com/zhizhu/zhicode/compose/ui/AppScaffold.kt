@@ -23,7 +23,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
@@ -204,6 +206,12 @@ private fun ZhiCodeScreen(
     // 这里只把它翻译成栈，增量 reconcile —— pop 触发弹出动画、push 触发推入动画。
     val desiredStack: List<NavKey> = remember(state, oobeRequired) {
         buildAppBackStack(state, oobeRequired = oobeRequired)
+    }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(desiredStack, state.tab, state.sidebarOpen) {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
     }
     LaunchedEffect(desiredStack) {
         reconcileBackStack(nav.backStack, desiredStack)
