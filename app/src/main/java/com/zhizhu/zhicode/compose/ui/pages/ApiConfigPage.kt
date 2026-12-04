@@ -654,7 +654,7 @@ private fun SubscriptionPicker(
         return
     }
 
-    var code by remember(login.provider, login.error) { mutableStateOf("") }
+    var code by remember(login.provider, login.promptId, login.error) { mutableStateOf("") }
     val scheme = providerColors()
     ProviderGroup(login.provider.title) {
         Column(
@@ -675,15 +675,20 @@ private fun SubscriptionPicker(
                     fontSize = providerFontSize(small = true),
                 )
             }
-            if (login.needsCode) {
+            if (login.needsCode && login.promptOptions.isNotEmpty()) {
+                ProviderText(text = login.promptMessage, color = scheme.onSurfaceVariant)
+                login.promptOptions.forEach { option ->
+                    ProviderRow(title = option.label, onClick = { onSubmitCode(option.id) })
+                }
+            } else if (login.needsCode) {
                 ProviderField(
                     value = code,
                     onValueChange = { code = it },
-                    label = "授权码或回调地址",
+                    label = login.promptMessage.ifBlank { "授权码或回调地址" },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (code.isNotBlank()) {
+                if (code.isNotBlank() || login.allowEmpty) {
                     ProviderButton("提交授权") {
                         onSubmitCode(code)
                         code = ""

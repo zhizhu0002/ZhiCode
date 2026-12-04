@@ -4591,12 +4591,17 @@ class WorkspaceViewModel(
     }
 
     fun submitPiSubscriptionCode(code: String) {
+        val login = _state.value.apiConfig?.subscriptionLogin ?: return
+        if (!login.needsCode) return
         val answer = code.trim()
-        if (answer.isEmpty() || answer.any { it == '\r' || it == '\n' }) return
+        if ((!login.allowEmpty && answer.isEmpty()) || answer.any { it == '\r' || it == '\n' }) return
+        if (login.promptOptions.isNotEmpty() && login.promptOptions.none { it.id == answer }) return
         val input = subscriptionInput ?: return
+        _state.update { it.copy(apiConfig = it.apiConfig?.copy(subscriptionLogin = login.copy(needsCode = false))) }
+        val response = JSONObject().put("id", login.promptId).put("value", answer).toString() + "\n"
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                input.write((answer + "\n").toByteArray(Charsets.UTF_8))
+                input.write(response.toByteArray(Charsets.UTF_8))
                 input.flush()
             }
         }

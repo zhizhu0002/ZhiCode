@@ -1,4 +1,4 @@
-import { createInterface } from "node:readline/promises";
+import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -25,6 +25,7 @@ try {
         send({ type: "success" });
     } else {
         const input = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+        let promptId = 0;
         const cancel = () => cancellation.abort();
         input.once("close", cancel);
         try {
@@ -32,11 +33,32 @@ try {
             await runtime.login(provider, "oauth", {
                 signal,
                 prompt(prompt) {
-                    if (prompt.type === "select") return Promise.resolve(prompt.options[0].id);
-                    if (provider === "github-copilot" && prompt.type === "text") return Promise.resolve("");
-                    send({ type: "prompt" });
+                    const id = ++promptId;
                     const promptSignal = prompt.signal ? AbortSignal.any([signal, prompt.signal]) : signal;
-                    return input.question("", { signal: promptSignal });
+                    const options = prompt.type === "select" ? prompt.options : [];
+                    const allowEmpty = prompt.type === "text";
+                    return new Promise((resolve, reject) => {
+                        const cleanup = () => {
+                            input.off("line", onLine);
+                            promptSignal.removeEventListener("abort", onAbort);
+                        };
+                        const onAbort = () => {
+                            cleanup();
+                            reject(promptSignal.reason);
+                        };
+                        const onLine = (line) => {
+                            let answer;
+                            try { answer = JSON.parse(line); } catch { return; }
+                            if (answer?.id !== id || typeof answer.value !== "string" || /[\r\n]/.test(answer.value)) return;
+                            if (options.length ? !options.some((option) => option.id === answer.value) : !allowEmpty && !answer.value.trim()) return;
+                            cleanup();
+                            resolve(answer.value);
+                        };
+                        if (promptSignal.aborted) return onAbort();
+                        input.on("line", onLine);
+                        promptSignal.addEventListener("abort", onAbort, { once: true });
+                        send({ type: "prompt", id, message: prompt.message, options, allowEmpty });
+                    }).finally(() => send({ type: "prompt_closed", id }));
                 },
                 notify(event) {
                     if (event.type === "auth_url") send({ type: "browser", url: event.url });
