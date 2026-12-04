@@ -10,6 +10,7 @@ import android.webkit.MimeTypeMap
 import com.termux.app.zhicode.core.DocumentTree
 import com.termux.app.zhicode.core.ProviderLog
 import com.termux.shared.termux.TermuxConstants
+import com.zhizhu.zhicode.compose.R
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -32,6 +33,7 @@ class ZhiDocumentsProvider : DocumentsProvider() {
             DocumentsContract.Root.COLUMN_FLAGS,
             DocumentsContract.Root.COLUMN_MIME_TYPES,
             DocumentsContract.Root.COLUMN_AVAILABLE_BYTES,
+            DocumentsContract.Root.COLUMN_ICON,
         )
         val cursor = MatrixCursor(columns)
         cursor.emit(
@@ -46,8 +48,7 @@ class ZhiDocumentsProvider : DocumentsProvider() {
                 "*/*",
                 home().usableSpace,
                 "Ubuntu 24.04 容器根目录（可读写）",
-                // 不给图标：让它用文件管理器自己的存储图标，比塞一个错的合适。
-                null,
+                R.drawable.ic_launcher_legacy,
             ),
         )
         return cursor

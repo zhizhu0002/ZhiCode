@@ -247,6 +247,8 @@
         -->
         <provider
             android:name="com.zhizhu.zhicode.ZhiDocumentsProvider"
+            android:icon="@drawable/ic_launcher_legacy"
+            android:label="ZhiCode"
             android:authorities="${applicationId}.documents"
             android:exported="true"
             android:grantUriPermissions="true"

@@ -37,6 +37,7 @@ class DocumentTreeTest {
 
     @Test
     fun rootMapsToRootDocumentId() {
+        assertEquals("ZhiCode", DocumentTree.ROOT_TITLE)
         assertEquals(DocumentTree.ROOT_DOCUMENT_ID, DocumentTree.documentIdFor(home, home))
         assertEquals(home.canonicalFile, DocumentTree.fileForId(home, DocumentTree.ROOT_DOCUMENT_ID))
     }

@@ -10,7 +10,7 @@ object DocumentTree {
 
     const val ROOT_DOCUMENT_ID = "debian"
     const val ROOT_ID = "zhicode-debian"
-    const val ROOT_TITLE = "ZhiCode Debian"
+    const val ROOT_TITLE = "ZhiCode"
 
     private const val MAX_SYMLINK_DEPTH = 32
 
