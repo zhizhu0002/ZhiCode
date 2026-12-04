@@ -20,12 +20,12 @@ class RuntimeInstaller(private val context: Context) {
     }
 
     companion object {
-        const val PI_VERSION = "1.7.0"
+        const val PI_VERSION = "1.8.0"
         const val BOOTSTRAP_VERSION = "ubuntu-24.04-arm64+node22+pi-$PI_VERSION+v1"
         const val BOOTSTRAP_ASSET = "node-pi-linux-arm64.tgz"
-        const val BOOTSTRAP_SIZE = 74_423_402L
+        const val BOOTSTRAP_SIZE = 74_617_064L
         const val BOOTSTRAP_SHA256 =
-            "a0211ad450d62f4187807f4be21b2c4a8aaef8ac123d01903cf85e4e09176e3a"
+            "aa149d6a1a5568e70462e54ba40c64feb46e4c0be5065ae4c4534f0da1f241dd"
         const val BOOTSTRAP_SOURCE = "Ubuntu 24.04 LTS (arm64 云端 rootfs) + 内置 Node.js v22.23.5 + Pi $PI_VERSION"
 
         private const val PI_PACKAGE = "usr/local/lib/node_modules/@earendil-works/pi-coding-agent"
