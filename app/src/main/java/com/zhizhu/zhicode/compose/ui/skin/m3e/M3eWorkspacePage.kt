@@ -188,51 +188,49 @@ internal fun M3eWorkspacePage(
                     }
                 },
                 bottomBar = {
-                    if (showBottomNavigation) {
-                        if (fileSelectionActive) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(glassMain.blur(Modifier, RectangleShape))
-                                    .background(glassMain.surfaceColor(scheme.surfaceContainer))
-                                    .padding(bottom = navBarBottomInsetDp),
-                            ) {
-                                M3eFileSelectionToolbar(
-                                    visible = true,
-                                    entries = state.fileEntries,
-                                    selection = state.fileSelection,
-                                    onAttach = viewModel::attachSelectedEntries,
-                                    onRename = viewModel::renameSelectedEntry,
-                                    onDelete = viewModel::deleteSelectedEntries,
-                                    onCopy = viewModel::copySelectedEntries,
-                                    onMove = viewModel::moveSelectedEntries,
-                                    clipboardCount = state.fileClipboard.size,
-                                    clipboardMove = state.fileClipboardMove,
-                                    onPaste = viewModel::pasteFilesIntoCurrentDirectory,
-                                    onSelectAll = viewModel::toggleSelectAllFiles,
-                                    onDismiss = viewModel::clearFileSelection,
-                                    modifier = Modifier.fillMaxWidth(),
+                    if (fileSelectionActive) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(glassMain.blur(Modifier, RectangleShape))
+                                .background(glassMain.surfaceColor(scheme.surfaceContainer))
+                                .padding(bottom = navBarBottomInsetDp),
+                        ) {
+                            M3eFileSelectionToolbar(
+                                visible = true,
+                                entries = state.fileEntries,
+                                selection = state.fileSelection,
+                                onAttach = viewModel::attachSelectedEntries,
+                                onRename = viewModel::renameSelectedEntry,
+                                onDelete = viewModel::deleteSelectedEntries,
+                                onCopy = viewModel::copySelectedEntries,
+                                onMove = viewModel::moveSelectedEntries,
+                                clipboardCount = state.fileClipboard.size,
+                                clipboardMove = state.fileClipboardMove,
+                                onPaste = viewModel::pasteFilesIntoCurrentDirectory,
+                                onSelectAll = viewModel::toggleSelectAllFiles,
+                                onDismiss = viewModel::clearFileSelection,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else if (showBottomNavigation) {
+                        NavigationBar(
+                            modifier = glassMain.blur(Modifier, RectangleShape),
+                            containerColor = glassMain.surfaceColor(scheme.surfaceContainer),
+                        ) {
+                            compactTabs.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = state.tab == tab,
+                                    onClick = { viewModel.selectTab(tab) },
+                                    icon = {
+                                        Icon(
+                                            painter = iconForTab(tab),
+                                            contentDescription = tab.label,
+                                            modifier = Modifier.size(M3eDimens.IconDefault),
+                                        )
+                                    },
+                                    label = { Text(tab.label) },
                                 )
-                            }
-                        } else {
-                            NavigationBar(
-                                modifier = glassMain.blur(Modifier, RectangleShape),
-                                containerColor = glassMain.surfaceColor(scheme.surfaceContainer),
-                            ) {
-                                compactTabs.forEach { tab ->
-                                    NavigationBarItem(
-                                        selected = state.tab == tab,
-                                        onClick = { viewModel.selectTab(tab) },
-                                        icon = {
-                                            Icon(
-                                                painter = iconForTab(tab),
-                                                contentDescription = tab.label,
-                                                modifier = Modifier.size(M3eDimens.IconDefault),
-                                            )
-                                        },
-                                        label = { Text(tab.label) },
-                                    )
-                                }
                             }
                         }
                     }
