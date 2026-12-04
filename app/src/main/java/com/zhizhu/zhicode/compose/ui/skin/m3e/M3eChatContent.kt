@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -51,6 +52,13 @@ import com.zhizhu.zhicode.compose.ui.chat.ConversationList
 import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
+import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
+import com.zhizhu.zhicode.compose.theme.ZhiColors
+import com.zhizhu.zhicode.compose.ui.mascot.SpiderMascotSlot
+import com.zhizhu.zhicode.compose.ui.mascot.SpiderSleepOverlay
+import com.zhizhu.zhicode.compose.ui.mascot.observeSpiderActivity
+import com.zhizhu.zhicode.compose.ui.mascot.rememberSpiderMascotController
+import kotlinx.coroutines.flow.drop
 
 /** 悬浮层之上再留的余量。 */
 private val M3eFloatingBottomGap = 8.dp
@@ -73,8 +81,14 @@ internal fun M3eChatContent(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusManager.clearFocus(force = true) }
     val floating = state.tasks.isNotEmpty()
+    val themeSettings = LocalThemeSettings.current
+    val mascotEnabled = themeSettings.mascotEnabled
+    val mascotController = rememberSpiderMascotController()
+    val mascotEndInset = if (themeSettings.floatingBar) (if (wide) 24.dp else 12.dp) else 0.dp
+    val mascotTopInset = if (wide) 0.dp else TopBarInsetCompact
+    val mascotDark = ZhiColors.isDark()
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().observeSpiderActivity(mascotController, mascotEnabled)) {
         var floatingContentHeightPx by remember { mutableStateOf(0) }
         var composerFocused by remember { mutableStateOf(false) }
         val imeMotion = LocalImeMotion.current
@@ -115,6 +129,18 @@ internal fun M3eChatContent(
             debugTasks = if (state.debugAppMode) state.tasks else emptyList(),
         )
 
+        if (mascotEnabled) {
+            SpiderSleepOverlay(
+                controller = mascotController,
+                topInset = mascotTopInset,
+                endCardInset = mascotEndInset,
+                dark = mascotDark,
+                accentColor = MaterialTheme.colorScheme.primary,
+                inkColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                errorColor = MaterialTheme.colorScheme.error,
+            )
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -126,6 +152,18 @@ internal fun M3eChatContent(
                 .padding(bottom = bottomBarInset)
                 .onSizeChanged { floatingContentHeightPx = it.height },
         ) {
+            if (mascotEnabled) {
+                SpiderMascotSlot(
+                    state = state,
+                    controller = mascotController,
+                    endCardInset = mascotEndInset,
+                    dark = mascotDark,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    inkColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    errorColor = MaterialTheme.colorScheme.error,
+                    gyroEnabled = themeSettings.mascotGyroEnabled,
+                )
+            }
             val shellMotion = MaterialTheme.motionScheme
             AnimatedVisibility(
                 visible = floating,
@@ -201,7 +239,11 @@ internal fun M3eChatContent(
                 viewModel = viewModel,
                 wide = wide,
                 glass = glass,
-                onFocusChanged = { composerFocused = it },
+                onFocusChanged = {
+                    composerFocused = it
+                    mascotController.notifyActivity()
+                },
+                onUserTypingActivity = { mascotController.notifyActivity() },
             )
         }
     }
@@ -248,8 +290,14 @@ private fun M3eComposerHost(
     wide: Boolean,
     glass: Glass,
     onFocusChanged: (Boolean) -> Unit,
+    onUserTypingActivity: () -> Unit = {},
 ) {
     val textState = remember { ComposerTextState() }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.field.text.toString() }
+            .drop(1)
+            .collect { onUserTypingActivity() }
+    }
 
     var lastSessionId by remember { mutableStateOf(state.activeSessionId) }
     LaunchedEffect(state.activeSessionId) {
