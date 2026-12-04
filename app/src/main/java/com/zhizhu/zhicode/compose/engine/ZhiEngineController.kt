@@ -613,14 +613,14 @@ internal class ZhiEngineController(
     }
 
     /** 停止当前回合。 */
-    fun cancel() {
+    fun cancel(waitForTurnEnd: Boolean = false) {
         piBackend?.cancelHostTools()
         generation++
         clearStreamBuffers(resetStep = true)
         val genAtSubmit = generation
         engineOps.execute {
             if (generation != genAtSubmit) return@execute
-            runCatching { piBackend?.cancel() }
+            runCatching { piBackend?.cancel(waitForTurnEnd) }
             runCatching { engine?.cancel() }
         }
     }

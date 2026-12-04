@@ -389,10 +389,13 @@ internal class PiRpcBackend(
             store.sessionId
         }.get()
 
-    fun cancel() {
+    fun cancel(waitForTurnEnd: Boolean = false) {
         cancelHostTools()
         cancelPendingUiInputs()
-        busyFlag.set(false)
+        val awaitingSettlement = waitForTurnEnd && synchronized(hostToolCalls) {
+            process?.isAlive == true && cancelledHostProcess === process
+        }
+        if (!awaitingSettlement) busyFlag.set(false)
         turnStartedAtElapsedMs = 0L
         lastAssistantDurationMs = -1L
         activeToolStartMs.clear()

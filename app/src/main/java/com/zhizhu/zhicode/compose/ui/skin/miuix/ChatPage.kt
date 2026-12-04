@@ -398,9 +398,10 @@ private fun ComposerHost(
             viewModel.send()
         },
         onPickSlash = viewModel::pickSlashCommand,
-        // 排队中的预输入：取回（编辑后再发）与取消。
         onRemoveQueued = viewModel::removeQueuedPrompt,
         onEditQueued = viewModel::editQueuedPrompt,
+        onFinishQueuedEdit = viewModel::finishQueuedEdit,
+        onSendQueuedNow = viewModel::sendQueuedNow,
         // 主体调试模式：输入行下方实时渲染当前输入的 Markdown（与对话流同一渲染器）
         debugMode = state.debugAppMode,
         onFocusChanged = onFocusChanged,

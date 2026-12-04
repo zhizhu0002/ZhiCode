@@ -16,6 +16,8 @@ class ChatSkinEntryPointsTest {
             "onSendWithoutReply = { viewModel.sendWithoutReplyFromComposerText(textState) }",
             "onRemoveQueued = viewModel::removeQueuedPrompt",
             "onEditQueued = viewModel::editQueuedPrompt",
+            "onFinishQueuedEdit = viewModel::finishQueuedEdit",
+            "onSendQueuedNow = viewModel::sendQueuedNow",
             "onMessageActions = viewModel::showMessageActions",
         )
         for (page in listOf("skin/miuix/ChatPage.kt", "skin/m3e/M3eChatContent.kt")) {

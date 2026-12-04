@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.Attachment
+import com.zhizhu.zhicode.compose.ui.chat.QueuedPromptList
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.PermissionMode
@@ -160,6 +161,8 @@ internal fun M3eComposer(
     onPickFile: (String) -> Unit,
     onRemoveQueued: (String) -> Unit = {},
     onEditQueued: (String) -> Unit = {},
+    onFinishQueuedEdit: (String, String?) -> Unit = { _, _ -> },
+    onSendQueuedNow: (String) -> Unit = {},
     onSend: () -> Unit,
     /** 长按发送键：只把消息发进对话流，不触发模型回复。 */
     onSendWithoutReply: () -> Unit,
@@ -232,6 +235,8 @@ internal fun M3eComposer(
                 items = state.pendingInputs,
                 onRemove = onRemoveQueued,
                 onEdit = onEditQueued,
+                onFinishEdit = onFinishQueuedEdit,
+                onSendNow = onSendQueuedNow,
             )
         }
 
@@ -1029,6 +1034,8 @@ private fun M3eQueuedPromptPanel(
     items: List<QueuedPrompt>,
     onRemove: (String) -> Unit,
     onEdit: (String) -> Unit,
+    onFinishEdit: (String, String?) -> Unit,
+    onSendNow: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1050,43 +1057,15 @@ private fun M3eQueuedPromptPanel(
                 color = scheme.onSurfaceVariant,
             )
         }
-        items.forEach { queued ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = queued.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // 两个动作都用文字而不是图标：这一行很窄，图标在中文语境里
-                // 靠猜（编辑是笔、取消是叉），文字没有歧义。
-                Text(
-                    text = "取回",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.primary,
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable { onEdit(queued.chatItemId) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-                Text(
-                    text = "取消",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable { onRemove(queued.chatItemId) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-            }
-        }
+        QueuedPromptList(
+            prompts = items,
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurface),
+            actionColor = scheme.onSurfaceVariant,
+            onEdit = onEdit,
+            onFinishEdit = onFinishEdit,
+            onRemove = onRemove,
+            onSendNow = onSendNow,
+        )
     }
 }
 
