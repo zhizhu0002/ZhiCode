@@ -76,7 +76,11 @@ private val ToolActivity.failedResult: Boolean
 
 internal fun toolStatusRegion(activity: ToolActivity): ToolStatusRegion = when {
     !activity.completed -> ToolStatusRegion.RUNNING
-    !activity.hasDetails -> if (activity.failedResult) ToolStatusRegion.COLLAPSED else ToolStatusRegion.QUIET
+    !activity.hasDetails -> if (activity.failedResult || activity.kind == ToolKind.COMMAND && activity.exitCode != null) {
+        ToolStatusRegion.COLLAPSED
+    } else {
+        ToolStatusRegion.QUIET
+    }
     activity.expanded -> ToolStatusRegion.EXPANDED
     else -> ToolStatusRegion.COLLAPSED
 }
@@ -116,18 +120,20 @@ internal fun compactToolSummary(activity: ToolActivity): String {
     var hi = text.length
     while (lo < hi && text[lo].isWhitespace()) lo++
     while (hi > lo && text[hi - 1].isWhitespace()) hi--
-    if (lo >= hi) return "已完成"
+    if (lo >= hi) {
+        val exitCode = activity.exitCode?.takeIf { activity.kind == ToolKind.COMMAND }
+        return if (exitCode != null) "退出码 $exitCode · 无输出" else "已完成"
+    }
 
     var lineCount = 1
     for (i in lo until hi) {
         if (text[i] == '\n') lineCount++
     }
 
-    if (activity.kind == ToolKind.COMMAND) {
-        return "$lineCount 行 · 点按展开"
+    if (lineCount == 1 && hi - lo <= 96) {
+        val preview = text.substring(lo, hi)
+        return if (activity.kind == ToolKind.COMMAND) "$preview · 点按展开" else preview
     }
-
-    if (lineCount == 1 && hi - lo <= 96) return text.substring(lo, hi)
     return "$lineCount 行 · 点按展开"
 }
 

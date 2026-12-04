@@ -82,4 +82,28 @@ class ToolPresentationTest {
         assertEquals("退出码 7", compactToolSummary(activity))
         assertEquals(ToolStatusRegion.COLLAPSED, toolStatusRegion(activity))
     }
+
+    @Test
+    fun `a successful command without output displays its exit code`() {
+        val activity = edit.copy(toolName = "AndroidShell", kind = ToolKind.COMMAND, exitCode = 0, command = "true")
+        assertEquals("退出码 0 · 无输出", compactToolSummary(activity))
+        assertEquals(ToolStatusRegion.COLLAPSED, toolStatusRegion(activity))
+        assertFalse(activity.hasDetails)
+    }
+
+    @Test
+    fun `short command output is visible before expansion and kept in details`() {
+        val activity = edit.copy(
+            toolName = "bash",
+            kind = ToolKind.COMMAND,
+            exitCode = 0,
+            command = "pwd",
+            output = "/root/project\n",
+        )
+        assertEquals("/root/project · 点按展开", compactToolSummary(activity))
+        assertTrue(activity.hasDetails)
+        val expanded = activity.copy(expanded = true)
+        assertEquals(ToolStatusRegion.EXPANDED, toolStatusRegion(expanded))
+        assertEquals(ToolOutputSections("", "/root/project\n"), toolOutputSections(expanded))
+    }
 }

@@ -74,6 +74,13 @@ class PiBackendAndDecouplingTest {
     }
 
     @Test
+    fun `thinking rows render only their own thinking block`() {
+        val stream = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/chat/ClaudeTurnStream.kt").readText()
+        assertFalse(stream.contains("processSteps"))
+        assertTrue(stream.contains("is TurnLayout.TimelineNode.SingleTool"))
+    }
+
+    @Test
     fun `pi defers assistant errors until the agent is settled`() {
         val backend = File(rootDir(), "java/com/zhizhu/zhicode/pi/PiRpcBackend.kt").readText()
         val messageEnd = backend.substringAfter("private fun handleMessageEnd(").substringBefore("private fun handleToolStart(")

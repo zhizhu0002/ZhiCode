@@ -101,7 +101,6 @@ internal fun ClaudeTurnStream(
     modifier: Modifier = Modifier,
 ) {
     val nodes = remember(members) { TurnLayout.timeline(members) }
-    val memberById = remember(members) { members.associateBy { it.id } }
     val anyStreaming = remember(members) { members.any { it.streaming } }
     val anyToolRunning = remember(members) {
         members.any { m -> m.allTools().any { !it.completed } }
@@ -136,10 +135,8 @@ internal fun ClaudeTurnStream(
             key(node.key) {
                 when (node) {
                     is TurnLayout.TimelineNode.Thinking -> {
-                        val hostItem = memberById[node.itemId]
                         ClaudeThinkingRow(
                             block = node.block,
-                            processSteps = hostItem?.processSteps.orEmpty(),
                             onToggle = { onToggleThinking(node.itemId, node.block.id) },
                         )
                     }
@@ -200,7 +197,6 @@ private fun formatThinkingElapsed(ms: Long): String =
 @Composable
 private fun ClaudeThinkingRow(
     block: ChatBlock.Thinking,
-    processSteps: List<String>,
     onToggle: () -> Unit,
 ) {
     val tokens = LocalSkinTokens.current
@@ -283,7 +279,7 @@ private fun ClaudeThinkingRow(
                 fadeOut(ZhiMotion.fadeOutSpec),
             label = "claude-thinking-body",
         ) {
-            if (block.text.isEmpty() && processSteps.isEmpty() && !block.streaming) return@AnimatedVisibility
+            if (block.text.isEmpty()) return@AnimatedVisibility
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -299,32 +295,15 @@ private fun ClaudeThinkingRow(
                             RoundedCornerShape(1.dp),
                         ),
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    processSteps.forEach { step ->
-                        BasicText(
-                            text = "· $step",
-                            style = TextStyle(
-                                color = tokens.onSurfaceVariant,
-                                fontSize = tokens.labelSize,
-                            ),
-                        )
-                    }
-                    if (block.text.isNotEmpty()) {
-                        BasicText(
-                            text = block.text,
-                            style = TextStyle(
-                                color = tokens.onSurfaceVariant,
-                                fontSize = tokens.labelSize,
-                                lineHeight = tokens.labelSize * 1.45f,
-                            ),
-                        )
-                    }
-                }
+                BasicText(
+                    text = block.text,
+                    style = TextStyle(
+                        color = tokens.onSurfaceVariant,
+                        fontSize = tokens.labelSize,
+                        lineHeight = tokens.labelSize * 1.45f,
+                    ),
+                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                )
             }
         }
     }

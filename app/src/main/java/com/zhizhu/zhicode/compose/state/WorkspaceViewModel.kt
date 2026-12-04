@@ -2900,7 +2900,6 @@ class WorkspaceViewModel(
         agentLiveActivity.startTool(id, ToolText.userFacingName(name).take(40))
         if (ToolText.isWorkflowTool(name)) {
             _state.update { it.copy(workingStatus = "正在执行 $name…", modelWaitLabel = null) }
-            appendProcessStep("调用工具：$name")
             return
         }
         val groupId = currentGroupId
@@ -2909,7 +2908,6 @@ class WorkspaceViewModel(
             return
         }
         upsertPiToolBlock(id, name, input, placeholderId = null, stillPreparing = false)
-        appendProcessStep("调用工具：$name")
     }
 
     private fun buildToolActivity(id: String, name: String, input: JSONObject?, streamingArgs: Boolean = false): ToolActivity {
@@ -2978,7 +2976,6 @@ class WorkspaceViewModel(
                 modelWaitLabel = null,
             )
         }
-        appendProcessStep("调用工具：$name")
     }
 
     override fun onEngineToolProgress(id: String, chunk: String, stderr: Boolean, elapsedMs: Long) {
@@ -3066,8 +3063,6 @@ class WorkspaceViewModel(
                 }
             }
         }
-        appendProcessStep("工具完成：$name")
-
         val changedFile = if (diff.isNotBlank() || addedLines > 0 || deletedLines > 0) {
             changedSummary.substringAfterLast(' ').ifBlank { null }
         } else null
