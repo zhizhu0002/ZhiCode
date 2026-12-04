@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.theme
 
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
@@ -75,6 +76,16 @@ class ZhiTextStylesTest {
     fun `段落行高与副标题粗体都保留`() {
         assertEquals("paragraph 的行高必须是相对单位，否则不随字号缩放", 1.2f.em.type, s.paragraph.lineHeight.type)
         assertEquals(FontWeight.Bold, s.subtitle.fontWeight)
+    }
+
+    /** 界面字体落到全部槽位。 */
+    @Test
+    fun `界面字体覆盖所有槽位`() {
+        val styled = zhiTextStyles(FontFamily.Serif)
+        assertEquals(FontFamily.Serif, styled.main.fontFamily)
+        assertEquals(FontFamily.Serif, styled.paragraph.fontFamily)
+        assertEquals(FontFamily.Serif, styled.footnote2.fontFamily)
+        assertEquals("默认调用不能动字体", s.main.fontFamily, zhiTextStyles().main.fontFamily)
     }
 
     /** Miuix 官方样式槽位的层级由上面的字号断言覆盖。 */

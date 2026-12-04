@@ -27,6 +27,9 @@ object ChatFontLoader {
         "*/*",
     )
 
+    /** 字体槽位，[fileName] 是存盘文件名的主干。 */
+    enum class Slot(val fileName: String) { CHAT("chat_font"), APP("app_font") }
+
     /** 一次导入的结果。[relativePath] 是相对 `filesDir` 的路径，与 `ThemeSettings.customFontPath` 同形。 */
     data class Imported(val relativePath: String, val displayName: String)
 
@@ -34,17 +37,25 @@ object ChatFontLoader {
     @Composable
     fun rememberChatFontFamily(settings: ThemeSettings): FontFamily {
         val context = LocalContext.current
-        return remember(settings.chatFont, settings.customFontPath) {
+        return remember(settings.chatFont, settings.customFontPath, settings.appFontPath) {
             resolve(context, settings)
         }
     }
+
+    /** 界面字体；没有导入过或文件失效时用系统字体。 */
+    fun appFontFamily(context: Context, settings: ThemeSettings): FontFamily =
+        loadCustom(context, settings.appFontPath) ?: FontFamily.Default
+
+    /** 文件的修改时间；同路径重新导入后靠它触发重新加载。 */
+    fun stamp(context: Context, relativePath: String): Long =
+        if (relativePath.isBlank()) 0L else safeFontFile(context, relativePath)?.lastModified() ?: 0L
 
     /** 非 Composable 版本，给测试与后台逻辑用。 */
     fun resolve(context: Context, settings: ThemeSettings): FontFamily {
         val family = ChatFontFamily.entries
             .firstOrNull { it.name == settings.chatFont } ?: ChatFontFamily.DEFAULT
         return when (family) {
-            ChatFontFamily.DEFAULT -> FontFamily.Default
+            ChatFontFamily.DEFAULT -> appFontFamily(context, settings)
             ChatFontFamily.SERIF -> FontFamily.Serif
             ChatFontFamily.MONOSPACE -> FontFamily.Monospace
             ChatFontFamily.CUSTOM -> loadCustom(context, settings.customFontPath) ?: FontFamily.Default
@@ -71,7 +82,12 @@ object ChatFontLoader {
     }
 
     /** 导入一个字体文件。 */
-    fun import(context: Context, uri: Uri, displayName: String): Result<Imported> = runCatching {
+    fun import(
+        context: Context,
+        uri: Uri,
+        displayName: String,
+        slot: Slot = Slot.CHAT,
+    ): Result<Imported> = runCatching {
         val name = displayName.ifBlank { "custom_font" }
         val extension = name.substringAfterLast('.', "")
             .lowercase()
@@ -81,8 +97,8 @@ object ChatFontLoader {
             ?: "ttf"
 
         val fontDir = File(context.filesDir, FONT_DIR).apply { mkdirs() }
-        val target = File(fontDir, "chat_font.$extension")
-        val temp = File(fontDir, "chat_font_import.tmp")
+        val target = File(fontDir, "${slot.fileName}.$extension")
+        val temp = File(fontDir, "${slot.fileName}_import.tmp")
 
         try {
             temp.delete()
@@ -92,12 +108,9 @@ object ChatFontLoader {
                 temp.outputStream().use { sink -> source.copyTo(sink) }
             }
 
-            // 先验一遍：不是字体就在这里失败，而不是等到渲染时。
-            runCatching { Typeface.createFromFile(temp) }.onFailure { error ->
-                throw IllegalArgumentException(error.message ?: "这不是一个可用的字体文件", error)
-            }
+            check(isFontFile(temp)) { "这不是一个可用的字体文件" }
 
-            replace(fontDir, temp, target)
+            replace(fontDir, temp, target, slot.fileName)
         } catch (error: Throwable) {
             temp.delete()
             throw error
@@ -106,10 +119,18 @@ object ChatFontLoader {
         Imported(relativePath = "$FONT_DIR/${target.name}", displayName = name)
     }
 
+    /** 按文件头认 TTF / OTF / TTC。 */
+    private fun isFontFile(file: File): Boolean {
+        val head = ByteArray(4)
+        file.inputStream().use { it.read(head) }
+        return head.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
+            String(head, Charsets.US_ASCII) in setOf("true", "ttcf", "OTTO")
+    }
+
     /** 用 [temp] 原子替换 [target]，失败时把旧文件改名回去。 */
-    private fun replace(fontDir: File, temp: File, target: File) {
+    private fun replace(fontDir: File, temp: File, target: File, fileName: String) {
         val existing = fontDir.listFiles { file ->
-            file.isFile && file.name.startsWith("chat_font.") && file != temp
+            file.isFile && file.name.startsWith("$fileName.") && file != temp
         }?.toList().orEmpty()
         val backups = existing.map { file ->
             file to File(fontDir, "previous_${file.name}").also { it.delete() }

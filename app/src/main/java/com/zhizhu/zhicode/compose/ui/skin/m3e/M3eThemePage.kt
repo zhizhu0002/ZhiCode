@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +59,8 @@ import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
+import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
+import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ThemePreviewPhone
 import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -134,7 +137,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 index = 0,
                 count = count,
                 title = "Monet 动态取色",
-                summary = "根据强调色生成整套动态色板",
+                summary = "从系统壁纸取色生成整套动态色板",
                 checked = theme.dynamicColor,
                 onCheckedChange = { on -> onChange { it.copy(dynamicColor = on) } },
                 icon = ZhiIcons.layers,
@@ -143,6 +146,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 index = 1,
                 count = count,
                 selectedId = theme.presetId,
+                enabled = !theme.dynamicColor,
                 onSelect = { preset ->
                     onChange { it.copy(presetId = preset.id, customSeedArgb = null) }
                 },
@@ -177,6 +181,37 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                     icon = ZhiIcons.theme,
                 )
             }
+        }
+    }
+
+    if (!forOobe) {
+        item(key = "appFont") {
+            val actions = rememberAppFontActions(theme, onChange)
+            M3eSectionHeader("界面字体")
+            M3eSegmentedColumn {
+                val count = if (theme.appFontPath.isNotBlank()) 2 else 1
+                M3eNavigationRow(
+                    index = 0,
+                    count = count,
+                    title = "自定义字体",
+                    valueText = theme.appFontName.ifBlank { "未设置" },
+                    summary = "应用于整个界面，终端和代码块仍用等宽字体",
+                    icon = ZhiIcons.link,
+                    showChevron = false,
+                    onClick = actions.import,
+                )
+                if (theme.appFontPath.isNotBlank()) {
+                    M3eNavigationRow(
+                        index = 1,
+                        count = count,
+                        title = "移除字体",
+                        icon = ZhiIcons.delete,
+                        showChevron = false,
+                        onClick = actions.remove,
+                    )
+                }
+            }
+            ThemeAssetError(actions.error)
         }
     }
 
@@ -298,11 +333,14 @@ private fun LazyListScope.pageSetItem(
     }
 }
 
+private const val DISABLED_ALPHA = 0.38f
+
 @Composable
 private fun M3ePresetPaletteCard(
     index: Int,
     count: Int,
     selectedId: String,
+    enabled: Boolean,
     onSelect: (ThemePreset) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -310,6 +348,7 @@ private fun M3ePresetPaletteCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
         ) {
             Text(
@@ -326,7 +365,7 @@ private fun M3ePresetPaletteCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     row.forEach { preset ->
-                        val picked = preset.id == selectedId
+                        val picked = enabled && preset.id == selectedId
                         val interaction = remember { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
                         val corner by animateDpAsState(
@@ -346,6 +385,7 @@ private fun M3ePresetPaletteCard(
                                 .clickable(
                                     interactionSource = interaction,
                                     indication = ripple(),
+                                    enabled = enabled,
                                     onClick = { onSelect(preset) },
                                 )
                                 .padding(vertical = 4.dp),
