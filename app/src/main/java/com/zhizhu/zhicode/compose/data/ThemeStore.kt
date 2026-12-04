@@ -77,6 +77,10 @@ data class ThemeSettings(
     val appFontPath: String = "",
     /** 界面字体的显示名，仅用于界面展示。 */
     val appFontName: String = "",
+    /** 对话区桌面宠物（小织 Weavy）开关。 */
+    val mascotEnabled: Boolean = true,
+    /** 通过重力/陀螺仪倾角让小织在对话栏地面左右滑动，默认关闭。 */
+    val mascotGyroEnabled: Boolean = false,
 ) {
     val resolvedTopBrand: String
         get() = topBrandSignature.trim().ifBlank { "ZhiCode" }
@@ -135,6 +139,8 @@ internal object ThemeStore {
 
     private const val APP_FONT_PATH = PREFIX + "app_font_path"
     private const val APP_FONT_NAME = PREFIX + "app_font_name"
+    private const val MASCOT_ENABLED = PREFIX + "mascot_enabled"
+    private const val MASCOT_GYRO_ENABLED = PREFIX + "mascot_gyro_enabled"
 
     /** 聊天字号比例的合法区间。与 `UI_SCALE_MIN/MAX` 分开：正文可以拉得比界面密度更开。 */
     const val CHAT_FONT_SCALE_MIN = 0.8f
@@ -187,6 +193,8 @@ internal object ThemeStore {
             topBrandSignature = prefs.getString(TOP_BRAND_SIGNATURE, "")?.trim() ?: "",
             appFontPath = prefs.getString(APP_FONT_PATH, "") ?: "",
             appFontName = prefs.getString(APP_FONT_NAME, "") ?: "",
+            mascotEnabled = prefs.getBoolean(MASCOT_ENABLED, true),
+            mascotGyroEnabled = prefs.getBoolean(MASCOT_GYRO_ENABLED, false),
         )
     }
 
@@ -221,6 +229,8 @@ internal object ThemeStore {
                 .putString(TOP_BRAND_SIGNATURE, settings.topBrandSignature.trim())
                 .putString(APP_FONT_PATH, settings.appFontPath)
                 .putString(APP_FONT_NAME, settings.appFontName)
+                .putBoolean(MASCOT_ENABLED, settings.mascotEnabled)
+                .putBoolean(MASCOT_GYRO_ENABLED, settings.mascotGyroEnabled)
                 .commit()
         }
     }

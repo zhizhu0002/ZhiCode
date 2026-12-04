@@ -4,6 +4,7 @@ import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.snapshotFlow
@@ -63,7 +64,14 @@ import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
+import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
+import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
+import com.zhizhu.zhicode.compose.ui.floatingHorizontalInset
+import com.zhizhu.zhicode.compose.ui.mascot.SpiderMascotSlot
+import com.zhizhu.zhicode.compose.ui.mascot.SpiderSleepOverlay
+import com.zhizhu.zhicode.compose.ui.mascot.observeSpiderActivity
+import com.zhizhu.zhicode.compose.ui.mascot.rememberSpiderMascotController
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -88,8 +96,14 @@ internal fun ChatPage(
         focusManager.clearFocus(force = true)
     }
     val floating = state.tasks.isNotEmpty()
+    val themeSettings = LocalThemeSettings.current
+    val mascotEnabled = themeSettings.mascotEnabled
+    val mascotController = rememberSpiderMascotController()
+    val mascotEndInset = if (themeSettings.floatingBar) floatingHorizontalInset(wide) else 0.dp
+    val mascotTopInset = if (wide) 0.dp else TopBarInsetCompact
+    val mascotDark = ZhiColors.isDark()
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().observeSpiderActivity(mascotController, mascotEnabled)) {
         var floatingContentHeightPx by remember { mutableStateOf(0) }
 
         var composerFocused by remember { mutableStateOf(false) }
@@ -142,6 +156,18 @@ internal fun ChatPage(
             debugTasks = if (state.debugAppMode) state.tasks else emptyList(),
         )
 
+        if (mascotEnabled) {
+            SpiderSleepOverlay(
+                controller = mascotController,
+                topInset = mascotTopInset,
+                endCardInset = mascotEndInset,
+                dark = mascotDark,
+                accentColor = MiuixTheme.colorScheme.primary,
+                inkColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                errorColor = ZhiColors.red(),
+            )
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -156,6 +182,19 @@ internal fun ChatPage(
                     floatingContentHeightPx = it.height
                 },
         ) {
+            if (mascotEnabled) {
+                SpiderMascotSlot(
+                    state = state,
+                    controller = mascotController,
+                    endCardInset = mascotEndInset,
+                    dark = mascotDark,
+                    accentColor = MiuixTheme.colorScheme.primary,
+                    inkColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    errorColor = ZhiColors.red(),
+                    gyroEnabled = themeSettings.mascotGyroEnabled,
+                )
+            }
+
             AnimatedVisibility(
                 visible = floating,
                 enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } +
@@ -231,7 +270,11 @@ internal fun ChatPage(
                 viewModel = viewModel,
                 wide = wide,
                 glass = glass,
-                onFocusChanged = { composerFocused = it },
+                onFocusChanged = {
+                    composerFocused = it
+                    mascotController.notifyActivity()
+                },
+                onUserTypingActivity = { mascotController.notifyActivity() },
             )
         }
     }
@@ -280,8 +323,14 @@ private fun ComposerHost(
     wide: Boolean,
     glass: Glass,
     onFocusChanged: (Boolean) -> Unit,
+    onUserTypingActivity: () -> Unit = {},
 ) {
     val textState = remember { ComposerTextState() }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.field.text.toString() }
+            .drop(1)
+            .collect { onUserTypingActivity() }
+    }
 
     /* 切会话时存旧草稿、取新草稿。 */
     var lastSessionId by remember { mutableStateOf(state.activeSessionId) }

@@ -247,6 +247,27 @@ fun ChatDisplayPage(
             )
         }
 
+        // ---- 桌面宠物 ----
+        SettingsGroup("桌面宠物") {
+            SettingsToggle(
+                title = "显示小织（Weavy）",
+                checked = theme.mascotEnabled,
+                onCheckedChange = { enabled -> onChange { it.copy(mascotEnabled = enabled) } },
+                summary = "站在输入区上方陪伴并反映思考、编码、待确认、15 秒未操作打盹等状态，可戳可拽",
+                icon = ZhiIcons.debug,
+                plate = SettingsPlateColors.purple,
+            )
+            SettingsToggle(
+                title = "通过陀螺仪影响小织（Weavy）",
+                checked = theme.mascotGyroEnabled,
+                enabled = theme.mascotEnabled,
+                onCheckedChange = { enabled -> onChange { it.copy(mascotGyroEnabled = enabled) } },
+                summary = "手机左右明显倾斜超过一定角度时，小织会顺着重力滑向低侧（默认关闭）",
+                icon = ZhiIcons.refresh,
+                plate = SettingsPlateColors.blue,
+            )
+        }
+
         // ---- 预览 ----
         Text(
             text = "预览",

@@ -724,6 +724,31 @@ fun M3eChatDisplayPage(
                         onCheckedChange = { v -> onChange { it.copy(codeLineNumbers = v) } },
                     )
                 }
+            }
+
+            item(key = "mascot") {
+                M3eSectionHeader("桌面宠物")
+                M3eSegmentedColumn {
+                    M3eSwitchRow(
+                        index = 0,
+                        count = 2,
+                        title = "显示小织（Weavy）",
+                        summary = "站在输入区上方陪伴并反映思考、编码、待确认、15 秒未操作打盹等状态，可戳可拽",
+                        checked = theme.mascotEnabled,
+                        onCheckedChange = { v -> onChange { it.copy(mascotEnabled = v) } },
+                        icon = ZhiIcons.debug,
+                    )
+                    M3eSwitchRow(
+                        index = 1,
+                        count = 2,
+                        title = "通过陀螺仪影响小织（Weavy）",
+                        summary = "手机左右明显倾斜超过一定角度时，小织会顺着重力滑向低侧（默认关闭）",
+                        checked = theme.mascotGyroEnabled,
+                        enabled = theme.mascotEnabled,
+                        onCheckedChange = { v -> onChange { it.copy(mascotGyroEnabled = v) } },
+                        icon = ZhiIcons.refresh,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
             }
         }
