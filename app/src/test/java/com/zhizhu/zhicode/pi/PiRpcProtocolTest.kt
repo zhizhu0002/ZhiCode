@@ -56,6 +56,25 @@ class PiRpcProtocolTest {
     }
 
     @Test
+    fun shellResultsKeepStructuredOutputAndExitCode() {
+        val structured = JSONObject().put("output", "stderr message\n").put("exit_code", 7)
+        val result = JSONObject().put("structuredContent", structured)
+        assertEquals("stderr message\n" to 7, PiRpcBackend.extractToolResultOutput(result, isError = true))
+
+        val content = JSONArray().put(JSONObject().put("type", "text").put("text", "(no output)"))
+        result.put("content", content)
+        structured.put("output", "").put("exit_code", 0)
+        assertEquals("" to 0, PiRpcBackend.extractToolResultOutput(result, isError = false))
+
+        structured.put("output", "(no output)")
+        assertEquals("(no output)" to 0, PiRpcBackend.extractToolResultOutput(result, isError = false))
+
+        result.remove("structuredContent")
+        result.put("details", JSONObject().put("exitCode", 9))
+        assertEquals("(no output)" to 9, PiRpcBackend.extractToolResultOutput(result, isError = true))
+    }
+
+    @Test
     fun diffCountsIncludeSourceLinesThatLookLikeHeaders() {
         val diff = "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n--- before\n+++ after\n"
         assertEquals(1 to 1, countDiffLines(diff))

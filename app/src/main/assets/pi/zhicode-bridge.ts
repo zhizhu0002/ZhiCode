@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createWriteToolDefinition, generateUnifiedPatch, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -7,6 +7,8 @@ const RUNTIME_STATE_PATH = "/etc/zhicode/runtime-state.json";
 const PLANS_DIR = "/etc/zhicode/plans";
 const HOST_TOOLS = new Set(["AndroidShell", "Root", "Shizuku", "AndroidIntent", "Sandbox", "Debug", "ui_canvas", "WebSearch", "WebFetch"]);
 const INTERNAL_INTERACTION_TOOLS = new Set(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]);
+const MAX_WRITE_DIFF_INPUT_BYTES = 128 * 1024;
+const MAX_WRITE_DIFF_LINE_PAIRS = 4_000_000;
 
 interface RuntimeState {
   permissionMode: string;
@@ -127,6 +129,20 @@ async function callBridge(
   return { content, isError, details: { exitCode: payload.exitCode ?? (isError ? 1 : 0), isError } };
 }
 
+async function readWriteDiffBase(filePath: string, remainingBytes: number) {
+  try {
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile() || stat.size > remainingBytes) return undefined;
+    const bytes = await fs.promises.readFile(filePath);
+    if (bytes.length > remainingBytes || bytes.includes(0)) return undefined;
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return { existed: true, text };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { existed: false, text: "" };
+    return undefined;
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   pi.on("before_provider_headers", ({ headers }) => {
     for (const name of Object.keys(headers)) {
@@ -177,6 +193,37 @@ export default function (pi: ExtensionAPI) {
     if (!allowed) {
       return { block: true, reason: "用户拒绝了本次操作" };
     }
+  });
+
+  pi.registerTool({
+    ...createWriteToolDefinition(process.cwd()),
+    defaultActive: false,
+    renderResult: undefined,
+    async execute(id, params, signal, _onUpdate, ctx) {
+      let before: Awaited<ReturnType<typeof readWriteDiffBase>>;
+      const tool = createWriteToolDefinition(ctx.cwd, {
+        operations: {
+          async mkdir(dir) {
+            await fs.promises.mkdir(dir, { recursive: true });
+          },
+          async writeFile(filePath, content) {
+            const remainingBytes = MAX_WRITE_DIFF_INPUT_BYTES - Buffer.byteLength(content, "utf8");
+            if (remainingBytes >= 0 && !content.includes("\0")) {
+              before = await readWriteDiffBase(filePath, remainingBytes);
+            }
+            if (signal?.aborted) throw new Error("Operation aborted");
+            await fs.promises.writeFile(filePath, content, "utf8");
+          },
+        },
+      });
+      const result = await tool.execute(id, params, signal, undefined, ctx);
+      if (!before || (before.existed && before.text === params.content)) return result;
+      if (before.text.split("\n").length * params.content.split("\n").length > MAX_WRITE_DIFF_LINE_PAIRS) return result;
+
+      const patch = generateUnifiedPatch(params.path, before.text, params.content);
+      const diff = before.existed ? patch : patch.replace(/^--- [^\n]*/, "--- /dev/null");
+      return { ...result, details: { diff } };
+    },
   });
 
   pi.registerTool({

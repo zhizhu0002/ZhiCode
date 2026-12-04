@@ -1288,10 +1288,9 @@ internal class PiRpcBackend(
         val isError = event.optBoolean("isError", false)
         val resultObj = event.optJSONObject("result") ?: JSONObject()
         val contentArr = resultObj.optJSONArray("content")
-        val text = extractContentText(contentArr)
+        val (text, exitCode) = extractToolResultOutput(resultObj, isError)
         val previews = extractContentImages(contentArr)
         val details = resultObj.optJSONObject("details")
-        val exitCode = details?.optInt("exitCode", if (isError) 1 else 0) ?: if (isError) 1 else 0
         val diff = details?.optString("diff", "").orEmpty()
         val (added, deleted) = countDiffLines(
             diff.ifBlank { if (!isError && ToolText.isFileDiff(call.name ?: rawName, text)) text else "" },
@@ -1888,6 +1887,22 @@ internal class PiRpcBackend(
                     }
                 }
             }
+        }
+
+        internal fun extractToolResultOutput(result: JSONObject, isError: Boolean): Pair<String, Int> {
+            val structured = result.optJSONObject("structuredContent")?.takeIf { it.has("exit_code") }
+            val defaultExitCode = if (isError) 1 else 0
+            val shellExitCode = structured?.optInt("exit_code", defaultExitCode) ?: defaultExitCode
+            val exitCode = result.optJSONObject("details")?.optInt("exitCode", shellExitCode) ?: shellExitCode
+            val content = extractContentText(result.optJSONArray("content"))
+            val shellOutput = structured?.optString("output", "")
+            val output = when {
+                shellOutput == null -> content
+                content.isEmpty() -> shellOutput
+                !isError && content == "(no output)" && shellOutput.isEmpty() -> ""
+                else -> content
+            }
+            return output to exitCode
         }
 
         internal fun extractContentImages(content: JSONArray?): List<ChatImage> {
