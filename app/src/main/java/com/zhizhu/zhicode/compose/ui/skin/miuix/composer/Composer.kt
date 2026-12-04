@@ -246,6 +246,8 @@ fun Composer(
         ) {
             QueuedPromptPanel(
                 items = state.pendingInputs,
+                glass = glass,
+                wide = wide,
                 onRemove = onRemoveQueued,
                 onEdit = onEditQueued,
                 onFinishEdit = onFinishQueuedEdit,

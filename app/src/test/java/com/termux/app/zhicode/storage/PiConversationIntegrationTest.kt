@@ -17,6 +17,7 @@ import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
@@ -29,6 +30,39 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class PiConversationIntegrationTest {
+    @Test(timeout = 60_000)
+    fun abortSettlesWithoutWaitingForTheModelAndReusesTheSession() {
+        val entryPath = System.getenv("ZHI_TEST_PI_ENTRY")
+        assumeTrue("Set ZHI_TEST_PI_ENTRY to the bundled Pi RPC entry", !entryPath.isNullOrBlank())
+        val root = Files.createTempDirectory(
+            File(checkNotNull(System.getenv("ZHI_TEST_PI_TMP"))).toPath(), "interrupt-",
+        ).toFile()
+        val gate = CountDownLatch(1)
+        val model = LoopbackModel()
+        try {
+            PiProcess(File(checkNotNull(entryPath)), root, model.port).use { pi ->
+                model.responseGate.set(gate)
+                pi.begin("INTERRUPTED_QUESTION")
+                assertTrue(model.takeUserMessages().contains("INTERRUPTED_QUESTION"))
+                val session = pi.sessionFile()
+                val started = System.nanoTime()
+                pi.abort()
+                pi.settled()
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+                assertEquals(1L, gate.count)
+                gate.countDown()
+                pi.prompt("PRIORITY_QUESTION")
+                assertTrue(model.takeUserMessages().contains("PRIORITY_QUESTION"))
+                assertEquals(session, pi.sessionFile())
+                println("Abort settled in ${elapsedMs}ms; next prompt used the same Pi process and session")
+            }
+        } finally {
+            gate.countDown()
+            model.close()
+            root.deleteRecursively()
+        }
+    }
+
     @Test(timeout = 60_000)
     fun writeReturnsTheActualFileDiffThroughRpc() {
         val entryPath = System.getenv("ZHI_TEST_PI_ENTRY")
@@ -249,6 +283,14 @@ class PiConversationIntegrationTest {
 
         fun settled() { await { it.optString("type") == "agent_settled" } }
 
+        fun abort() {
+            val command = JSONObject().put("type", "abort").put("id", "fixture-${++sequence}")
+            child.outputStream.apply {
+                write((command.toString() + "\n").toByteArray(Charsets.UTF_8))
+                flush()
+            }
+        }
+
         fun callTool(model: LoopbackModel, name: String, arguments: JSONObject): JSONObject {
             val id = "call_" + UUID.randomUUID()
             model.nextToolCall.set(JSONObject()
@@ -300,6 +342,7 @@ class PiConversationIntegrationTest {
     private class LoopbackModel : Closeable {
         val requests = LinkedBlockingQueue<JSONObject>()
         val nextToolCall = AtomicReference<JSONObject?>()
+        val responseGate = AtomicReference<CountDownLatch?>()
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val port get() = server.address.port
 
@@ -308,6 +351,7 @@ class PiConversationIntegrationTest {
                 requests.add(JSONObject(exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }))
                 exchange.responseHeaders.set("Content-Type", "text/event-stream")
                 exchange.sendResponseHeaders(200, 0)
+                responseGate.getAndSet(null)?.await(15, TimeUnit.SECONDS)
                 exchange.responseBody.bufferedWriter(Charsets.UTF_8).use { body ->
                     val toolCall = nextToolCall.getAndSet(null)
                     val delta = JSONObject().put("role", "assistant")
