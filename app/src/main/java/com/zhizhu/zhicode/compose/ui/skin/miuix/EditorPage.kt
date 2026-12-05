@@ -131,12 +131,7 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
         scheme = withContext(Dispatchers.IO) { SoraEditorHost.colorScheme(context, dark) }
     }
 
-    // 保存结果的内联反馈。
-    //
-    // 以前这里是 `Toast.makeText(...)` —— UI-SPEC.md 禁止：Toast 不受应用主题控制、
-    // 会被系统排在应用之上、还会遮住正在看的代码。`EditorScreenState` 的 KDoc 写着
-    // notice 是「顶栏副标题里的短提示」，但顶栏从未画过它 —— 于是这条信息
-    // 实际上只有 Toast 一个通道。现在真的画在编辑区顶部。
+    // 保存结果的内联反馈
     var noticeText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.notice) {
         noticeText = state.notice

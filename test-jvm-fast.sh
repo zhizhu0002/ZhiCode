@@ -1,26 +1,6 @@
 #!/usr/bin/env bash
-#
 # 纯 JVM 单测的**快路径**。
-#
-# <h3>为什么不直接用 `./gradlew :app:testDebugUnitTest`</h3>
-#
-# 那个任务在本机上是**分钟级**的：`--tests` 只过滤「跑哪些测试」，
-# 不过滤「编译什么」—— Gradle 仍要走 compileDebugKotlin（带 Compose 编译器插件）、
-# compileDebugJavaWithJavac（Termux + zhicode 那棵上千文件的 Java 树）、
-# processDebugResources 与打包依赖。改一行代码等几分钟，验证循环就废了。
-#
-# 而 `app/src/test/` 里有一批测试是**纯 JVM** 的（`zhicode/core/`、`zhicode/api/`、
-# `zhicode/tools/` 这些包刻意不 import 任何 `android.*`，见 ApiPureLogicTest 的类注释）。
-# 它们只需要：几个源码文件 + 已经编译好的主类目录 + junit + org.json。
-# 用 javac 现场编这几个文件，再用 JUnitCore 跑，就是**秒级**。
-#
-# 覆盖面与 Gradle 那条路完全一致（同一个 JUnit、同一份 org.json 真实现），
-# 差别只是不重编整个 app。所以：日常改动的验证走这里，
-# 大批次收尾时再跑一次完整的 `./gradlew :app:testDebugUnitTest`。
-#
-# 用法：
-#   bash test-jvm-fast.sh [类名 …]      # 缺省跑下面 NEEDS 里列的全部
-#
+# bash test-jvm-fast.sh [类名 …]      # 缺省跑下面 NEEDS 里列的全部
 set -uo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,10 +21,6 @@ MAIN_SOURCES=(
 )
 
 # Kotlin 主源码（同样只列被测试直接依赖的）。
-#
-# 它们的编译**不带 android.jar** —— 这本身就是一条约束：这些文件必须真的与
-# Android 无关，否则快路径会直接编译失败。放在这里的价值是它守得住
-# 「纯逻辑不依赖 Android」这个前提，而不只是靠注释提醒。
 MAIN_KT_SOURCES=(
     app/src/main/java/com/termux/app/zhicode/core/DocumentTree.kt
     app/src/main/java/com/termux/app/zhicode/core/ProviderLog.kt
@@ -74,9 +50,7 @@ MAIN_KT_SOURCES=(
     app/src/main/java/com/zhizhu/zhicode/compose/model/ActionBusy.kt
     app/src/main/java/com/zhizhu/zhicode/compose/model/McpDraft.kt
     app/src/main/java/com/zhizhu/zhicode/compose/model/PromptSlots.kt
-    # 仓库坐标：`PROJECT_URL` / `REPO_SLUG` 搬到了这里，而 `Licenses.kt` 与
-    # `LicensesTest` 都在用它们 —— 少了这一行，下面编 `Licenses.kt` 会报
-    # "unresolved reference 'PROJECT_URL'"。
+# 仓库坐标：`PROJECT_URL` / `REPO_SLUG` 搬到了这里，而 `Licenses.kt` 与
     app/src/main/java/com/zhizhu/zhicode/compose/model/ProjectRepo.kt
     app/src/main/java/com/zhizhu/zhicode/compose/model/ChangeLog.kt
     app/src/main/java/com/zhizhu/zhicode/compose/data/VersionCompare.kt
@@ -124,10 +98,6 @@ DEFAULT_TESTS=(
 )
 
 # 哪些目标是 Kotlin。
-#
-# 其实是**按文件扩展名自动分辨**的（见下面的 is_kotlin_target），
-# 所以这个列表只是给"两个同名文件都存在"这种极端情况留的显式出口；
-# 日常不需要往里加东西 —— 加了也不会被用到。
 KT_TESTS=()
 
 TARGETS=("$@")
@@ -148,8 +118,6 @@ JUNIT="$(find_jar 'junit-4.13.2.jar')"
 HAMCREST="$(find_jar 'hamcrest-core-1.3.jar')"
 JSON="$(find_jar 'json-20240303.jar')"
 # Kotlin 标准库：Kotlin 编出来的类在**运行时**需要它（`kotlin.Unit`、
-# `kotlin.jvm.internal.Intrinsics` 等）。少了它的报错是
-# `NoClassDefFoundError: kotlin/Unit`，看起来完全不像"缺个 jar"。
 KOTLIN_STDLIB="$(find_jar_glob 'kotlin-stdlib-[0-9]*.jar')"
 
 # android.jar 只为**编译**几个 import 了 android.* 的主源码（当前只有
@@ -189,23 +157,9 @@ CP_COMPILE="$CP_BASE${ANDROID_JAR:+:$ANDROID_JAR}"
 OUT=".test-jvm"
 
 # ---- 编译：主源码 + 测试源码 ----
-#
-# 顺序是**有依赖关系的**，不能合并不了：
-#   1. javac 编 Java 主源码  →  得到 FileOps / TermuxConstants 等
-#   2. kotlinc 编 Kotlin 主源码（classpath 指向第 1 步的产物）
-#   3. javac 编 Java 测试（classpath 含第 2 步的产物）
-#   4. kotlinc 编 Kotlin 测试
-# 反过来先编 Kotlin 的话，DocumentTree.kt 引用的 FileOps 还不存在。
-#
-# ❗ Kotlin 那两步**故意不带 android.jar**：它们编的是"纯逻辑"，
-# 必须真的与 Android 无关。带上的话一个 `import android.os.Build`
-# 也能编过，然后在快路径运行时才炸成 NoClassDefFoundError —— 那时
-# 报错指向的是运行环境而不是那行 import。
 NEED_BUILD=0
 STAMP="$OUT/.stamp"
 # 上一次编了哪些测试类。**必须记**：只按时间戳判断的话，
-# `test-jvm-fast.sh A` 之后跑默认三件套会复用只含 A 的 classes 目录，
-# 另外两个类变成 ClassNotFoundException（看起来像"环境坏了"）。
 TARGETS_FILE="$OUT/.targets"
 WANT_TARGETS="$(printf '%s\n' "${TARGETS[@]}")"
 

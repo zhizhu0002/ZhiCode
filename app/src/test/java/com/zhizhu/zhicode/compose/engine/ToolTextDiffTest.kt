@@ -4,21 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 「这条工具输出该不该按 diff 着色」的断言。
- *
- * <h3>为什么值得单独测</h3>
- *
- * 判错的两个方向都很难看，而且都**不会编译失败**：
- *
- * - **该着色没着色**：写文件的输出是一坨没有颜色的等宽文本，＋/− 全靠肉眼找；
- * - **不该着色却着色**：写入**失败**时输出是一行错误文本
- *   （`Refusing to overwrite a file larger than 20 MiB: …`），
- *   若按工具名就着色，那一行会被画成 diff 的配色 —— 错误信息看起来像"文件内容"，
- *   比不着色更误导。
- *
- * 所以判据是**两个条件同时成立**：工具确实是写文件的，**而且**输出真的是 diff。
- */
+/** 「这条工具输出该不该按 diff 着色」的断言 */
 class ToolTextDiffTest {
 
     /** 一份真实的 `UnifiedDiff.create` 产出（结构照抄字节码里的拼装顺序）。 */

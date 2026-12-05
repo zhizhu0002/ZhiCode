@@ -6,15 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 流式 Markdown 的切点：[settledPrefixLength]。
- *
- * <p>这个函数是「流式每 32ms 重解析整篇」这条 O(n²) 路径上唯一的正确性风险点：
- * 它算错的表现不是崩溃，而是**视觉上**的 —— 代码块被从中间切开、某个段落少了半截、
- * 或者标题样式在流式期间闪一下。所以它被抽成纯函数钉在这里。
- *
- * <p>下面每条用例都手工推演过切点，注释里写的是**为什么是这个位置**，而不是"应该是"。
- */
+/** 流式 Markdown 的切点：[settledPrefixLength] */
 class MarkdownStreamSplitTest {
 
     /** 切点必须落在某个空行之后，且前缀一定以换行结束。 */
@@ -56,9 +48,7 @@ class MarkdownStreamSplitTest {
 
     @Test
     fun `围栏代码块内部的空行不算块边界`() {
-        // 若把代码块内的空行当边界，前缀就停在 ``` 后面，代码块会被劈成两半：
-        // 前缀里是未闭合围栏（解析器会输出一个"未闭合也算数"的代码块），
-        // 尾部又接着下半截 —— 于是同一个代码块在界面上出现两次。
+        // 若把代码块内的空行当边界，前缀就停在 ``` 后面，代码块会被劈成两半： 前缀里是未闭合围栏（解析器会输出一个"未闭合也算数"的…
         val source = "前言\n\n```\ncode\n\ncode\n```\n\n尾部"
         assertCutIsAfterBlankLine(source, 24)
         assertEquals("前言\n\n```\ncode\n\ncode\n```\n\n", source.substring(0, 24))
@@ -142,12 +132,7 @@ class MarkdownStreamSplitTest {
         assertEquals("末尾", full.substring(lastCut))
     }
 
-    /**
-     * 前缀是否以**空行**收尾。
-     *
-     * 切点唯一有意义的性质就是这个：块级解析在空行处分块，所以只有这样切，
-     * 「单独解析前缀」才会与「解析整篇时那一段」得到同样的结果。
-     */
+    /** 前缀是否以**空行**收尾 */
     private fun endsAtBlankLine(prefix: String): Boolean {
         if (prefix.isEmpty()) return false
         var end = prefix.length
@@ -161,11 +146,7 @@ class MarkdownStreamSplitTest {
 
     @Test
     fun `切点必须落在空行之后——不丢字符`() {
-        // 解析层那份"不丢字符"的契约（见 Markdown.kt 顶部注释）在切分这一步同样要成立，
-        // 否则流式期间会看到文字凭空少一截。
-        //
-        // ⚠️ 只断言 `substring(0,c)+substring(c)==source` 是**没有牙的**：任何 c 都成立。
-        // 所以真正要断言的是「切点两侧的划分是块级的」，即前缀以空行收尾。
+        // 解析层那份"不丢字符"的契约（见 Markdown.kt 顶部注释）在切分这一步同样要成立， 否则流式期间会看到文字凭空少一截
         val samples = listOf(
             "",
             "a",

@@ -1,16 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # 重新取一遍 Material Symbols 的字形数据并重写 ui/ZhiMaterialIcons.kt。
-#
-# 为什么要有这个脚本：工程里那份 `d` 数据是**从上游逐字拷来的**，不是手画的。
-# 没有脚本的话，"这份数据还是上游那份吗"就只能靠相信；有了它，
-# 任何人（包括 reviewer）都能重跑一次、diff 出结果。
-#
-# 上游：https://github.com/google/material-design-icons
-#       symbols/web/<名字>/materialsymbolsrounded/<名字>_fill1_24px.svg
-# 许可：Apache-2.0（见 NOTICE 第 8 节）
-#
-# 用法： bash tools/material-symbols-fetch.sh [输出路径]
-#        默认输出 app/src/main/java/com/zhizhu/zhicode/compose/ui/ZhiMaterialIcons.kt
+# 默认输出 app/src/main/java/com/zhizhu/zhicode/compose/ui/ZhiMaterialIcons.kt
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,12 +8,6 @@ OUT="${1:-$ROOT/app/src/main/java/com/zhizhu/zhicode/compose/ui/ZhiMaterialIcons
 BASE="https://raw.githubusercontent.com/google/material-design-icons/master/symbols/web"
 
 # Kotlin 属性名 : 上游字形名
-# 上游字形名与 Kotlin 名大多只是大小写/下划线的差别，但有几处是**不同的写法**，
-# 故意分开列出以免以后有人以为写错了：
-#   ExpandMore  -> expand_more    （上游没有 chevron_down；向下的箭头就是 expand_more）
-#   InkEraser   -> ink_eraser     （清屏的橡皮擦）
-#   ArrowBack   -> arrow_back
-#   DriveFileMove -> drive_file_move （移动文件/目录；与 FolderOpen 分开，两者在同一屏会出现）
 GLYPHS="Menu:menu
 Contrast:contrast
 Circle:circle

@@ -145,18 +145,7 @@ internal fun providerFontSize(small: Boolean = false): TextUnit =
 @Composable
 internal fun providerCheckIconSize(): Dp = if (useExpressiveComponents()) 16.dp else DropdownDefaults.CheckIconSize
 
-/**
- * 供应商卡片里的**一行**说明文字（域名、协议名这类）。
- *
- * 为什么必须单独拎出来：这些值长度差异极大 —— `api.openai.com` 只有 15 个字符，
- * `generativelanguage.googleapis.com` 有 33 个。放进两列网格时，如果允许换行，
- * 同一行的两张卡高度就不同（以前 M3E 侧正是如此：`bodySmall` 没给 `maxLines`，
- * 长域名折成两三行，网格错位）。Miuix 侧的 `BasicComponent(summary = ...)` 只收
- * `String`，截断成一行但**读不全** —— 两套都不可用。
- *
- * 所以这里统一成：**永远一行 + 溢出时横向滚动**（`basicMarquee`）。
- * 只有真的放不下才滚，放得下时静止，不会一直在动。
- */
+/** 供应商卡片里的**一行**说明文字（域名、协议名这类） */
 @Composable
 internal fun ProviderSummaryLine(
     text: String,

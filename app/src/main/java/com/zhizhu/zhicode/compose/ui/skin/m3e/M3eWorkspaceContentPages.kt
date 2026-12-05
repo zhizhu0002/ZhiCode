@@ -38,12 +38,7 @@ import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.skin.miuix.TerminalPage
 
-/**
- * M3E 终端区。
- *
- * 环境就绪时走共享 [TerminalPage]：真实终端是 `AndroidView` 承载的原生 xterm 视图，
- * 与主题无关。环境未就绪时用 M3E 的只读占位。
- */
+/** M3E 终端区 */
 @Composable
 internal fun M3eTerminalContent(
     state: WorkspaceUiState,

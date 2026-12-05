@@ -6,23 +6,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 界面主题组注册表 —— **纯逻辑**守卫。
- *
- * ## 为什么这些性质值得钉住
- *
- * `pageSetId` 是**落盘字符串**。下面每一条出错都不会编译失败，表现只是
- * 「用户切了主题，下次进来变回默认」或者「点开设置直接白屏」：
- *
- * - id 重复 → `byId` 只认第一个，后加的那组永远选不中；
- * - 首项不是默认组 → 没有 `pageSetId` 的老用户进到一个不确定的组；
- * - id 为空 → 落盘写成空串，读取时又被当成"没有值"，切换静默失效。
- *
- * 所以按 `ThemeSpecTest` 的方式钉在秒级单测里。
- *
- * ⚠️ 这里不测 `LocalZhiPageSet` —— 它是 Compose 的 CompositionLocal，
- * 而本工程这条快路径不带 compose 依赖（见 `test-jvm-fast.sh` 的说明）。
- */
+/** 界面主题组注册表 —— **纯逻辑**守卫 */
 class ZhiPageSetRegistryTest {
 
     @Test

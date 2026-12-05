@@ -6,15 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 版本号比较。
- *
- * ## 为什么这条值得一堆断言
- *
- * 比错的后果**不是崩溃，是静默**：`"0.9" > "0.30"` 的字符串比较会让
- * 「有新版本」永远不出现，用户在界面上看不到任何异常，只是永远不知道有新版。
- * 这类错误只能靠断言挡。
- */
+/** 版本号比较 */
 class VersionCompareTest {
 
     // ------------------------------------------------------------ 基本大小

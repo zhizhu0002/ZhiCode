@@ -5,18 +5,7 @@ import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
 
-/**
- * 文件列表那两行的文字格式：[FileFormat.size] / [FileFormat.time]。
- *
- * <p>为什么要为"显示成什么样"写单测：这两串字符**错了不会崩**。
- * 少一档大小就一直是「1234.5 KB」、时间差一天就是「昨天 23:10」写成「今天」——
- * 看起来都像正常数据，只有对着真实文件才可能发现。而它们现在长在
- * 三个界面上（文件行、附加提示、附加面板），改一处口径不一致就更难发现。
- *
- * <p>时间的用例全部走**显式传入的 now 与固定时区**：这是 `FileFormat.time`
- * 把 `now` 做成参数而不是内部取 `System.currentTimeMillis()` 的唯一目的 ——
- * 否则"今天/昨天"这两档根本没法钉，只能靠运气。
- */
+/** 文件列表那两行的文字格式：[FileFormat.size] / [FileFormat.time] */
 class FileFormatTest {
 
     // ---- 大小 -------------------------------------------------------------
@@ -38,9 +27,7 @@ class FileFormatTest {
 
     @Test
     fun `大小 是 1000 进制而不是 1024`() {
-        // 1024 进制会说这个文件是「1.0 KB」的另一半：1048576 字节。
-        // 用 1000 进制时它必须显示 1.0 MB（1048576 / 1e6 = 1.048…），
-        // 与系统里显示的读数一致 —— 这是文件管理器的通行做法。
+        // 1024 进制会说这个文件是「1.0 KB」的另一半：1048576 字节
         assertEquals("1.0 MB", FileFormat.size(1_048_576))
         assertEquals("1.0 KB", FileFormat.size(1_024))
     }

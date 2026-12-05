@@ -4,15 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Release `body` 的分流解析。
- *
- * ## 为什么值得断言
- *
- * 这一段的输出直接决定更新页"横线下面"的样子。分流错了（比如把 `-` 列表项
- * 当成正文、或者把长句里的冒号当标题分隔符）不会报错，只会让那一屏看起来很怪，
- * 而线上没有 Release 时又完全看不到 —— 只能在这里挡。
- */
+/** Release `body` 的分流解析 */
 class ReleaseNotesTest {
 
     @Test

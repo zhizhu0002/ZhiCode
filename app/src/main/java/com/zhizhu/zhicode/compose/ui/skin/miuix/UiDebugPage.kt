@@ -319,15 +319,7 @@ internal fun DebugSection(title: String, subtitle: String? = null, content: @Com
 
 // ------------------------------------------------------------------ 剪贴板 + 反馈
 
-/**
- * 调试页内的复制反馈通道。
- *
- * 以前是 `Toast.makeText(...)` —— UI-SPEC.md 禁止：Toast 不受应用主题控制、
- * 会被系统排在应用之上，而调试页恰恰是「边看边点」的场景，被遮住就等于白点。
- *
- * 这里用 CompositionLocal 而不是层层传参：`copyWithToast` 的调用点分散在
- * 十几个嵌套 composable 里，传参会污染一大片签名。
- */
+/** 调试页内的复制反馈通道 */
 internal val LocalDebugNotice = androidx.compose.runtime.compositionLocalOf { { _: String -> } }
 
 private fun copyWithNotice(

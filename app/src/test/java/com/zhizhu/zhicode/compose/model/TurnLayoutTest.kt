@@ -5,12 +5,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 对话流怎么切成"助手回合"。
- *
- * 判据来自反编译版 IQ Code：**用户发言断开容器，其余全部落进同一个回合容器**。
- * 切错了不会编译失败，只会让间距/包裹关系不对，所以逐条钉住。
- */
+/** 对话流怎么切成"助手回合" */
 class TurnLayoutTest {
 
     private fun user(id: String) = TurnLayout.Entry(id, isUser = true)
@@ -97,9 +92,7 @@ class TurnLayoutTest {
 
     @Test
     fun prependChangesTheTurnKeyWhichIsExactlyWhyPinningIsNeeded() {
-        // 这条**故意**把问题钉出来：往前补一页之后，第一轮的首成员变成了更早的
-        // a0，于是 key 从 a1 变成 a0。对 LazyColumn 来说那是**另一条 item**，
-        // 滚动锚点作废 —— 用户看到的就是「每次上滑加载都会置顶」。
+        // 这条**故意**把问题钉出来：往前补一页之后，第一轮的首成员变成了更早的 a0，于是 key 从 a1 变成 a0
         val before = TurnLayout.blocks(listOf(other("a1"), user("u1"), other("a2")))
         val after = TurnLayout.blocks(listOf(other("a0"), other("a1"), user("u1"), other("a2")))
         assertNotEquals(before[0].key, after[0].key)
@@ -148,15 +141,7 @@ class TurnLayoutTest {
 
     @Test
     fun pinForPrependAlignsFromTheTailBecauseAPrependInsertsManyBlocks() {
-        // ⚠️ 这条是「加载历史置顶」的正面断言。
-        //
-        // 一页历史 = 30 条消息，里面通常有好几条用户发言，而每条用户发言都是
-        // 独立的 Standalone —— 所以前插会往**头部插入好几块**，`next` 的前 k 项
-        // 是全新内容，旧表整体被推到后面 k 位。
-        //
-        // 按前端下标对齐时，旧的第 0 块只会去比"新的第 0 块"（互不相干），
-        // 而真正该钉的那一块（旧 0 ↔ 新 k）根本没被比较到 —— key 照旧变掉，
-        // LazyColumn 认为那是另一条 item，滚动锚点作废。
+        // ⚠️ 这条是「加载历史置顶」的正面断言
         val before = TurnLayout.blocks(listOf(other("a1"), user("u1"), other("a2")))
         // 前插一整轮：新的一条用户发言 + 一轮助手回合，所以块数从 3 变成 5。
         val after = TurnLayout.blocks(

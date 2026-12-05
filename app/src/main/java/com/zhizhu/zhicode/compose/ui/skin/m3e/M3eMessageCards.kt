@@ -90,30 +90,7 @@ import com.zhizhu.zhicode.compose.ui.core.toolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.DiffLines
 import com.zhizhu.zhicode.compose.ui.core.OutputLines
 
-/**
- * M3E 对话流卡片。
- *
- * 与 `skin/miuix/chat/MessageCards.kt` 是**两套独立实现**，不是同一份代码换色：
- *
- * | 项 | Miuix | M3E（这里） |
- * | --- | --- | --- |
- * | 容器 | `Card(cornerRadius = token)` | `Surface(shape = shapes.*)` |
- * | 按压反馈 | `PressFeedbackType.Sink/None` | `Surface(onClick)` 状态层 |
- * | 字阶 | `MiuixTheme.textStyles.*` | `MaterialTheme.typography.*`（零覆盖） |
- * | 动效 | `ZhiMotion.*Spec` | `MaterialTheme.motionScheme.*Spec()` |
- * | 圆角 | `ZhiSquircle(ZhiRadius.*)` | `MaterialTheme.shapes.*` |
- * | 运行中转圈 | `InfiniteProgressIndicator` | `CircularWavyProgressIndicator` |
- * | 分隔线 | `ZhiHorizontalDivider` | `HorizontalDivider` |
- * | 工具菜单 | `ZhiIconDropdownMenu` | `DropdownMenu` |
- * | 通知条 | `ZhiNoticeBar` | [M3eNoticeBar] |
- *
- * 共用的是**判定逻辑**（`ui/core/ToolPresentation.kt`：状态区、折叠摘要、
- * 运行中标签、耗时格式）与**纯渲染器**（`ZhiMarkdown` / `ZhiImageRow` /
- * `ZhiAttachmentRow` / `ZhiImageViewer`，它们的取色与字号由
- * `ui/core/SkinTokens.kt` 注入，M3E 下拿到的是 M3 的色与字阶）。
- *
- * 数值纪律：间距只走 2/4/6/8/12/16(+24/32)，图标只走 16/18/20/24/28/32/36/40。
- */
+/** M3E 对话流卡片 */
 
 // ---------------------------------------------------------------- 间距与尺寸档位
 
@@ -136,13 +113,7 @@ private val WellPadding = 12.dp
 /** 终端井里最多铺多少行。 */
 private const val WellMaxLines = 12
 
-/**
- * 「只响应长按」的可点区域。
- *
- * `Surface(onClick)` 只给单击；消息卡片长按才是操作菜单的唯一入口。
- * `combinedClickable` 要求两个回调都在，所以 [onClick] 传空实现 —— 单击**不做事**，
- * 这正是 Miuix 版 `Card(onLongPress = …)` 的既有行为，不是这里漏写了。
- */
+/** 「只响应长按」的可点区域 */
 private fun Modifier.cardLongPress(onLongPress: () -> Unit): Modifier =
     this.combinedClickable(onClick = {}, onLongClick = onLongPress)
 
@@ -228,15 +199,7 @@ internal fun M3eTranscriptStartHint() {
     }
 }
 
-/**
- * 下拉刷新容器（M3E 版）。
- *
- * 和 Miuix 的 `PullToRefresh` 是两套东西：M3E 用官方的 `PullToRefreshBox` +
- * expressive 的 `LoadingIndicator`（波浪环），没有「下拉加载更早的 N 条」这种
- * 三行文案 —— 指示器本身表达阈值，文案只在指示器下方给一句当前状态。
- *
- * 顶栏是悬浮层，所以指示器要整体让开 [topInset]，否则会被顶栏压住。
- */
+/** 下拉刷新容器（M3E 版） */
 // ---------------------------------------------------------------- 回到底部
 
 /** 悬浮的「回到底部」按钮。 */
@@ -1149,13 +1112,7 @@ private fun M3eDiffCount(label: String, color: Color) {
 
 // ---------------------------------------------------------------- 通知条
 
-/**
- * M3E 通知条。
- *
- * Miuix 侧对应 `ZhiNoticeBar`。差异不只是颜色：M3E 的 **inline notice** 语义是
- * 「container 底 + 左侧 4dp 状态条」，而不是整块色底 —— 整块 errorContainer
- * 在深色下会把更长的一屏压得很重。
- */
+/** M3E 通知条 */
 @Composable
 internal fun M3eNoticeBar(
     title: String? = null,

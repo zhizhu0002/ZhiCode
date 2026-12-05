@@ -30,28 +30,13 @@ fun ZhiMaterial3ExpressiveTheme(
     val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
     val colors = zhiM3eColors(theme = theme, isDark = isDark)
 
-    /*
-     * 刻意**不传** `shapes`，`typography` 只传界面字体，见 UI-SPEC.md §2.1 / §2.2：
-     *
-     * - `shapes`：M3 的内部组件（ListItem / Card / Sheet / Dialog / Menu）直接引
-     *   `ShapeTokens` / `ListTokens` 的档位，外面再传只会改外层，组件内部仍用自己的档位，
-     *   结果是同一屏出现两套角。
-     *
-     * - `typography`：`Typography()` 的 15 个角色已经是完整层级，逐处覆盖会「自己长出
-     *   一套字号」，和组件默认值对不上。需要强调时在调用点传 `fontWeight`，不改主题。
-     *   这里只为用户导入的界面字体覆盖各角色的 `fontFamily`，字号字重仍是 M3 基线。
-     *
-     * 历史上这里传过二者，其中 shapes 传的是 4/8/12/16/28 —— 与 M3 基线完全一致，
-     * 等于白传；typography 则把 7 个角色的字重调粗，是实质偏离。
-     */
+    // 不传 shapes，typography 只覆盖界面字体
     MaterialExpressiveTheme(
         colorScheme = colors,
         motionScheme = MotionScheme.expressive(),
         typography = remember(fontFamily) { m3eTypography(fontFamily) },
     ) {
-        // 共享渲染器（Markdown / 图片 / 工具输出）从这里取 M3E 的色与字号，
-        // 见 ui/core/SkinTokens.kt。放在 MaterialExpressiveTheme 之内，
-        // 才能读到刚建好的 ColorScheme。
+        // 共享渲染器（Markdown / 图片 / 工具输出）从这里取 M3E 的色与字号， 见 ui/core/SkinTokens.…
         CompositionLocalProvider(
             com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens provides
                 com.zhizhu.zhicode.compose.ui.skin.m3e.rememberM3eSkinTokens(),

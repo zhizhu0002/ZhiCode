@@ -109,12 +109,7 @@ internal fun M3eMiuixPopupBridge(content: @Composable () -> Unit) {
 /** 二级页里的一层。 */
 internal data class M3ePage(val id: String, val depth: Int)
 
-/**
- * 二级页的层级转场。
- *
- * 嵌在 NavDisplay 的整屏转场内部，所以这里只留横向位移：
- * 两层同时对整屏做缩放与透明，会各开一张离屏缓冲，帧率直接崩。
- */
+/** 二级页的层级转场 */
 @Composable
 internal fun M3ePageStack(
     page: M3ePage,
@@ -268,11 +263,7 @@ internal object M3eDimens {
     /** 分段列表项按下时的圆角。与 [SegmentOuter] 同档，按压时不「收角」。 */
     val SegmentPressed = 20.dp
 
-    /**
-     * 图标尺寸档位，取自 `XSmall/Small/Medium/Large/XLargeIconButtonTokens.IconSize`。
-     *
-     * M3E 只有这五档（20 / 24 / 24 / 32 / 40），**没有 14、16、18**。
-     */
+    /** 图标尺寸档位，取自 `XSmall/Small/Medium/Large/XLargeIconButtonTokens.Icon… */
     val IconSmall = 20.dp
 
     val IconDefault = 24.dp

@@ -372,12 +372,7 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
                 )
             }
 
-            // 保存结果的短提示。
-            //
-            // 以前这里是 `Toast.makeText(...)` —— UI-SPEC.md 禁止：Toast 不受主题
-            // 控制、会被系统排在应用之上、还会遮住正在看的代码。
-            // `EditorScreenState` 的 KDoc 说 notice 是「顶栏副标题里的短提示」，
-            // 但顶栏从未画过它 —— 于是这条信息实际只有 Toast 一个通道。
+            // 保存结果的短提示
             AnimatedVisibility(
                 visible = noticeText != null,
                 enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it } +

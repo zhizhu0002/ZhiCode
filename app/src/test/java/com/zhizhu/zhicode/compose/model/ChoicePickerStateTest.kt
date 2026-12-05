@@ -5,25 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 长按动作菜单的**渲染判定**守卫。
- *
- * 长按一条消息 / 一条会话时，界面有两条互斥的渲染路径：
- *
- * - [ChoicePickerState.isActionMenu] 为真 → 由被长按的那一项自己渲染
- *   **贴住它的下拉菜单**（`ui/Common.kt` 的 `ZhiAnchoredActionMenu`）；
- * - 为假 → 原来的居中对话框（`ui/dialogs` 的 `ChoicePickerOverlay`）。
- *
- * `AppScaffold` 正是按这一个布尔值决定「对话框让位 / 背景要不要模糊」，
- * 所以它判断错的表现是**功能性**的、而且不会编译失败：
- *
- * - 该为真却为假 → 退回居中对话框（观感退化，但不致命）；
- * - 该为假却为真 → **两边都不画**：菜单认领不到锚点、对话框又被让位了，
- *   于是长按之后屏幕上什么都不出现。这一条最难排查。
- *
- * 这就是必须把 [ChoicePickerState.anchorId] 也纳入判定的原因 ——
- * 光看 intent 是不够的。
- */
+/** 长按动作菜单的**渲染判定**守卫 */
 class ChoicePickerStateTest {
 
     private fun picker(intent: ChoiceIntent, anchorId: String?) = ChoicePickerState(

@@ -5,18 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/**
- * `McpStore.parseImport` 的行为：导入 JSON 配置时的两条判定。
- *
- * 为什么必须有 JVM 单测而不是只靠源码断言：这里每一个判错都不会编译失败，
- * 而且症状都很隐蔽 ——
- * - **同名覆盖**：用户已经在本机改过那份配置，导入一次就被抹掉；
- * - **认不出也加进去**：既没有 `url` 也没有 `command` 的条目存下去也跑不起来，
- *   要到 Agent 真去调用时才炸，那时错误信息离用户很远；
- * - **传输类型判反**：把只有 `command` 的条目判成 HTTP，配好之后永远连不上。
- *
- * 解析与落盘是分开的（`parseImport` 不碰磁盘），所以这些用例真的跑得起来。
- */
+/** `McpStore.parseImport` 的行为：导入 JSON 配置时的两条判定 */
 class McpStoreImportTest {
 
     private fun parse(json: String, existing: List<String> = emptyList()) =

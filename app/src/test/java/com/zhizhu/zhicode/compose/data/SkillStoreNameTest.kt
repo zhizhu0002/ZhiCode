@@ -6,15 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * `SkillStore` 里两个**纯函数**的行为：文件名规则、从内容里解析技能名。
- *
- * 这里只测不依赖文件系统的部分 —— 路径逃逸那道防线（`fileInSkillDir`）需要真实
- * 目录才能验证，由 `app/tests/SkillsPageStructureTest.java` 从源码层面守。
- *
- * 规则本身单独测的理由：它**两处**在用（界面上的即时校验、写入前的兜底），
- * 不一致时会变成"界面说不行、其实能写进去"或者反过来。
- */
+/** `SkillStore` 里两个**纯函数**的行为：文件名规则、从内容里解析技能名 */
 class SkillStoreNameTest {
 
     @Test

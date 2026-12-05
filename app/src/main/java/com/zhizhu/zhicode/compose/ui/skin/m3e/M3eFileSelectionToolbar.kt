@@ -35,12 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.FileEntry
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 
-/**
- * M3E 文件多选工具条。
- *
- * 形态取 M3E 的 Surface + 圆角，动作按重要性分两组：
- * 高频（附加 / 复制 / 移动 / 粘贴）直接摆出来，低频（重命名 / 删除 / 全选 / 详情）收进溢出菜单。
- */
+/** M3E 文件多选工具条 */
 @Composable
 internal fun M3eFileSelectionToolbar(
     visible: Boolean,

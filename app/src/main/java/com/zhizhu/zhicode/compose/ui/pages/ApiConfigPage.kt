@@ -903,15 +903,7 @@ private fun PresetActionCard(
     }
 }
 
-/**
- * 供应商模板网格里的一张卡。
- *
- * **不用 `ProviderRow`**：那条路径在 Miuix 分支会把 summary 交给
- * `BasicComponent(summary: String)`，只能截断成一行、读不全；而 M3E 分支
- * 又因为没给 `maxLines` 让长域名折成两三行，把两列网格撑得高低不齐。
- * 这一页是网格，高度必须稳，所以两个分支都走同一种显式布局：
- * 图标 + 标题 + **一行可横向滚动的域名**。
- */
+/** 供应商模板网格里的一张卡 */
 @Composable
 private fun PresetGridCard(
     preset: PiProviderPreset,

@@ -5,13 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 「哪些工具该折起来、哪些该单独一行」。
- *
- * 这条规则没有任何一处会编译失败：候选集少一个名字、`>= 2` 写成 `> 2`、
- * 断开条件写错，表现都只是"折叠得不太对"，只能靠逐条断言钉住。
- * 判据来自参考实现 `ToolActivityGrouper` / `collapsedActivityLabel`。
- */
+/** 「哪些工具该折起来、哪些该单独一行」 */
 class ToolGroupingTest {
 
     private fun entry(

@@ -13,19 +13,7 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 /** 当前是否深色主题。 */
 val LocalZhiDark = compositionLocalOf { false }
 
-/**
- * 全局统一圆角。
- *
- * 数值刻意与 **M3 Expressive 形状档位**一一对应（见 UI-SPEC.md §4.1），
- * 这样自绘组件与 M3 内置组件（`ListItem` / `Card` / `Sheet` / `Dialog` / `Menu`）
- * 的角落在同一层级上，同屏不会出现两套角。
- *
- * 这里保留 `Dp` 而不是直接暴露 `MaterialTheme.shapes.*`，因为绝大多数调用点是
- * `ZhiSquircle(dp)` / `cornerRadius = dp` / `RoundedCornerShape(topEnd = dp, …)`
- * 这类**要数值**的场合；`CornerBasedShape` 无法反推回 `Dp`。
- * 需要 `Shape` 的地方请直接用 `MaterialTheme.shapes.*`，别再包一层。
- *
- */
+/** 全局统一圆角，数值与 M3 Expressive 形状档位一致 */
 object ZhiRadius {
     /** = `shapes.largeIncreased`（20dp）：浮层、Sheet、侧边面板。 */
     val floating = 20.dp

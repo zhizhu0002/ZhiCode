@@ -6,21 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 系统提示的**结构**约束。
- *
- * <p>提示词不是代码，改错了不会编译失败，也不会抛异常 —— 它只会让模型的行为慢慢跑偏，
- * 而那种偏差要几十轮之后才看得出来。所以这里钉住三类**能自动判断**的性质：
- *
- * <ol>
- *   <li><b>没有重复条目。</b>上一版同一件事说了三遍（「别声称做了没做的事」），
- *       而重复的条目会被模型当成更强的约束 —— 一条本该次要的规则因此压过了别的。</li>
- *   <li><b>条件段真的有条件。</b>联网段只在联网开着时出现。
- *       写反了的话界面上关掉的开关在提示词里照样生效。</li>
- *   <li><b>规模有上限。</b>提示词每轮都要发一次，长度直接换算成钱和延迟；而且越长，
- *       真正重要的那几条越容易被稀释。</li>
- * </ol>
- */
+/** 系统提示的**结构**约束 */
 class PromptStructureTest {
 
     private fun config(block: SessionConfig.() -> Unit = {}): SessionConfig =
@@ -111,9 +97,7 @@ class PromptStructureTest {
 
     @Test
     fun defaultPromptStaysWithinBudget() {
-        // 沙箱细则（约 2 000 字符）随沙盒一起删除后，提示词只剩一条路径，
-        // 不再有"全权 / 普通"两份长度。上限仍是硬顶：超过它就该问一句
-        // 「这一段真的每轮都需要吗」，而不是继续往里加。
+        // 沙箱细则（约 2 000 字符）随沙盒一起删除后，提示词只剩一条路径， 不再有"全权 / 普通"两份长度
         val prompt = SystemPromptBuilder.build(config())
         assertTrue(prompt.contains("AndroidShell"))
         assertTrue("提示词长度 ${prompt.length} 超出上限", prompt.length < 10_000)

@@ -3,13 +3,7 @@ package com.zhizhu.zhicode.compose.model
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * "哪一行才是有用的错误信息"。
- *
- * 这个判据以前在界面层是"第一条非空行"，于是折叠摘要经常是
- * `退出码 100 · Reading package lists...` —— 真正的错因在下一行。
- * 现在它是纯逻辑，可以逐条钉住。
- */
+/** "哪一行才是有用的错误信息" */
 class ErrorSummaryTest {
 
     @Test

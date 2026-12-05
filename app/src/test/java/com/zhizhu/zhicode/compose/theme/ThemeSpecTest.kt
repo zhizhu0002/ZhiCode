@@ -5,15 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 主题预设与取值约束 —— **纯逻辑**部分。
- *
- * 这些性质出错都**不会编译失败**，表现只是"某个颜色不对劲"或"缩放滑到 200% 之后
- * 顶栏按钮消失" —— 前者要人肉看，后者只在特定机型上出现。所以钉在这里。
- *
- * <p>`ThemeSettings` 那一层的默认值与推导在 `ThemeSettingsTest` 里：它要 import
- * `model/ThemeMode`，而那个文件牵着一整套界面状态类型，进不了这条秒级快路径。
- */
+/** 主题预设与取值约束 —— **纯逻辑**部分 */
 class ThemeSpecTest {
 
     @Test

@@ -7,23 +7,12 @@ import androidx.compose.ui.unit.em
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * 字阶的守卫：主题样式槽位的接线，以及 Miuix 的两处设计意图没被覆盖掉。
- *
- * 为什么值得留一条：字阶**错了不会编译失败**。body2 接错到正文档、两档调成相等，
- * 界面只会层级不清，code review 最容易滑过去。跑真 JVM，不需要 Robolectric。
- */
+/** 字阶的守卫：主题样式槽位的接线，以及 Miuix 的两处设计意图没被覆盖掉 */
 class ZhiTextStylesTest {
 
     private val s = zhiTextStyles()
 
-    /** 期望的接线表。顺序即层级，所以「单调」不用另写一条用例。
-     *
-     * Miuix **原生字阶**（`miuix-ui/theme/TextStyles.kt` 的 `defaultTextStyles()`）。
-     * 这个工程曾经把它整体压过一档（title1 24 / main 14），结果是"官方的组件 +
-     * 自己的字"，且四档标题被挤进 9sp 区间里。现在回到规范值 ——
-     * 要调观感请去调排版，不要动这张表。
-     */
+    /** 期望的接线表 */
     private val expected = listOf(
         "title1" to 32f, "title2" to 24f, "title3" to 20f, "title4" to 18f,
         "main" to 17f, "paragraph" to 17f, "button" to 17f, "headline1" to 17f,

@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
-#
 # 把 fork 出来的 termux-packages 改成用你自己的包名/前缀构建 bootstrap。
-#
-# 用法（在 fork 的仓库根目录执行）：
-#   ./apply-prefix-changes.sh <新包名> [新Java命名空间] [新显示名]
-#
-# 例：
-#   ./apply-prefix-changes.sh com.zhizhu.code com.zhizhu.code ZhiCode
-#
-# 只改 scripts/properties.sh 中**实际赋值**的行；路径链全部自动派生，无需手改。
-# 幂等：重复运行不会叠加；每次改动保留 .bak。
-#
+# ./apply-prefix-changes.sh <新包名> [新Java命名空间] [新显示名]
 set -euo pipefail
 
 PKG="${1:-}"
@@ -82,14 +72,6 @@ set_var "TERMUX_APP__NAMESPACE"           "$NS"   || rc=1
 [[ -n "$NAME" ]] && { set_var "TERMUX__NAME" "$NAME" || rc=1; }
 
 # 故意**不改** TERMUX_REPO__*（TERMUX_REPO_APP__PACKAGE_NAME / DATA_DIR / CORE_DIR /
-# APPS_DIR / ROOTFS / HOME / PREFIX）。官方 properties.sh 的注释写明：
-#
-#   "If a custom repo is not being hosted, and official Termux repos are still
-#    defined in repo.json, then DO NOT change these values."
-#
-# 我们不自建 apt 源，所以按指示保持原样。这些值只被 build-package.sh 的
-# -i/-I（从 apt 源下载预编译依赖）使用，而 build-bootstraps.sh 不传 -i/-I，
-# 对 bootstrap 构建无影响；改了只会多出一行 "Ignoring -i option..." 警告。
 
 echo
 echo "=== 改动生效确认（直接读文件赋值，不依赖 source）==="

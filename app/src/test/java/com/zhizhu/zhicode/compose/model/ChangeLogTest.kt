@@ -7,29 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * 本地自带的版本说明。
- *
- * ## 为什么值得断言
- *
- * 更新页在"已经是最新版本"时显示的是**本地这一份**（仓库没有 CHANGELOG、
- * GitHub 上也还没有 Release，没有别的来源）。所以这份数据的正确性直接决定
- * 那一屏是"有内容"还是"空白"。
- *
- * 尤其要钉住的是 **version 必须与 `BuildConfig.VERSION_NAME` 一致** ——
- * 不对齐的话 `changeLogFor` 取不到，页面会显示"这个版本没有留下更新说明"，
- * 而原因只是一个打错的字。
- *
- * ## 为什么从 `app/build.gradle` 里读版本号，而不是写死
- *
- * 上一版这里写死成 `"0.2"`，注释还写着"改版本号时这里要一起改"。
- * 那种约定必然失效：这次升到 `1.0.0` 就是差点漏掉 —— 漏掉的后果不是编译失败，
- * 而是**更新页永远显示"这个版本没有留下更新说明"**，且没人会想到去查一个测试。
- *
- * 现在直接解析 `app/build.gradle` 的 `versionName`。单测工作目录是工程根
- * （见 `app/build.gradle` 的 `testOptions`），所以路径是相对根写的。
- * 读不到就明确失败 —— 那说明目录约定变了，该修的是测试而不是放过它。
- */
+/** 本地自带的版本说明 */
 class ChangeLogTest {
 
     /** 从构建脚本里取**当下**的 `versionName`，避免手工同步漏掉。 */

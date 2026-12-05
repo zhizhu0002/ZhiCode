@@ -17,17 +17,7 @@ import com.zhizhu.zhicode.compose.model.ToolGrouping
 import com.zhizhu.zhicode.compose.model.ToolKind
 import kotlinx.coroutines.delay
 
-/**
- * 工具行/任务行的**判定逻辑**，两套 skin 共用一份。
- *
- * 这些函数不产生任何 UI —— 它们回答「这条工具现在属于哪个状态区」「折叠时该显示
- * 什么摘要」「运行中要摊出哪段输出」。两套 skin 各自画不同的组件，但判定必须一致，
- * 否则同一份数据在 Miuix 与 M3E 下会显示成两种状态。
- *
- * 放在 core 而不是某个 skin 下，是因为任何一套 skin 复制这段逻辑都会立刻产生偏差：
- * 它引用 `ToolGrouping` / `ToolActions` / `LiveOutput` / `ErrorSummary`，
- * 全是与外观无关的模型层。
- */
+/** 工具行/任务行的**判定逻辑**，两套 skin 共用一份 */
 
 /** 超过这个长度的 Markdown 先只渲染前段，完整正文留在模型里。 */
 internal const val MaxInitialMarkdownChars = 120_000

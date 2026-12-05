@@ -4,32 +4,7 @@ import com.zhizhu.zhicode.compose.data.ThemeSettings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * `SettingsDraft` 与 `ThemeSettings` 这两个"真假源"之间的一致性。
- *
- * ## 为什么这条值得单独一个测试类
- *
- * 深浅色**有两份存储**：`WorkspaceUiState.themeMode`（缓存）与
- * `themeSettings.mode`（真源），此外 `SettingsDraft` 里**还有一份**。
- * 用户报的现象是：
- *
- * > 在主题页选好深浅 → 退出 → 滑动几下就恢复原来的颜色，
- * > 并且再进设置页看到的是**旧值**。
- *
- * 根因就在这三份之间：`SettingsDraft.applyTo()` 会把 draft 里的 `themeMode`
- * 写回 state（连同 `themeSettings.mode`）。而改主题的那两个入口
- * （`updateThemeSettings` / `cycleThemeMode`）原先**只改前两份、不动 draft**。
- * 于是只要之后发生任意一次 `applySettingsDraft()`（设置页里点个开关就会走），
- * 旧值就把用户刚选的新值覆盖回去 —— 而且是真的写回 state，所以设置页也显示旧值。
- *
- * 这里钉住两件事：
- * 1. `applyTo` 确实会覆盖主题（这是它的职责，不能悄悄改掉）；
- * 2. `SettingsDraft.from(state)` 取的是**当下**的 `state.themeMode`（所以新建 draft 是对的）。
- *
- * 真正防回归的是 `WorkspaceViewModel` 里那两处同步 `settingsDraft` 的写法 ——
- * 它们没有纯函数形态，只能靠 review + 真机验证。这个测试至少保证
- * "draft 一旦是旧的，`applyTo` 就会把它盖回去"这个前提被写清楚。
- */
+/** `SettingsDraft` 与 `ThemeSettings` 这两个"真假源"之间的一致性 */
 class ThemeModeDraftTest {
 
     @Test

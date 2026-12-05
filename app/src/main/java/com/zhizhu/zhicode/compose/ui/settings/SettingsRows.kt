@@ -214,12 +214,7 @@ internal fun SettingsToggle(
     )
 }
 
-/**
- * 滑杆行右侧的数值胶囊。
- *
- * `fontFeatureSettings = "tnum"`（tabular numbers）让每个数字占同样宽度，
- * 否则拖动时 `85%` → `100%` 的字符宽度变化会让胶囊左右抖。
- */
+/** 滑杆行右侧的数值胶囊 */
 @Composable
 internal fun SettingsValuePill(
     text: String,
@@ -256,11 +251,7 @@ internal fun SettingsValuePill(
     }
 }
 
-/**
- * 滑杆行：标题与数值胶囊在同一行，滑杆独占下一行并铺满宽度。
- *
- * 胶囊可点开精确输入；拖动中先写行内草稿，松手才交给 [commitValue]。
- */
+/** 滑杆行：标题与数值胶囊在同一行，滑杆独占下一行并铺满宽度 */
 @Composable
 internal fun SettingsSliderRow(
     title: String,

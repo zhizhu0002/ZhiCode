@@ -5,15 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 工具实时输出的累积与裁剪。
- *
- * 这一层以前是 ViewModel 里几行内联代码，于是有两个只有真机上才看得出来的毛病：
- *   1. 每个 stderr chunk 都插一行 `[stderr]`，连续报错的命令把输出刷成一片标记；
- *   2. 换行没有归一化，PTY 的 `\r\n` 在界面上留下看不见的回车。
- * 另外"运行中那一行该显示多少行输出"完全没有规则 —— 它是纯字符串运算，
- * 所以放在纯逻辑层逐条钉住，而不是靠肉眼看界面。
- */
+/** 工具实时输出的累积与裁剪 */
 class LiveOutputTest {
 
     private fun feed(vararg chunks: Pair<String, Boolean>, keep: Int = LiveOutput.DEFAULT_KEEP) =
@@ -38,12 +30,7 @@ class LiveOutputTest {
         assertEquals(4, buffer.stderrChars)
     }
 
-    /**
-     * 标记**只在流切换时插一次**。
-     *
-     * 这是那个"连续 stderr 会刷屏"的回归点：三块 stderr 只该有一行标记，
-     * 而不是三行（原版 `if (liveOutput.length() > 0 && liveLastWasStderr != stderr)`）。
-     */
+    /** 标记**只在流切换时插一次** */
     @Test
     fun theStreamMarkerIsInsertedOnlyWhenTheStreamSwitches() {
         val buffer = feed("one" to false, "e1" to true, "e2" to true, "e3" to true, "two" to false)
