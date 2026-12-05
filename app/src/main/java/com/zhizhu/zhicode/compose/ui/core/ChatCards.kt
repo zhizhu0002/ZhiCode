@@ -6,28 +6,7 @@ import androidx.compose.ui.unit.Dp
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ToolActions
 
-/**
- * 对话流里**卡片层**的插槽契约。
- *
- * 为什么要这一层：`ChatList`（列表外壳：分页、吸底、多选、拖动对选、下拉刷新、
- * 调试模式内联条）本身是一份 1200 行的复杂逻辑，但它**画什么**只有 9 个卡片。
- * 把这 9 个卡片做成插槽之后：
- *
- * | 层 | 归属 |
- * | --- | --- |
- * | 列表外壳（滚动、分页、多选、长按锚点） | `skin/miuix/chat/ChatList.kt`，两套 skin 共用 |
- * | 卡片渲染（气泡、助手卡、工具批、通知条）| 各 skin 自己实现，通过本契约注入 |
- *
- * 这样「Miuix 的卡片」和「M3E 的卡片」是两份独立实现（组件词汇、字阶、圆角、
- * 动效来源全不同），但**滚动与分页只有一份** —— 那部分没有外观，重复它只会让
- * 两套 skin 的分页行为慢慢走偏。
- *
- * ### 为什么是 class 而不是 CompositionLocal
- *
- * 它由 `ChatList` 的调用方（`ChatContent`）直接传参。CompositionLocal 会让
- * 「当前是哪套 skin」变成隐式上下文，而这里恰好是**每次调用都要明确选一次**的地方：
- * M3E 对话区传 M3E 的卡，Miuix 对话区传 Miuix 的卡，同一个页面上不会混。
- */
+/** 对话流里**卡片层**的插槽契约 */
 @Immutable
 class ChatCards(
     /** 空态。 */

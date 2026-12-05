@@ -7,16 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 提示词槽位的「空串 = 用默认」语义。
- *
- * ## 为什么这条要单测
- *
- * 三层代码（设置页、`SessionConfig`、引擎）都靠同一个约定：空串表示"用户没改过"。
- * 任何一层把空串当成"用户清空了，那就发空字符串给模型"，表现都只是
- * 「模型忽然不按 _/init_ 的规矩办事了」—— 而这种偏差不会抛异常、不会进日志，
- * 只会让输出质量慢慢变差。所以约定本身要被钉住。
- */
+/** 提示词槽位的「空串 = 用默认」语义 */
 class PromptSlotsTest {
 
     @Test

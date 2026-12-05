@@ -5,19 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 「模式 + 系统深浅 → 是否深色」的判定表。
- *
- * <h3>为什么值得单独测</h3>
- *
- * 这一处判错过一次，而且是**最不容易发现的那种错**：沙箱页原先读的是
- * `isSystemInDarkTheme()` 而不是应用设置，于是「设置里选浅色、系统是深色」时，
- * 主界面是浅色而沙箱页整片深色。默认主题是「跟随系统」，所以在开发机上永远
- * 看不出来 —— 只有用户把主题改成浅色（或深色）并且系统相反时才会出现。
- *
- * 现在深浅判定收在 [ZhiThemeMode] 一处（`ThemeConsistencyTest` 钉住这条），
- * 这里钉住它本身的三档语义。
- */
+/** 「模式 + 系统深浅 → 是否深色」的判定表 */
 class ZhiThemeModeTest {
 
     @Test
@@ -38,11 +26,7 @@ class ZhiThemeModeTest {
         assertFalse(ZhiThemeMode.resolve(ThemeMode.SYSTEM, systemDark = false))
     }
 
-    /**
-     * 「应用设置优先于系统」是这个函数存在的全部意义。
-     *
-     * 少了它，两个方向都会有人"顺手简化"成直接读系统 —— 那正是沙箱页曾经的样子。
-     */
+    /** 「应用设置优先于系统」是这个函数存在的全部意义 */
     @Test
     fun explicitModeOverridesTheSystem() {
         val cases = ThemeMode.entries.filter { it != ThemeMode.SYSTEM }

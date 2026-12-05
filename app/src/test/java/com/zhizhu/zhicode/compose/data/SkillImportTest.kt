@@ -10,21 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * `SkillImport` 里**纯函数**的行为：地址判别、zip 分流、有界读取、zip 解包。
- *
- * 为什么这些必须有 JVM 单测而不是只靠源码断言：它们全是"不设限就出事"的地方，
- * 而且出的事**不会编译失败**——
- * - 有界读取写成 `readBytes()` 再判长度：功能完全正常，只是限制形同虚设
- *   （内存已经在判定之前被吃光）；
- * - zip 条目数/单条大小的上限被删：正常使用一行都看不出来，
- *   只有遇到 zip bomb 才会炸；
- * - `looksLikeZip` / `looksLikeText` 判错：会把二进制塞进内容框，
- *   用户看到的是一屏乱码，而不是一条"这不是文本"的提示。
- *
- * 所以这里真的拿 byte[] 去跑，断言的是**行为**（抛不抛、抛什么、解出什么），
- * 不是源码里有没有那行字。
- */
+/** `SkillImport` 里**纯函数**的行为：地址判别、zip 分流、有界读取、zip 解包 */
 class SkillImportTest {
 
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }

@@ -9,13 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * [ZcodeWire] 的纯逻辑测试。
- *
- * 这一层没有 I/O、不碰 Android，但它是**最容易错又最难查**的部分：请求体形状写错、
- * 请求头被覆盖、模型列表结构变了 —— 在真机上只表现为「回复不完整」或「列表是空的」，
- * 而这两句话都指不回具体哪一行。所以每条断言都对着一种具体的坏法。
- */
+/** [ZcodeWire] 的纯逻辑测试 */
 class ZcodeWireTest {
 
     // ------------------------------------------------------------ 端点
@@ -555,9 +549,7 @@ class ZcodeWireTest {
             listOf("GLM 5.3", "GLM 5.3 Flash"),
             ZcodeWire.filterEntitled(listOf("glm-5.3", "glm-5.3-flash")).values.toList(),
         )
-        // 匹配必须**不区分大小写**：服务端 capabilities 里回的是哪种大小写不由我们决定
-        // （官方的规范化函数存在本身就说明它见过小写）。用 == 比对时一次大小写差异
-        // 就会静默筛空 → 回落到整张表 → 用户选的仍是一个服务端可能不认的写法。
+        // 匹配必须**不区分大小写**：服务端 capabilities 里回的是哪种大小写不由我们决定 （官方的规范化函数存在本身就说明…
         assertEquals(
             "小写、大写、混合大小写都要认",
             listOf("GLM 5.3", "GLM 5.3 Flash"),
@@ -592,9 +584,7 @@ class ZcodeWireTest {
 
     @Test
     fun blockedErrorBecomesAnActionableMessageInsteadOfRawJson() {
-        // 3012 看起来像"请求写错了"（HTTP 405 + 一段 JSON），实际是账号级风控，
-        // 且官方客户端同样中招（zai-org/feedback#716，官方 3.14.4 上一个字也失败）。
-        // 这里要保证它不再以原始 JSON 的形式出现 —— 那会让人往错的方向查一整轮。
+        // 3012 看起来像"请求写错了"（HTTP 405 + 一段 JSON），实际是账号级风控， 且官方客户端同样中招（zai-or…
         val raw = """{"code":3012,"msg":"request has been blocked due to unusual activity.","logid":"202610021744498f418cccebcde8da33d9"}"""
         val message = ZcodeWire.describeHttpFailure(405, raw)
         assertNotNull("3012 必须被识别出来", message)
@@ -639,9 +629,7 @@ class ZcodeWireTest {
         assertTrue("请求头名要大小写不敏感：$url", url.contains("app_version=3.14.3"))
         assertFalse("占位符必须被替换掉", url.contains("{v}"))
 
-        // 官方端点**没有** platform 参数（zcodeEndpoint.ts + zaiStartPlanBilling.ts）。
-        // 多带一个参数时服务端只回 "parameter error"，不会说是哪个参数多余 ——
-        // 所以这条断言是防止它被"顺手加回来"。
+        // 官方端点**没有** platform 参数（zcodeEndpoint.ts + zaiStartPlanBilling.ts）
         for (candidate in listOf(fallback, url)) {
             assertFalse("额度端点不许带 platform：$candidate", candidate.contains("platform"))
         }

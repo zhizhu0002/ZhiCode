@@ -5,13 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * [ProviderLog] 的纯逻辑测试。
- *
- * 这些用例存在的理由很具体：日志的轮转与截断**写错了不会报任何错** ——
- * 要么文件无限长，要么把最关键的那一段截掉，要么按字节切把汉字劈成乱码。
- * 而它偏偏是"真机上看不到失败原因"时唯一的证据来源，所以它自己得先可信。
- */
+/** [ProviderLog] 的纯逻辑测试 */
 class ProviderLogTest {
 
     @Test

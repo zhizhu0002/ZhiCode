@@ -279,14 +279,7 @@ fun M3eUpdatePage(
     onCancelDownload: () -> Unit,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
-    /**
-     * 一次性提示的出口。
-     *
-     * 以前这里是 `Toast.makeText(...)` —— UI-SPEC.md 明确禁止：Toast 不受应用主题
-     * 控制、会被系统排在应用之上、还会遮住正在看的界面。改走
-     * `viewModel::showMessage`，由 [M3eSubPageScaffold] 内建的 `PageFeedbackSlot` 画，
-     * 与设置二级页同一个通道。
-     */
+    /** 一次性提示的出口 */
     onNotice: (String) -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current

@@ -19,10 +19,7 @@ internal object M3eNavTransition {
     /** 被覆盖页横向让出的宽度（相对屏宽）。 */
     private const val CoveredShift = 0.5f
 
-    /**
-     * 临界阻尼、不过冲：`progress` 本身会被 [applyM3e] 夹进 `0..1`，
-     * 欠阻尼的过冲会被这一夹裁掉，画面在终点停一拍再被拉回，看起来就是卡。
-     */
+    /** 临界阻尼、不过冲的进场曲线 */
     private val spatial = NavMotion(
         NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 380f, clampOvershoot = true),
         NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 380f, clampOvershoot = true),

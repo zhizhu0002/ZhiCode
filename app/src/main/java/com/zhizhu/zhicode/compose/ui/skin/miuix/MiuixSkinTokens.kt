@@ -8,12 +8,7 @@ import com.zhizhu.zhicode.compose.ui.core.SkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Miuix 侧的共享渲染取值。
- *
- * 值全部现读 `MiuixTheme`，不写死数字 —— 用户换种子色 / 深浅模式 / 调 UI 缩放时，
- * Markdown 与图片渲染要跟着变。
- */
+/** Miuix 侧的共享渲染取值 */
 @Composable
 internal fun rememberMiuixSkinTokens(): SkinTokens {
     val scheme = MiuixTheme.colorScheme

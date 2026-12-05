@@ -236,12 +236,7 @@ private fun DiffRowView(row: ParsedDiffLine, gutterWidth: Dp) {
     }
 }
 
-/**
- * 等宽文本的基元。
- *
- * 用 `BasicText` 而不是任一主题的 `Text`：这里是 core，不能依赖任何皮肤；
- * 而且行内颜色/字号全部显式给出，`BasicText` 正好只做排版不做主题注入。
- */
+/** 等宽文本的基元 */
 @Composable
 private fun LineText(text: String, color: Color, modifier: Modifier = Modifier) {
     val tokens = LocalSkinTokens.current

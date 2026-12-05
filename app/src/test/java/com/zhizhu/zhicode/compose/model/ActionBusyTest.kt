@@ -5,13 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 在飞动作的互斥语义（见 [ActionBusy]）。
- *
- * 这几条断言对应的都是真实踩过的问题：双击「粘贴」复制两遍、双击「创建技能」
- * 第二次走进"已存在"分支、双击「删除」第二次报"删除失败"。
- * 判定写错了不会编译失败，只会让用户看到自相矛盾的提示，所以逐条钉住。
- */
+/** 在飞动作的互斥语义（见 [ActionBusy]） */
 class ActionBusyTest {
 
     @Test

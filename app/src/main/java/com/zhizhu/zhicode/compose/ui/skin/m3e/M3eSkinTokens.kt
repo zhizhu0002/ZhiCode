@@ -9,13 +9,7 @@ import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.core.SkinTokens
 import androidx.compose.ui.unit.dp
 
-/**
- * M3E 侧的共享渲染取值。
- *
- * 与 Miuix 侧一一对照，但来源不同：色值取 `MaterialTheme.colorScheme`，
- * 字号取 `MaterialTheme.typography`。因为 M3E 主题**不覆盖** typography
- * （见 UI-SPEC.md §2.1），这里读到的就是 M3 基线字阶。
- */
+/** M3E 侧的共享渲染取值 */
 @Composable
 internal fun rememberM3eSkinTokens(): SkinTokens {
     val scheme = MaterialTheme.colorScheme

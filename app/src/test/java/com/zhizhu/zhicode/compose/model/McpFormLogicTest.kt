@@ -5,14 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * MCP 表单与列表的纯逻辑：未保存判定、筛选、端点摘要、键值对序列化。
- *
- * 这几条对应的都是"只看界面会以为没问题"的场景：
- * - 改了字段却不提示未保存 → 返回时悄悄丢掉一段配置；
- * - 筛出 0 条说成"没有服务器" → 用户以为配置丢了；
- * - 两台同名服务器（项目级 / 用户级各一份）只看名字分不出来。
- */
+/** MCP 表单与列表的纯逻辑：未保存判定、筛选、端点摘要、键值对序列化 */
 class McpFormLogicTest {
 
     private fun draft(

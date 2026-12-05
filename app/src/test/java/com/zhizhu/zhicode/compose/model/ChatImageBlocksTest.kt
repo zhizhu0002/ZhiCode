@@ -6,24 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 内容块 → 图片的解析。
- *
- * <h3>为什么值得逐条钉</h3>
- *
- * 这段逻辑的失败模式（少读一张、把非图片当图片、整串图全消失）在界面上都只表现为
- * **"图没出来"**，光看界面分不清是哪一种。
- *
- * <h3>两个调用方，一份实现</h3>
- *
- * 这个块结构有两个互不相关的来源，字节形状完全一致：
- * 会话文件里的用户消息（`SessionReader` 读历史），以及工具结果的
- * `additionalContent`（`ZhiEngineController` 把沙箱截图带回界面）。
- * 所以它住在 `model` 而不是 `data` —— 见 [readChatImageBlocks] 的说明。
- *
- * <p>用真实的 `org.json`（工程给单测配了 `org.json:json` 实现，
- * 不是 android.jar 里那个抛异常的桩）。
- */
+/** 内容块 → 图片的解析 */
 class ChatImageBlocksTest {
 
     private fun imageBlock(data: String, mediaType: String = "image/png", name: String = "a.png") =
@@ -112,9 +95,7 @@ class ChatImageBlocksTest {
 
     @Test
     fun `画布文档块被跳过而不是当成图片`() {
-        // `UiCanvasTool` 会产出 {"type":"ui_canvas","document":…}。它的键里没有
-        // source/data，所以本来就走不到加图那一步 —— 这条断言钉的是**别退化成**
-        // "把任何有 type 的块都当图"，否则画布消息会在工具卡里出现一块空白图。
+        // `UiCanvasTool` 会产出 {"type":"ui_canvas","document":…}
         val canvas = JSONObject()
             .put("type", "ui_canvas")
             .put("document", JSONObject().put("nodes", JSONArray()))

@@ -50,27 +50,7 @@ import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.core.SkinTokens
 import androidx.compose.foundation.layout.Box as FBox
 
-/**
- * 调试浮层（开发者工具）。
- *
- * ### 为什么这里**不做**两套 skin
- *
- * 它和消息卡、输入器不一样：后者是产品界面，必须贴合当前主题的组件词汇；
- * 而这个浮层是**仪表**，它要回答「现在哪些状态是真的」，只需要
- * 「等宽、密集、对齐、可读」。把它按 skin 复制两份的代价是
- * 610 × 2 行，收益是零 —— 没人会因为它更像 M3E 而更容易找到 bug。
- *
- * 所以它放在 `ui/debug/`（与 `ZhiFrameTrace` 同级），取色与字号从
- * [LocalSkinTokens] 读，文本用 [BasicText]，容器用
- * `Modifier.background + RoundedCornerShape`。结果是：
- *
- * - **两套皮肤共用一份**，色/字阶跟着当前主题走（深色下不会变白底）；
- * - 不再有 `skin/miuix/overlays/DebugHud.kt` 这个跨 skin 依赖
- *   （M3E 的 `WorkspacePage` 以前必须 import 它）。
- *
- * 这条判断标准写在这里是为了以后不再反复：**如果一份 UI 在两种主题下的
- * 「正确答案」是同一份，就不该拆；如果正确答案不同，才拆。**
- */
+/** 调试浮层（开发者工具） */
 
 /** 浮层里的一档固定字号。仪表不需要字阶 —— 它需要稳定。 */
 private val HudLabelSize = 11.sp
@@ -227,13 +207,7 @@ private fun ExpandedHud(
 
 // ================================================================ 基元
 
-/**
- * 仪表里唯一的文本基元。
- *
- * 用 [BasicText] 而不是任一皮肤提供的 `Text`：它只做排版、不读主题，
- * 于是这个文件在 `ui/debug/` 里零皮肤依赖。字体默认走平台，
- * 需要等宽的地方显式传 [FontFamily.Monospace]。
- */
+/** 仪表里唯一的文本基元 */
 @Composable
 private fun HudText(
     text: String,

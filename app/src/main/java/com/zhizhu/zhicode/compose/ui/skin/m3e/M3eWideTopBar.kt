@@ -33,12 +33,7 @@ import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.brandSignatureMarquee
 
-/**
- * 宽屏左栏顶栏。
- *
- * 只有宽屏会走这里（窄屏的顶栏在 [M3eWorkspacePage] 里），
- * 所以不需要处理菜单键与分段标签 —— 那些在各自的栏里。
- */
+/** 宽屏左栏顶栏 */
 @Composable
 internal fun M3eWideTopBar(
     state: WorkspaceUiState,

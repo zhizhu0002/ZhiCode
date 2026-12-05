@@ -5,24 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 超长输出的行数上限：[limitLines]。
- *
- * <p>它是「展开的工具输出 / diff 最多渲染 300 行」这条规则的唯一执行者，
- * 而它算错的表现**不是崩溃**：是少渲染了几行、或者「还有 N 行」的 N 报错。
- * 那看起来更像工具本身没输出那么多，不像渲染 bug，所以最难被发现 ——
- * 因此整条规则被抽成纯函数钉在这里。
- *
- * <p>**行数的定义**（整套用例的口径）：`split('\n')` 的分段数，也就是
- * 「换行数 + 1」，**保留尾部空串**。这里的 `renderedLines` 直接调 `split` ——
- * 它必须与渲染侧 `DiffLines` 里那句 `shown.split('\n').forEach { Text(...) }` 一致
- * （顺带钉住一个容易记反的事实：Kotlin 的 `split` **不**像 Java 的 `String.split`
- * 那样丢弃尾部空串）。
- *
- * <p>**截断是吃掉分隔符的**：`cut` 落在第 max 行末尾的那个 `\n` 上，
- * 所以断言不能只看「显示了几行」，还要看显示出来的**最后一行文本** ——
- * 半行会把 diff 的 ± 前缀切掉，比少显示几行糟糕得多。
- */
+/** 超长输出的行数上限：[limitLines] */
 class LimitLinesTest {
 
     /** 渲染侧会画出来的行数（与 `DiffLines` 里的 `split('\n')` 同一口径）。 */
@@ -53,14 +36,7 @@ class LimitLinesTest {
         assertEquals(1, r.hidden)
     }
 
-    /**
-     * 工具输出几乎总以换行收尾，而按 `split` 的口径那个尾巴**也是一行**（空行）。
-     * 所以 3 行正文 + 收尾换行 = 4 行，max=3 时要藏 1 行。
-     *
-     * <p>这条用例存在的意义是**把口径钉死**：另一种同样说得通的定义（"结尾换行不算行"）
-     * 会算出 0，两种都能自圆其说，但只有一种与 `DiffLines` 画出来的行数对得上 ——
-     * 不对上就会变成"提示说还有 1 行，点开却什么都没多出来"。
-     */
+    /** 工具输出几乎总以换行收尾，而按 `split` 的口径那个尾巴**也是一行**（空行） */
     @Test
     fun `收尾的换行按空行计数`() {
         assertEquals(4, renderedLines("l1\nl2\nl3\n"))

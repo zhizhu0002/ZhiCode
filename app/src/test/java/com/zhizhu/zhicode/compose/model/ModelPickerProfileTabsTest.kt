@@ -5,15 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 模型面板里 API 切换 tab 栏的下标与可见性。
- *
- * 这两样以前会内联在组合函数里（测不到），而它们都有真会出错的边界：
- *
- * - `indexOfFirst` 找不到时返回 **-1**。把 -1 传给 Miuix 的 `TabRow` 不会有任何 tab
- *   被选中，界面上看起来就是"控件坏了"，而不是"数据不对"。
- * - tab 栏只有**一条**记录时是死控件（点了不会切到任何地方），必须不画。
- */
+/** 模型面板里 API 切换 tab 栏的下标与可见性 */
 class ModelPickerProfileTabsTest {
 
     private fun picker(

@@ -54,6 +54,9 @@ import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
+import com.zhizhu.zhicode.compose.ui.effects.PageBlurBar
+import com.zhizhu.zhicode.compose.ui.effects.rememberPageBlurBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.zhizhu.zhicode.compose.ui.settings.SettingsChoice
 import com.zhizhu.zhicode.compose.ui.settings.rememberAgentActivitySettings
@@ -101,15 +104,19 @@ fun SettingsPage(
     ) { androidx.compose.foundation.lazy.LazyListState() }
     val topAppBarScrollBehavior = MiuixScrollBehavior()
     var brandDialogOpen by remember { mutableStateOf(false) }
+    // 顶栏模糊：正文录进背板，顶栏取样。列表滚到顶栏下面才需要真的采样。
+    val settingsBackdrop = rememberPageBlurBackdrop()
+    val settingsBlurActive = settingsBackdrop != null && listState.firstVisibleItemIndex > 0
 
     Scaffold(
         topBar = {
             // rikkahub 用 LargeFlexibleTopAppBar（大标题 + 滚动折叠）；
+            PageBlurBar(backdrop = settingsBackdrop, blurActive = settingsBlurActive) {
             TopAppBar(
                 title = "设置",
                 largeTitle = "设置",
                 scrollBehavior = topAppBarScrollBehavior,
-                color = scheme.surface,
+                color = if (settingsBlurActive) Color.Transparent else scheme.surface,
                 navigationIcon = {
                     // 官方 BackNavigationIcon 同款：原生 IconButton + 左箭头。
                     // 字形走 ZhiIcons（Material Symbols），与整页其余图标同源。
@@ -122,9 +129,13 @@ fun SettingsPage(
                     }
                 },
             )
+            }
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .then(if (settingsBackdrop != null) Modifier.layerBackdrop(settingsBackdrop) else Modifier),
+        ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier

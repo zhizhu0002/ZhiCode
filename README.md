@@ -9,7 +9,7 @@
 ![Android 7.0+ · arm64-v8a][android-badge]
 ![Kotlin][kotlin-badge]
 [![Android Build][build-badge]][build]
-[![MIT License][license-badge]](LICENSE)
+[![Apache-2.0 License][license-badge]](LICENSE)
 ![快速迭代中][status-badge]
 
 [下载 APK][releases] · [快速开始](#快速开始) · [从源码构建](#从源码构建) · [贡献指南](CONTRIBUTING.md)
@@ -76,7 +76,7 @@ Agent 可以执行命令并修改工作区文件，请在批准前检查操作�
 
 ## 许可
 
-ZhiCode 自有代码采用 [MIT 许可](LICENSE)。APK 还包含各自授权的第三方组件。分发时请随附 [LICENSE](LICENSE)、[NOTICE](NOTICE) 和 [第三方许可文本](THIRD-PARTY-LICENSES)，并按 NOTICE 核对组件的署名和源码提供要求。
+ZhiCode 自有代码采用 [Apache-2.0 许可](LICENSE)。分发时请随附 [LICENSE](LICENSE)、[NOTICE](NOTICE) 和 [第三方许可文本](THIRD-PARTY-LICENSES)，并按 NOTICE 核对组件的署名和源码提供要求。修改过的文件需保留原版权声明并注明改动。
 
 ## 第三方开源项目
 
@@ -93,7 +93,7 @@ ZhiCode 自有代码采用 [MIT 许可](LICENSE)。APK 还包含各自授权的�
 [android-badge]: https://img.shields.io/badge/Android-7.0%2B%20%7C%20arm64--v8a-3DDC84?logo=android&logoColor=white
 [kotlin-badge]: https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white
 [build-badge]: https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml/badge.svg?branch=main
-[license-badge]: https://img.shields.io/badge/License-MIT-yellow
+[license-badge]: https://img.shields.io/badge/License-Apache--2.0-blue
 [status-badge]: https://img.shields.io/badge/Status-Development-blue
 [build]: https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml
 [releases]: https://github.com/zhizhu0002/ZhiCode/releases

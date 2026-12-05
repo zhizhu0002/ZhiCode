@@ -57,26 +57,13 @@ interface ZhiPageSet {
     /** 落盘用的稳定 id。**改名等于让老用户的选择失效**。 */
     val id: String
 
-    /**
-     * 是否 Material 3 Expressive 组。
-     *
-     * 有些共享文件（例如 `composer/ComposerPickers.kt`）内部按皮肤分叉，
-     * 但它们住在 `skin/miuix/` 下 —— 直接 `import ...skin.m3e.Material3ExpressivePageSet`
-     * 会造出 `miuix → m3e` 的反向依赖，与「M3E 建立在 Miuix 之上」的层次相反。
-     *
-     * 所以判据改成这个布尔：字符串常量在 `ui/pages`，两边都能引，且依赖保持单向。
-     */
+    /** 是否 Material 3 Expressive 组 */
     val isM3e: Boolean get() = id == M3E_PAGE_SET_ID
 
     /** 设置页里显示的名字。 */
     val name: String
 
-    /**
-     * 共享内容区（对话流、输入器）里卡片的圆角。
-     *
-     * 这些区域各页面组共用同一份实现，读不到各自的形状表，所以由页面组给值：
-     * 默认取 [ZhiRadius.card]，M3E 组覆写为 28dp。
-     */
+    /** 共享内容区（对话流、输入器）里卡片的圆角 */
     val cardCorner: Dp get() = ZhiRadius.card
 
     /** 共享内容区里卡片内部小块（代码块、diff、详情框）的圆角。 */
@@ -552,14 +539,7 @@ object MiuixPageSet : ZhiPageSet {
     override val name: String = "Miuix（默认）"
 }
 
-/**
- * 页面组 id 常量。
- *
- * 这些字符串会落盘（`ThemeSettings.pageSetId`），所以**不能随便改** ——
- * 改了会让老用户的选择读不到，回落到默认组。集中在这里是为了让
- * 「谁在按字符串分派」一眼可见：以前 `OverlayHost` / `AppScaffold` 各自
- * 写死 `"m3_expressive"`，改一处漏一处不会有编译错误。
- */
+/** 页面组 id 常量 */
 const val MIUIX_PAGE_SET_ID: String = "miuix"
 
 /** 见 [MIUIX_PAGE_SET_ID] 的说明。 */

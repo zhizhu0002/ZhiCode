@@ -8,20 +8,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 
-/**
- * [FileTree.deleteRecursive] 的回归测试。
- *
- * 这一格对应真机上真实发生过的事故：内置 Termux 已经装好、能正常用，但再点一次初始化就
- * 永远失败，报 `Cannot create staging prefix: …/usr-staging`。原因是暂存目录里
- * `Os.symlink` 建出的悬空链接从未被删过（`File.exists()` 跟随链接，悬空即 false），
- * 父目录因此永远非空，`mkdirs()` 于是返回 false，错误被报成「建不出来」。
- *
- * <h3>这里测了什么、没测什么</h3>
- * 测了：递归、跳过规则、「不跟随符号链接」这三条**共用代码** —— 单测在 JVM 上跑，
- * 用 NIO 的 `NOFOLLOW_LINKS` 当判定（JVM 有真实的符号链接，所以这不是桩测试）。
- * 没测：[FileTree.ANDROID_KIND] 那一支（`Os.lstat`）在 JVM 上执行不到，
- * 它的「不跟随」语义靠的是 lstat 本身，而不是这段代码。
- */
+/** [FileTree.deleteRecursive] 的回归测试 */
 class FileTreeTest {
 
     /** JVM 上的判定：与真机的 `Os.lstat` 同语义（都不跟随链接）。 */

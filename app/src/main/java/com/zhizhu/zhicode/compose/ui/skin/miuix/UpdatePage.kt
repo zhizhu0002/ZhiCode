@@ -68,14 +68,7 @@ fun UpdatePage(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
-    /**
-     * 一次性提示的出口。
-     *
-     * 以前这里直接 `Toast.makeText(...).show()` —— UI-SPEC.md 明确禁止：
-     * Toast 不受应用主题控制、会被系统排在应用之上、还会遮住正在看的界面。
-     * 现在走 `viewModel::showMessage`，由整页底部的 [PageFeedbackSlot] 画
-     * （与设置页、OOBE 同一个通道）。
-     */
+    /** 一次性提示的出口 */
     onNotice: (String) -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme

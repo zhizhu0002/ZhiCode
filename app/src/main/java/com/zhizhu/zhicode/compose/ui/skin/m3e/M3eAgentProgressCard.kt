@@ -28,33 +28,11 @@ import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.core.contentDescription
 
-/**
- * M3E 形态的 Agent 进度卡。
- *
- * 与 Miuix 版的差别不只是配色，而是**组件语义**：
- *
- * | 项 | Miuix 版 | M3E 版（这里） |
- * | --- | --- | --- |
- * | 容器 | `Card(cornerRadius = token)` | `Surface(shape = shapes.large)` |
- * | 按压反馈 | `PressFeedbackType.Sink` | `Surface(onClick)` 自带 `ripple` + 状态层 |
- * | 进度 | 自绘 `ZhiUsageBar` | `LinearWavyProgressIndicator`（M3E 的波形语义） |
- * | 运行中指示 | `InfiniteProgressIndicator` | `CircularWavyProgressIndicator` |
- * | 字阶 | `MiuixTheme.textStyles` | `MaterialTheme.typography`（零覆盖） |
- * | 圆角 | `ZhiRadius` / page-set token | `MaterialTheme.shapes` |
- * | 动效 | `ZhiMotion.progressSpec` | `MaterialTheme.motionScheme.slowEffectsSpec()` |
- *
- * 数值一律走 `M3eDimens` 档位（间距 2/4/6/8/12/16，图标 16/18/20/24/28/32/36/40），
- * 不再出现 Miuix 版里 13dp / 14dp 这类无来源的尺寸。
- */
+/** M3E 形态的 Agent 进度卡 */
 
 // ---------------------------------------------------------------- 任务窗口
 
-/**
- * 截取要显示的任务窗口。
- *
- * 从**第一条未完成**的任务开始取 [max] 条 —— 用户关心的是「现在做到哪了」，
- * 而不是「最开始两条」。全部完成时退化为最后 [max] 条。
- */
+/** 截取要显示的任务窗口 */
 internal fun List<AgentTask>.currentWindow(max: Int): List<AgentTask> {
     if (max <= 0) return emptyList()
     if (size <= max) return this
@@ -65,12 +43,7 @@ internal fun List<AgentTask>.currentWindow(max: Int): List<AgentTask> {
 
 // ---------------------------------------------------------------- 卡片
 
-/**
- * Agent 进度卡。
- *
- * [embedded] 为真时表示外层已经有悬浮外壳（`FloatingBottomShell` / `Surface`），
- * 本卡不再画自己的底板 —— 嵌套两层 `Surface` 会在按压时叠出两层状态层，视觉发灰。
- */
+/** Agent 进度卡 */
 @Composable
 internal fun M3eAgentProgressCard(
     status: String,
@@ -227,11 +200,7 @@ private fun M3eAgentProgressBody(
 /** 状态指示器的默认边长。落 16dp 档 —— M3E 图标档位里最小的一档，不再用 13dp。 */
 private val TaskStatusSize = 16.dp
 
-/**
- * 任务状态指示器，任务卡与任务详情面板共用。
- *
- * [size] 只在需要与相邻字形对齐时覆盖，且必须落在档位上（16/18/20/24/…）。
- */
+/** 任务状态指示器，任务卡与任务详情面板共用 */
 @Composable
 internal fun M3eTaskStatusIndicator(state: TaskState, size: Dp = TaskStatusSize) {
     val scheme = MaterialTheme.colorScheme

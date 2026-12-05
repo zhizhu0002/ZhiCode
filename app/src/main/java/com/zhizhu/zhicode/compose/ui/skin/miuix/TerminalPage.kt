@@ -211,9 +211,7 @@ private fun RealTerminalPane(
                 },
             )
 
-            // 一次性提示（复制选区、唤醒锁开关）。以前走 `toast(...)` ——
-            // UI-SPEC.md 禁止 Toast：它不受主题控制、会被系统排在应用之上，
-            // 而终端是「键盘常驻」的场景，被遮住的就是正在看的那几行。
+            // 一次性提示（复制选区、唤醒锁开关）
             AnimatedVisibility(
                 visible = terminalNotice != null,
                 enter = fadeIn(ZhiMotion.fadeInSpec) + expandVertically(ZhiMotion.sizeSpec),

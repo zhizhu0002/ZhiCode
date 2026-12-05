@@ -6,15 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 工具操作菜单的决策表与耗时取值。
- *
- * 这两件事以前散在界面与 ViewModel 里，于是出了两个真问题：
- *   1. 单个工具的 `⋯` 打开的是整组的菜单（回调里拿不到行号）；
- *   2. 菜单里混进了 `已全部完成` / `执行中` 这种**状态文字**，点了什么都不发生。
- *
- * 抽成纯函数之后它们可以被逐条钉住 —— 界面只负责把 toolId 传下来。
- */
+/** 工具操作菜单的决策表与耗时取值 */
 class ToolActionsTest {
 
     private fun flags(
@@ -35,10 +27,7 @@ class ToolActionsTest {
 
     // ------------------------------------------------------------ 判据构造
 
-    /**
-     * 界面与 ViewModel **共用**这一份映射（`ToolActions.flags`）：
-     * 界面拿它渲染菜单，VM 之外的调用点不再各自判一次"有没有 diff"。
-     */
+    /** 界面与 ViewModel 共用 ToolActions.flags 这一份映射 */
     @Test
     fun theFlagsMappingIsSharedByTheUiAndNobodyReimplementsIt() {
         val command = ToolActions.flags(

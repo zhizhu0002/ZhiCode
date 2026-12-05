@@ -4,12 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * 「重试上一问」的定位。
- *
- * 这条逻辑以前是"取整条对话最后一条用户消息"，于是对**旧**回复点重试会重发最新那个
- * 问题 —— 纯逻辑错误，肉眼看界面基本发现不了。这里逐条钉住。
- */
+/** 「重试上一问」的定位 */
 class ChatNavigationTest {
     @Test
     fun sessionConstructionBlocksSendingWithoutDiscardingTheDraft() {

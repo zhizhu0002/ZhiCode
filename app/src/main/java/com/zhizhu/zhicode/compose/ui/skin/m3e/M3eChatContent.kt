@@ -68,10 +68,7 @@ private val M3eFloatingBottomGap = 8.dp
 /** 实测值到手之前的兜底下限。 */
 private val M3eMinFloatingInset = 72.dp
 
-/**
- * M3E 对话区：列表外壳使用共享的 [ConversationList]，卡片层使用 [M3eChatCards]，
- * 输入器使用独立的 [M3eComposer]，完全不依赖 `skin/miuix` 包。
- */
+/** M3E 对话区：共享列表外壳 + M3eChatCards + M3eComposer */
 @Composable
 internal fun M3eChatContent(
     state: WorkspaceUiState,
@@ -255,13 +252,7 @@ internal fun M3eChatContent(
     }
 }
 
-/**
- * 悬浮的任务进度卡。
- *
- * 只负责「套外壳」：把外壳的圆角/模糊/内缩交给 [FloatingBottomShell]，
- * 内容交给 [M3eAgentProgressCard] —— 后者与 Miuix 版是**两套独立实现**，
- * 组件、字阶、圆角、动效来源全都不同（见它的 KDoc 对照表）。
- */
+/** 悬浮的任务进度卡 */
 @Composable
 private fun M3eAgentStatusCard(
     status: String,

@@ -106,33 +106,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
-/**
- * M3E 输入器。
- *
- * 与 `skin/miuix/composer/Composer.kt`（759 行）是**两套独立实现**，不是同一份
- * 代码换色：
- *
- * | 项 | Miuix | M3E（这里） |
- * | --- | --- | --- |
- * | 外壳 | `FloatingToolbar` + `ZhiSquircle` | `Surface(shape = shapes.extraLargeIncreased)` |
- * | 输入框 | `ZhiTextField` + `TextFieldDefaults.textFieldColors` | `OutlinedTextField` + `TextFieldDefaults.colors` |
- * | 动作键 | `ZhiFilledIconButton(square = true)` | `M3eIconActionButton`（圆角矩形，`shapes.large`） |
- * | 模型/供应商 chip | `ZhiSmallPill`（Miuix 胶囊） | `M3ePickerChip`（`AssistChip` 语义，`shapes.small`） |
- * | `+` 菜单 | `ZhiIconDropdownMenu` | `DropdownMenu` + `IconButton` |
- * | 附件卡 | `Card(cornerRadius = innerCorner)` | `Surface(shape = shapes.medium)` |
- * | 上下文对话框 | `OverlayDialog` + `DialogShell` | `AlertDialog` |
- * | 拖动/按压 | `SinkFeedback`（控件自带） | `Surface(onClick)` 状态层 |
- * | 字阶 | `MiuixTheme.textStyles` | `MaterialTheme.typography`（零覆盖） |
- * | 动效 | `ZhiMotion.*Spec` | `motionScheme.*SpatialSpec()`（尺寸）/ `*EffectsSpec()`（透明度） |
- *
- * **复用的是选择器**：`PermissionModePicker` / `ComposerPickerAnchor` /
- * `ModelThinkingPopupMenu` / `ProviderPopupMenu` / `formatContextPercentLabel`
- * 在 `ComposerPickers.kt` 里本来就按 `LocalZhiPageSet` 分叉，M3E 分支用的是
- * `DropdownMenuPopup` + `MenuDefaults`（M3 组件），所以直接调即可 ——
- * 它们已经是「一套逻辑、两个分支」，再抄一份会变成「四份」。
- *
- * 数值纪律：间距 2/4/6/8/12/16(+24/32/40/48)，图标 16/18/20/24/28/32/36/40。
- */
+/** M3E 输入器 */
 
 // ---------------------------------------------------------------- 尺寸档位
 
@@ -566,12 +540,7 @@ internal fun M3eComposer(
 }
 
 
-/**
- * `/` 与 `@` 的查询触发。
- *
- * 单独抽出来是因为它有 60ms 防抖 + `distinctUntilChanged`，与 Miuix 版逐字相同 ——
- * 复制一遍只会让两边的手感慢慢走偏。
- */
+/** `/` 与 `@` 的查询触发 */
 @Composable
 private fun LaunchedEffectOnComposerText(
     textState: ComposerTextState,
@@ -602,12 +571,7 @@ private fun LaunchedEffectOnComposerText(
     }
 }
 
-/**
- * 输入器外壳。
- *
- * 与 Miuix 的 `FloatingBottomShell` 同责（横向内缩 + 圆角 + 玻璃），但形状来源不同：
- * M3E 用 `shapes.extraLargeIncreased`（32dp）—— 它是 M3 里「全宽浮层」的档位。
- */
+/** 输入器外壳 */
 @Composable
 private fun M3eComposerShell(
     wide: Boolean,
@@ -644,12 +608,7 @@ private fun M3eFloatingHorizontalInset(wide: Boolean): Dp =
 
 // ---------------------------------------------------------------- 动作键
 
-/**
- * 底排的图标动作键。
- *
- * M3E 的存在状态是「**圆角矩形** + tonal 容器」，不是 Miuix 的方角方块：
- * 形状走 `shapes.large`（16dp），按下时由 `Surface(onClick)` 的状态层表达。
- */
+/** 底排的图标动作键 */
 @Composable
 private fun M3eIconActionButton(
     painter: androidx.compose.ui.graphics.painter.Painter,
@@ -870,9 +829,7 @@ private fun M3eAttachMenu(items: List<ZhiMenuItem>) {
         ) {
             items.forEach { item ->
                 DropdownMenuItem(
-                    // 标题 + 说明放在同一个 slot 里：非 expressive 的 DropdownMenuItem
-                    // 没有 supportingText 参数，而 expressive 重载要求显式给 shape ——
-                    // 这里只有三行菜单，没必要为此引入 MenuDefaults 的分组形状。
+                    // 标题 + 说明放在同一个 slot 里：非 expressive 的 DropdownMenuItem 没有 supportin…
                     text = {
                         Column {
                             Text(item.text, style = MaterialTheme.typography.bodyMedium)
@@ -951,10 +908,7 @@ private fun M3eContextUsageRingBadge(
     }
 }
 
-/**
- * 上下文占用对话框。M3E 用 `AlertDialog` + 线性进度条，不用环 ——
- * 对话框里有足够宽度表达比例，环在 16dp 之外没有额外信息量。
- */
+/** 上下文占用对话框 */
 @Composable
 private fun M3eContextDetailsDialog(
     show: Boolean,
@@ -1199,12 +1153,7 @@ private fun M3eFilePalette(
     }
 }
 
-/**
- * 输入器上方那三块面板（排队 / 斜杠 / 文件引用）的共用外壳。
- *
- * 抽出来是为了让三者的圆角、底色、内边距不会各走各的 ——
- * 它们在同一个位置上轮换出现，观感必须一致。
- */
+/** 输入器上方那三块面板（排队 / 斜杠 / 文件引用）的共用外壳 */
 @Composable
 private fun M3ePanelSurface(
     modifier: Modifier = Modifier,

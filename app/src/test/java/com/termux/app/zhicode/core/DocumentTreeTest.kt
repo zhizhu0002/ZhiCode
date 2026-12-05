@@ -13,19 +13,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
 
-/**
- * 文档 ID ↔ 路径映射与边界校验的判定表。
- *
- * ### 为什么每一条都值得写
- *
- * 这一段是「把 HOME 发布给文件管理器」里唯一会算错的部分，而它出错的表现
- * **全都不可诊断**：文件管理器里某一项打不开、新建报「操作失败」，
- * 或者最糟的一种 —— 越界成功了（照常读写）而没有任何人发现。
- *
- * 尤其要守的是 [DocumentTree.canonicalUnderRoot]：HOME 里就有
- * `storage/shared -> /storage/emulated/0` 这种链接，它的路径里没有 `..`、
- * 也不是私有目录名，逐段黑名单完全拦不住，只有规范化之后才看得出它指到了外面。
- */
+/** 文档 ID ↔ 路径映射与边界校验的判定表 */
 class DocumentTreeTest {
 
     @get:Rule
@@ -87,14 +75,7 @@ class DocumentTreeTest {
         }
     }
 
-    /**
-     * ⚠️ 名字里**含** `..` 不等于路径穿越。
-     *
-     * 这条是刻意的判据选择：用 `relative.contains("..")` 判断的话，
-     * 一个叫 `a..b.txt` 的合法文件会被拒 —— 而我们自己生成的 ID 正是
-     * `debian/a..b.txt`，于是它**转不回来**，表现是文件管理器里这个文件打不开。
-     * 所以判据是「整段就是 `..`」，不是「包含 `..`」。
-     */
+    /** ⚠️ 名字里**含** `..` 不等于路径穿越 */
     @Test
     fun namesContainingDotsAreNotPathTraversal() {
         listOf("a..b.txt", "..x", "x..", "a...b", "...").forEach { name ->
@@ -125,13 +106,7 @@ class DocumentTreeTest {
 
     // ---- 越界：本节是重点 -----------------------------------------------
 
-    /**
-     * ⚠️ 符号链接必须被规范化检查拦住。
-     *
-     * HOME 里就有 `storage/shared -> /storage/emulated/0`。那条链接的路径里
-     * **没有 `..`**、也不是私有目录名 —— 逐段黑名单完全拦不住，
-     * 只有 `getCanonicalPath()` 会告诉你它指到了私有目录之外。
-     */
+    /** ⚠️ 符号链接必须被规范化检查拦住 */
     @Test
     fun symlinkEscapingHomeIsRejected() {
         val outside = tmp.newFolder("outside")
@@ -164,12 +139,7 @@ class DocumentTreeTest {
         }
     }
 
-    /**
-     * 前缀比较必须补分隔符。
-     *
-     * 只写 `startsWith(rootPath)` 会让 `/…/home-evil` 被误判成在 `/…/home` 之内
-     * —— 它们是同一前缀下的两个不同目录。
-     */
+    /** 前缀比较必须补分隔符 */
     @Test
     fun siblingWithSamePrefixIsNotInside() {
         val sibling = File(home.parentFile, home.name + "-evil")
@@ -203,12 +173,7 @@ class DocumentTreeTest {
         assertEquals(".bashrc", DocumentTree.safeName(".bashrc"))
     }
 
-    /**
-     * 非法名字必须被拒。
-     *
-     * 带 `/` 的名字会写到**别的目录**去，而用户在原来的位置找不到时
-     * 只会以为「操作失败」。
-     */
+    /** 非法名字必须被拒 */
     @Test
     fun pathSeparatorsAndDotNamesAreRejected() {
         listOf(
@@ -226,13 +191,7 @@ class DocumentTreeTest {
         }
     }
 
-    /**
-     * 名字规则必须与 [FileOps] 的一致 —— 两边写的是**同一个目录**，
-     * 口径不同的结果是"一边能建、另一边打不开"。
-     *
-     * 这条当初确实抓到过一次：`FileOps` 拒绝首尾空格，而 `DocumentTree`
-     * 在静默 trim（于是 `" ok "` 在文件管理器里会被建成 `"ok"`）。
-     */
+    /** 名字规则必须与 [FileOps] 的一致 —— 两边写的是**同一个目录**， 口径不同的结果是"一边能建、另一边打不开" */
     @Test
     fun nameRulesAgreeWithFileOps() {
         val samples = listOf(
@@ -252,12 +211,7 @@ class DocumentTreeTest {
 
     // ---- 删除不跟符号链接 -----------------------------------------------
 
-    /**
-     * ⚠️ 删符号链接不能跟进去。
-     *
-     * HOME 里的 `storage/shared` 指着整块内部存储 —— 跟着链接递归删，
-     * 等于把用户的照片、下载、所有应用数据一起删掉。
-     */
+    /** ⚠️ 删符号链接不能跟进去 */
     @Test
     fun deleteTreeDoesNotFollowSymlinks() {
         val outside = tmp.newFolder("outside")
