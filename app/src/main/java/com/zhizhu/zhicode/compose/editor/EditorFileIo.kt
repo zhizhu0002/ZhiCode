@@ -24,13 +24,14 @@ internal object EditorFileIo {
         val charsetName: String,
         val writable: Boolean,
         val contentHash: ByteArray,
+        val target: File,
     )
 
     /** 读盘失败（文件不存在 / 是二进制 / 太大 / 权限不足）。消息是直接给用户看的中文。 */
     internal class Failure(message: String) : Exception(message)
 
     internal fun load(path: String, forceCharset: String? = null): Loaded {
-        val file = File(path)
+        val file = File(path).canonicalFile
         if (!file.isFile) throw Failure("文件不存在或不可读：$path")
         val size = runCatching { file.length() }.getOrDefault(-1L)
         if (size < 0) throw Failure("无法读取文件大小：$path")
@@ -47,12 +48,15 @@ internal object EditorFileIo {
             ?: detectCharset(bytes)
         val text = decodeNonBinaryText(bytes, charset)
             ?: throw Failure("这是二进制文件（$size 字节），不能用文本编辑器打开")
-        return Loaded(Content(text), charset.name(), file.canWrite(), contentHash(bytes))
+        return Loaded(Content(text), charset.name(), file.canWrite(), contentHash(bytes), file)
     }
 
     internal data class Saved(val contentHash: ByteArray?, val error: String?)
 
-    internal fun saveChecked(path: String, text: String, charsetName: String, expectedHash: ByteArray): Saved {
+    internal fun saveChecked(path: String, text: String, charsetName: String, expectedHash: ByteArray, target: File): Saved {
+        if (runCatching { File(path).canonicalFile }.getOrNull() != target) {
+            return Saved(null, "文件路径已指向其他位置，当前编辑内容已保留")
+        }
         val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(StandardCharsets.UTF_8)
         val bytes = try {
             val encoded = charset.newEncoder().encode(CharBuffer.wrap(text))
@@ -60,7 +64,7 @@ internal object EditorFileIo {
         } catch (_: CharacterCodingException) {
             return Saved(null, "内容含有 ${charset.name()} 无法编码的字符，请使用可表示这些字符的编码")
         }
-        val error = FileOps.writeBytes(File(path), bytes, expectedHash)
+        val error = FileOps.writeBytes(target, bytes, expectedHash)
         return Saved(if (error == null) contentHash(bytes) else null, error)
     }
 

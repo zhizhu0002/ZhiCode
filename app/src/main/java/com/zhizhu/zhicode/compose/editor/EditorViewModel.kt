@@ -52,6 +52,7 @@ class EditorViewModel : ViewModel {
     private var editVersion = 0
     private var loadVersion = 0L
     private var loadedContentHash: ByteArray? = null
+    private var loadedTarget: File? = null
 
     /** 至少成功保存过一次。Activity 用它决定 `finish()` 时回给主界面 RESULT_OK。 */
     var savedAtLeastOnce: Boolean = false
@@ -63,6 +64,7 @@ class EditorViewModel : ViewModel {
     fun load(path: String, forceCharset: String? = null) {
         val version = ++loadVersion
         loadedContentHash = null
+        loadedTarget = null
         val name = runCatching { File(path).name }.getOrDefault(path)
         _state.update {
             it.copy(
@@ -87,6 +89,7 @@ class EditorViewModel : ViewModel {
                     onSuccess = { loaded ->
                         editVersion = 0
                         loadedContentHash = loaded.contentHash
+                        loadedTarget = loaded.target
                         current.copy(
                             loading = false,
                             content = loaded.content,
@@ -131,6 +134,7 @@ class EditorViewModel : ViewModel {
         if (current.saving) return
         val content = current.content ?: return onDone(false)
         val expectedHash = loadedContentHash ?: return onDone(false)
+        val target = loadedTarget ?: return onDone(false)
         val path = current.path
         val charsetName = current.charsetName
         // 导出一次字符串就够：真正写盘在 IO 线程，编辑器那边继续可写。
@@ -141,7 +145,7 @@ class EditorViewModel : ViewModel {
         _state.update { it.copy(saving = true, saveError = null, notice = null) }
         saveJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                EditorFileIo.saveChecked(path, payload, charsetName, expectedHash)
+                EditorFileIo.saveChecked(path, payload, charsetName, expectedHash, target)
             }
             val error = result.error
             // 保存期间用户可能已经把文件关了/换了一个：过期的结果只用来关掉 saving。

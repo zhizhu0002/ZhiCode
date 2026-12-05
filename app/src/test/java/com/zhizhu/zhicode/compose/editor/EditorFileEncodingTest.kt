@@ -22,7 +22,7 @@ class EditorFileEncodingTest {
 
         assertEquals("UTF-16LE", opened.charsetName)
         assertEquals("echo 你好", opened.content.toString().removePrefix("\uFEFF"))
-        val saved = EditorFileIo.saveChecked(file.path, opened.content.toString(), opened.charsetName, opened.contentHash)
+        val saved = EditorFileIo.saveChecked(file.path, opened.content.toString(), opened.charsetName, opened.contentHash, opened.target)
         assertEquals(null, saved.error)
         assertEquals("\uFEFFecho 你好", file.readBytes().toString(Charsets.UTF_16LE))
         assertEquals("echo 你好", FileBrowser.read(file.path).content.removePrefix("\uFEFF"))
@@ -37,12 +37,12 @@ class EditorFileEncodingTest {
         val opened = EditorFileIo.load(file.path, "GBK")
         val draft = "$original🧪"
 
-        val rejected = EditorFileIo.saveChecked(file.path, draft, opened.charsetName, opened.contentHash)
+        val rejected = EditorFileIo.saveChecked(file.path, draft, opened.charsetName, opened.contentHash, opened.target)
 
         assertNotNull(rejected.error)
         assertEquals(null, rejected.contentHash)
         assertArrayEquals(original.toByteArray(gbk), file.readBytes())
-        val saved = EditorFileIo.saveChecked(file.path, "更新\n", opened.charsetName, opened.contentHash)
+        val saved = EditorFileIo.saveChecked(file.path, "更新\n", opened.charsetName, opened.contentHash, opened.target)
         assertEquals(null, saved.error)
         assertEquals("更新\n", file.readText(gbk))
     }
