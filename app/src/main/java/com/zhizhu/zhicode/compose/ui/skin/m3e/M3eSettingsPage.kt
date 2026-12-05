@@ -34,6 +34,8 @@ import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MAX
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MIN
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
+import com.zhizhu.zhicode.compose.model.MAX_CONCURRENT_SUBAGENTS
+import com.zhizhu.zhicode.compose.model.MIN_CONCURRENT_SUBAGENTS
 import com.zhizhu.zhicode.compose.model.PermissionMode
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.WEB_RESULTS_MAX
@@ -181,12 +183,17 @@ fun M3eSettingsPage(
                 M3eSectionHeader("Agent 与安全")
                 val agentCount = if (!activitySettings.enabled) 7 else if (openFluidCloudSettings == null) 8 else 9
                 M3eSegmentedColumn {
-                    M3eNavigationRow(
+                    M3eIntDialogRow(
                         index = 0,
                         count = agentCount,
-                        title = "子 Agent",
+                        title = "子 Agent 最大并发数",
+                        value = draft.maxConcurrentSubagents,
+                        min = MIN_CONCURRENT_SUBAGENTS,
+                        max = MAX_CONCURRENT_SUBAGENTS,
+                        parse = { it.trim().toIntOrNull() },
+                        onValueChange = { onChange(draft.copy(maxConcurrentSubagents = it)) },
+                        summary = "同时运行的子 Agent 上限（${MIN_CONCURRENT_SUBAGENTS}–${MAX_CONCURRENT_SUBAGENTS}）",
                         icon = ZhiIcons.tune,
-                        onClick = { onNavigate("subagents") },
                     )
                     M3eSwitchRow(
                         index = 1,

@@ -62,7 +62,6 @@ import com.zhizhu.zhicode.UbuntuMirrorSource
 import com.zhizhu.zhicode.TermuxTerminalPane
 import com.zhizhu.zhicode.compose.model.ActionBusy
 import com.zhizhu.zhicode.compose.model.AgentTask
-import com.zhizhu.zhicode.compose.model.SubagentActivity
 import com.zhizhu.zhicode.compose.model.AttachBrowserState
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ApiProfile
@@ -1764,10 +1763,6 @@ class WorkspaceViewModel(
         _state.update { it.copy(chatDisplayOpen = false) }
     }
 
-    fun closeSubagentSettings() {
-        _state.update { it.copy(subagentSettingsOpen = false) }
-    }
-
     /** 打开「关于」。 */
     fun openAbout() {
         _state.update { it.copy(aboutOpen = true, sidebarOpen = false) }
@@ -3291,13 +3286,6 @@ class WorkspaceViewModel(
 
     override fun onEngineTasksChanged(tasks: List<AgentTask>) {
         _state.update { it.copy(tasks = tasks) }
-    }
-
-    override fun onEngineSubagentUpdate(activity: SubagentActivity) {
-        val (item, _) = findItemAndTool(activity.toolCallId) ?: return
-        updateTranscriptItem(item.id, bumpRevision = true) { row ->
-            updateToolInItem(row, activity.toolCallId) { it.copy(subagent = activity) }
-        }
     }
 
     override fun onEngineProjectDirectoryChanged(directory: String) {
@@ -7992,7 +7980,7 @@ class WorkspaceViewModel(
         // 关页面前把去抖窗口里那次改动兑现：用户"在提示词里打完字就走"时，
         // 那一次改动还没到 [SettingsPersistDebounceMs] 就会被丢掉。
         flushSettings()
-        _state.update { it.copy(settingsDraft = null, settingsOpen = false, subagentSettingsOpen = false) }
+        _state.update { it.copy(settingsDraft = null, settingsOpen = false) }
     }
 
     /** 打开「UI 调试」整页（**仅 debug 构建**）。 */
@@ -8282,7 +8270,6 @@ class WorkspaceViewModel(
             "prompts" -> openPrompts()
             "theme" -> openThemePage()
             "chatDisplay" -> openChatDisplay()
-            "subagents" -> _state.update { it.copy(subagentSettingsOpen = true) }
             // 从设置页进来时设置页仍然开着，于是返回会先回到设置主页 ——
             // 这正是从设置里点进去的人期望的。
             "about" -> openAbout()

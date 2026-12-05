@@ -429,7 +429,7 @@ private fun ClaudeToolRow(
             .padding(vertical = 2.dp)
             .clipToBounds()
             .then(
-                if (activity.completed && activity.subagent?.running != true) Modifier.animateContentSize(animationSpec = ZhiMotion.sizeSpec)
+                if (activity.completed) Modifier.animateContentSize(animationSpec = ZhiMotion.sizeSpec)
                 else Modifier,
             ),
     ) {
@@ -439,7 +439,7 @@ private fun ClaudeToolRow(
                 .padding(start = 2.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ToolDot(activity = activity.subagent?.let { activity.copy(completed = !it.running, failed = it.status == "failed") } ?: activity)
+            ToolDot(activity = activity)
             Spacer(modifier = Modifier.width(8.dp))
             BasicText(
                 text = activity.displayName,
@@ -499,28 +499,6 @@ private fun ClaudeToolRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 15.dp, end = 4.dp, bottom = 2.dp),
             )
-        }
-
-        activity.subagent?.let { child ->
-            Column(modifier = Modifier.padding(start = 15.dp, top = 4.dp, bottom = 4.dp)) {
-                BasicText(
-                    text = "子 Agent · ${child.agent} · ${child.statusLabel} · ${formatElapsed(child.elapsedMs)}",
-                    style = TextStyle(color = if (child.status == "failed") ZhiColors.red() else tokens.primary,
-                        fontSize = tokens.labelSize, fontWeight = FontWeight.SemiBold),
-                )
-                if (child.model.isNotBlank()) BasicText(text = child.model,
-                    style = TextStyle(color = tokens.onSurfaceVariant, fontSize = tokens.captionSize), maxLines = 2)
-                if (child.task.isNotBlank()) BasicText(text = child.task,
-                    style = TextStyle(color = tokens.onSurfaceVariant, fontSize = tokens.labelSize),
-                    maxLines = if (activity.expanded) 8 else 2, overflow = TextOverflow.Ellipsis)
-                val detail = if (activity.expanded) listOf(child.progress, child.output).filter { it.isNotBlank() }.joinToString("\n\n")
-                    else child.progress.lineSequence().filter { it.isNotBlank() }.lastOrNull().orEmpty()
-                if (detail.isNotBlank()) TerminalWell(modifier = Modifier.padding(top = 4.dp)) {
-                    BasicText(text = detail, style = TextStyle(color = tokens.onSurfaceVariant,
-                        fontSize = tokens.captionSize, fontFamily = FontFamily.Monospace),
-                        maxLines = if (activity.expanded) 80 else 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
         }
 
         AnimatedContent(

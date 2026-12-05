@@ -51,7 +51,6 @@ internal object ToolText {
             "find" -> "查找文件"
             "ls", "list" -> "列出文件"
             "androidintent" -> "手机操作"
-            "subagent" -> "子 Agent"
             else -> name
         }
     }

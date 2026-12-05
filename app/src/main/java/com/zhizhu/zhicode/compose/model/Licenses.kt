@@ -92,15 +92,6 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
             "并叠加 APK 内置 Node.js v22.23.5（MIT）与 @earendil-works/pi-coding-agent ${RuntimeInstaller.PI_VERSION}（MIT），以独立子进程运行。",
     ),
     LicenseEntry(
-        name = "pi-subagents",
-        license = "MIT",
-        version = "0.90.0 · 按需安装",
-        group = "Agent 与工具",
-        author = "Nico Bailon",
-        homepage = "https://github.com/nicobailon/pi-subagents",
-        detail = "开启子 Agent 时按需安装，提供委派执行、工具进度与后台任务通知。",
-    ),
-    LicenseEntry(
         name = "XZ for Java (org.tukaani:xz)",
         license = "0BSD / Public Domain",
         version = "1.12",

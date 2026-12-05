@@ -9,20 +9,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class LocalBridgeLifecycleTest {
-    @Test
-    fun mainAndSubagentProvidersCanKeepDifferentBridgesActive() {
-        val stopped = mutableSetOf<String>()
-        fun entry(id: String) = object : LocalBridgeEntry<String, Unit> {
-            override val key = id
-            override fun ensureStarted(context: Unit) = LocalBridgeEndpoint(1234, "test")
-            override fun scheduleStop() { stopped.add(id) }
-            override fun stopNow() {}
-        }
-        val coordinator = LocalBridgeCoordinator(listOf(entry("workbuddy"), entry("trae"), entry("unused")))
-        assertEquals(setOf("workbuddy", "trae"), coordinator.reconcile(Unit, setOf("workbuddy", "trae")).keys)
-        assertEquals(setOf("unused"), stopped)
-    }
-
 
     private class FakeBridge(
         override var port: Int,

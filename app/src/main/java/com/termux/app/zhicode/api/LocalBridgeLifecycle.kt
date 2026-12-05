@@ -131,13 +131,9 @@ class LocalBridgeCoordinator<K, C>(
     private val entries: List<LocalBridgeEntry<K, C>>,
 ) {
     fun reconcile(context: C, activeKey: K?): Map<K, LocalBridgeEndpoint> {
-        return reconcile(context, setOfNotNull(activeKey))
-    }
-
-    fun reconcile(context: C, activeKeys: Set<K>): Map<K, LocalBridgeEndpoint> {
         val active = linkedMapOf<K, LocalBridgeEndpoint>()
         for (entry in entries) {
-            if (entry.key in activeKeys) {
+            if (entry.key == activeKey) {
                 active[entry.key] = entry.ensureStarted(context)
             } else {
                 entry.scheduleStop()

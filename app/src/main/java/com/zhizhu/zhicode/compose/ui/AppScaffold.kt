@@ -285,7 +285,6 @@ private fun ZhiCodeScreen(
                 live.memory != null -> viewModel.closeMemory()
                 live.themePageOpen -> viewModel.closeThemePage()
                 live.chatDisplayOpen -> viewModel.closeChatDisplay()
-                live.subagentSettingsOpen -> viewModel.closeSubagentSettings()
                 live.settingsOpen -> viewModel.closeSettings()
             }
         },
@@ -344,13 +343,6 @@ private fun ZhiCodeScreen(
         }
         entry<SettingsKey.ChatDisplay>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.ChatDisplay(theme = state.themeSettings, viewModel = viewModel)
-        }
-        entry<SettingsKey.Subagents>(swipeDismiss = swipeBack) {
-            com.zhizhu.zhicode.compose.ui.settings.SubagentSettingsPage(
-                draft = settingsUi,
-                onChange = viewModel::applySettingsDraft,
-                onBack = viewModel::closeSubagentSettings,
-            )
         }
         entry<SettingsKey.Prompts>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.Prompts(state = state, viewModel = viewModel)
@@ -412,7 +404,6 @@ internal fun buildAppBackStack(
             state.memory != null -> add(SettingsKey.Memory)
             state.themePageOpen -> add(SettingsKey.Theme)
             state.chatDisplayOpen -> add(SettingsKey.ChatDisplay)
-            state.settingsOpen && state.subagentSettingsOpen -> add(SettingsKey.Subagents)
         }
         if (state.promptsOpen) add(SettingsKey.Prompts)
     }
@@ -485,6 +476,5 @@ internal sealed interface SettingsKey : NavKey {
 
     /** 聊天显示（自定义字体 + 正文字号）。 */
     data object ChatDisplay : SettingsKey
-    data object Subagents : SettingsKey
 }
 
