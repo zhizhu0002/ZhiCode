@@ -30,6 +30,8 @@ internal object PiBridgeFiles {
         if (!File(rootfs, "bin/bash").exists()) return
 
         val assetBytes = context.assets.open(BRIDGE_ASSET).use { it.readBytes() }
+        val subagents = context.assets.open("pi/zhicode-subagents.mjs").use { it.readBytes() }
+        writeIfChanged(File(rootfs, "etc/zhicode/zhicode-subagents.mjs"), subagents)
         writeIfChanged(File(rootfs, "etc/zhicode/zhicode-bridge.ts"), assetBytes)
         removeLegacyCommands(rootfs)
     }

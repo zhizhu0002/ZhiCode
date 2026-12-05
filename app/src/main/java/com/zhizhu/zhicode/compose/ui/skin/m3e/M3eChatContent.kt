@@ -51,6 +51,8 @@ import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
 import com.zhizhu.zhicode.compose.ui.chat.ConversationList
 import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
+import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitor
+import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitorInset
 import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiColors
@@ -86,6 +88,7 @@ internal fun M3eChatContent(
     val mascotController = rememberSpiderMascotController()
     val mascotEndInset = if (themeSettings.floatingBar) (if (wide) 24.dp else 12.dp) else 0.dp
     val mascotTopInset = if (wide) 0.dp else TopBarInsetCompact
+    val subagentsActive = state.subagents.values.any { it.running }
     val mascotDark = ZhiColors.isDark()
 
     Box(modifier = modifier.fillMaxSize().observeSpiderActivity(mascotController, mascotEnabled)) {
@@ -125,7 +128,7 @@ internal fun M3eChatContent(
             suppressImeResize = liftByFullScreenOverlay,
             imeOpenGeneration = if (liftByFullScreenOverlay) 0 else imeMotion.openGeneration,
             composerFocused = composerFocused,
-            topInset = TopBarInsetCompact,
+            topInset = TopBarInsetCompact + (if (!wide && subagentsActive) SubagentMonitorInset else 0.dp),
             debugMode = state.debugAppMode,
             debugTasks = if (state.debugAppMode) state.tasks else emptyList(),
         )
@@ -141,6 +144,8 @@ internal fun M3eChatContent(
                 errorColor = MaterialTheme.colorScheme.error,
             )
         }
+
+        if (subagentsActive) SubagentMonitor(state.subagents, wide, glass, viewModel::openSubagent, Modifier.align(Alignment.TopCenter).padding(top = mascotTopInset))
 
         Column(
             modifier = Modifier

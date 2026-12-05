@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -149,6 +150,7 @@ public final class SessionStore {
         static final String TURN_CONFIG = "turn_config";
         /** 任务清单快照（引擎在每次任务变更时追加，见 `ZhiCodeEngine`）。 */
         static final String TASK_SNAPSHOT = "task_snapshot";
+        static final String SUBAGENT_ACTIVITY = "subagent_activity";
 
         private RowType() {}
     }
@@ -1206,6 +1208,27 @@ public final class SessionStore {
         return out;
     }
 
+    public static JSONArray readSubagentActivities(String sessionId) {
+        JSONArray out = new JSONArray();
+        if (isBlank(sessionId)) return out;
+        LinkedHashMap<String, JSONObject> latest = new LinkedHashMap<>();
+        try (Cursor cursor = SessionDatabase.get().db().query(SessionDatabase.TABLE_EVENTS,
+                new String[]{C_PAYLOAD, C_PAYLOAD_BLOB_REF},
+                C_SESSION_ID + " = ? AND " + C_ROW_TYPE + " = ?",
+                new String[]{sessionId, RowType.SUBAGENT_ACTIVITY}, null, null, C_SEQ + " ASC")) {
+            while (cursor.moveToNext()) {
+                JSONObject payload = decodePayload(cursor.getBlob(0), cursor.getString(1));
+                if (payload == null) continue;
+                String runId = payload.optString("runId");
+                if (!isBlank(runId)) latest.put(runId, payload);
+            }
+        } catch (Exception ignored) {
+            logIfOom(ignored);
+        }
+        for (JSONObject payload : latest.values()) out.put(payload);
+        return out;
+    }
+
     /**
      * 把一次会话的行按 seq 升序读出来。
      *
@@ -2028,7 +2051,8 @@ public final class SessionStore {
                                 origin, content, null),
                                 origin.isEmpty() || "human".equals(origin) ? firstHumanText(content) : "");
                     } else if ("tool_diff".equals(type) || "turn_elapsed".equals(type) || "turn_ttft".equals(type)
-                            || RowType.COMPACTION.equals(type) || RowType.TASK_SNAPSHOT.equals(type)) {
+                            || RowType.COMPACTION.equals(type) || RowType.TASK_SNAPSHOT.equals(type)
+                            || RowType.SUBAGENT_ACTIVITY.equals(type)) {
                         fork.enqueue(new PendingRow(false, type, timestamp, "", "", "", "", null,
                                 message.optJSONObject(Field.PAYLOAD)), "");
                     }

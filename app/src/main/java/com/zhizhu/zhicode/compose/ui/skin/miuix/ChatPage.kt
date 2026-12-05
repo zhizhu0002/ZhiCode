@@ -51,6 +51,8 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
+import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitor
+import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitorInset
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.AgentProgressCard
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
@@ -101,6 +103,7 @@ internal fun ChatPage(
     val mascotController = rememberSpiderMascotController()
     val mascotEndInset = if (themeSettings.floatingBar) floatingHorizontalInset(wide) else 0.dp
     val mascotTopInset = if (wide) 0.dp else TopBarInsetCompact
+    val subagentsActive = state.subagents.values.any { it.running }
     val mascotDark = ZhiColors.isDark()
 
     Box(modifier = modifier.fillMaxSize().observeSpiderActivity(mascotController, mascotEnabled)) {
@@ -149,7 +152,7 @@ internal fun ChatPage(
             imeOpenGeneration = if (liftByFullScreenOverlay) 0 else imeMotion.openGeneration,
             composerFocused = composerFocused,
             // 首条消息落在顶栏（含 Tab 行）下缘；列表全高，滚动时消息从顶栏 blur 下穿过
-            topInset = TopBarInsetCompact,
+            topInset = TopBarInsetCompact + (if (!wide && subagentsActive) SubagentMonitorInset else 0.dp),
             // 主体调试模式：在真实消息上就地显示类型/长度/工具计数 + Markdown 源码开关；
             // 并把每条消息的细节默认全展开、任务清单内联进对话流（见 ChatList 的同名参数）
             debugMode = state.debugAppMode,
@@ -168,6 +171,8 @@ internal fun ChatPage(
                 errorColor = ZhiColors.red(),
             )
         }
+
+        if (subagentsActive) SubagentMonitor(state.subagents, wide, glass, viewModel::openSubagent, Modifier.align(Alignment.TopCenter).padding(top = mascotTopInset))
 
         Column(
             modifier = Modifier

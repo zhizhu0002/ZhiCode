@@ -35,6 +35,7 @@ data class ToolActivity(
     val readRequests: Int = 0,
     /** Pi 正在流式生成工具参数（尚未进入执行）。 */
     val streamingArgs: Boolean = false,
+    val subagent: SubagentActivity? = null,
 )
 
 /** 对话步内部按真实事件序排列的内容块。 */
@@ -561,6 +562,10 @@ data class WorkspaceUiState(
     val sessions: List<SessionSummary> = emptyList(),
     val activeSessionId: String = "",
     val transcript: List<ChatItem> = emptyList(),
+    val subagents: Map<String, SubagentActivity> = emptyMap(),
+    /** 当前打开的子 Agent 会话页对应的卡片 runId。 */
+    val subagentOpenRun: String? = null,
+    val subagentView: SubagentView? = null,
     /** 对话流上面还有没有**没读进来**的更早内容。 */
     val transcriptHasOlder: Boolean = false,
     /** 上一页的上界：本页最早一行的 seq。翻页时用它，<= 0 表示没有更早的内容。 */
@@ -683,6 +688,7 @@ data class WorkspaceUiState(
     val themePageOpen: Boolean = false,
     /** 「聊天显示」页（自定义字体 + 正文字号）是否打开。 */
     val chatDisplayOpen: Boolean = false,
+    val subagentSettingsOpen: Boolean = false,
     /** 关于页 / 第三方许可页。 */
     val aboutOpen: Boolean = false,
     val licensesOpen: Boolean = false,

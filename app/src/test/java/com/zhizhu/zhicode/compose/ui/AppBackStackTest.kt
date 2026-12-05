@@ -8,9 +8,18 @@ import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.model.revealAgentConversation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AppBackStackTest {
+    @Test
+    fun subagentSettingsOpensUnderTheHubAndReturnsToIt() {
+        val settings = WorkspaceUiState(settingsOpen = true, oobeOpen = false)
+        val stack = buildAppBackStack(settings.copy(subagentSettingsOpen = true), oobeRequired = false).toMutableList()
+        assertEquals(listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.Subagents), stack)
+        reconcileBackStack(stack, buildAppBackStack(settings, oobeRequired = false))
+        assertEquals(listOf(AppKey.Workspace, SettingsKey.Hub), stack)
+    }
 
     @Test
     fun uiDebugKeepsItsActualBackDestination() {
@@ -82,5 +91,14 @@ class AppBackStackTest {
             assertEquals(question, conversation.choicePicker)
             assertEquals(permission, conversation.permissionRequest)
         }
+    }
+
+    @Test
+    fun subagentSessionSitsOnTheChatAndClosesWithIt() {
+        val chat = WorkspaceUiState(oobeOpen = false, subagentOpenRun = "pi_1")
+        assertEquals(listOf(AppKey.Workspace, AppKey.SubagentSession), buildAppBackStack(chat, oobeRequired = false))
+        val conversation = chat.revealAgentConversation()
+        assertEquals(listOf(AppKey.Workspace), buildAppBackStack(conversation, oobeRequired = false))
+        assertNull(conversation.subagentOpenRun)
     }
 }
