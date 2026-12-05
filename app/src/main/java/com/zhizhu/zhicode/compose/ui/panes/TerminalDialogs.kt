@@ -108,6 +108,7 @@ internal fun TerminalRenameDialog(
                 SecondaryButton(text = "取消", onClick = onDismiss)
                 PrimaryButton(
                     text = "重命名",
+                    enabled = draft.isNotBlank(),
                     onClick = { onConfirm(draft) },
                 )
             },

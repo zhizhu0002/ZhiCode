@@ -329,8 +329,7 @@ private fun RealTerminalPane(
         initial = state.sessions.getOrNull(renamingIndex)?.name ?: "",
         onDismiss = { renamingIndex = -1 },
         onConfirm = { name ->
-            pane.renameSession(renamingIndex, name)
-            renamingIndex = -1
+            if (pane.renameSession(renamingIndex, name)) renamingIndex = -1
         },
     )
 }
