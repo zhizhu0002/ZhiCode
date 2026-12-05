@@ -2,6 +2,7 @@ package com.zhizhu.zhicode.compose.data
 
 import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.AgentTask
+import com.zhizhu.zhicode.compose.model.SubagentActivity
 import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
@@ -340,6 +341,14 @@ internal object SessionReader {
                             }
                             recordEditedFile(existingIndex, updated)
                         }
+                    }
+                }
+                "subagent_activity" -> {
+                    val payload = row.optJSONObject("payload") ?: continue
+                    val activity = SubagentActivity.fromJson(payload) ?: continue
+                    val index = toolLocation[activity.toolCallId] ?: continue
+                    updateTool(index, activity.toolCallId) { tool ->
+                        tool.copy(subagent = if (activity.running) activity.copy(status = "unknown") else activity)
                     }
                 }
                 "turn_elapsed" -> {

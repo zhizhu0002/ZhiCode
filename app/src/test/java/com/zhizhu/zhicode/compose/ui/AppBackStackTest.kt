@@ -11,6 +11,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppBackStackTest {
+    @Test
+    fun subagentSettingsOpensUnderTheHubAndReturnsToIt() {
+        val settings = WorkspaceUiState(settingsOpen = true, oobeOpen = false)
+        val stack = buildAppBackStack(settings.copy(subagentSettingsOpen = true), oobeRequired = false).toMutableList()
+        assertEquals(listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.Subagents), stack)
+        reconcileBackStack(stack, buildAppBackStack(settings, oobeRequired = false))
+        assertEquals(listOf(AppKey.Workspace, SettingsKey.Hub), stack)
+    }
 
     @Test
     fun uiDebugKeepsItsActualBackDestination() {

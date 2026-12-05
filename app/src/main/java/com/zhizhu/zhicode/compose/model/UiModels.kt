@@ -35,6 +35,7 @@ data class ToolActivity(
     val readRequests: Int = 0,
     /** Pi 正在流式生成工具参数（尚未进入执行）。 */
     val streamingArgs: Boolean = false,
+    val subagent: SubagentActivity? = null,
 )
 
 /** 对话步内部按真实事件序排列的内容块。 */
@@ -683,6 +684,7 @@ data class WorkspaceUiState(
     val themePageOpen: Boolean = false,
     /** 「聊天显示」页（自定义字体 + 正文字号）是否打开。 */
     val chatDisplayOpen: Boolean = false,
+    val subagentSettingsOpen: Boolean = false,
     /** 关于页 / 第三方许可页。 */
     val aboutOpen: Boolean = false,
     val licensesOpen: Boolean = false,

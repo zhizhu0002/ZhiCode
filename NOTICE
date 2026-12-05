@@ -216,6 +216,14 @@ done
 
 许可 : 容器系统包及归档内各组件适用其原始许可（GPL / MIT / BSD / Apache-2.0 等），以独立子进程运行。
 
+## 5.1.1 pi-subagents — MIT
+
+来源 : https://github.com/nicobailon/pi-subagents
+
+开启子 Agent 时通过 Pi 包管理器按需安装 npm:pi-subagents@0.90.0，接入工具进度和后台任务事件。
+对应文件 : app/src/main/assets/pi/zhicode-subagents.mjs、app/src/main/java/com/zhizhu/zhicode/pi/PiSubagentSettings.kt。
+核实 : npm view pi-subagents@0.90.0 license repository；参见上游 docs/extension-api.md。
+
 ## 5.2 XZ for Java (org.tukaani:xz) — 0BSD / Public Domain
 
 来源 : https://tukaani.org/xz/java.html（Gradle 依赖 `org.tukaani:xz:1.12`）

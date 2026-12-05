@@ -50,6 +50,7 @@ internal fun WorkspaceUiState.revealAgentConversation(): WorkspaceUiState = copy
     memory = null,
     themePageOpen = false,
     chatDisplayOpen = false,
+    subagentSettingsOpen = false,
     promptsOpen = false,
     aboutOpen = false,
     developersOpen = false,
