@@ -657,7 +657,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     fileEntries = emptyList(),
-                    fileNote = "工作区还不存在：$path\n初始化内置 Debian 环境后会自动建立。",
+                    fileNote = "工作区还不存在：$path\n初始化内置 Ubuntu 环境后会自动建立。",
                 )
             }
             return
@@ -3678,7 +3678,7 @@ class WorkspaceViewModel(
                         append("`").append(command).append("` 在当前 Compose 版本里还没有对应实现，")
                         append("本机也没有执行任何操作。\n\n")
                         append("可用的相关指令：\n")
-                        append("` /doctor ` `/runtime` `/repair` — 内置 Debian 容器环境\n")
+                        append("` /doctor ` `/runtime` `/repair` — 内置 Ubuntu 容器环境\n")
                         append("` /compact ` — 真正调用模型压缩上下文\n")
                         append("` /context ` — 查看或设置上下文窗口\n")
                         append("` /copy ` — 复制最近一条回复\n")
@@ -7679,7 +7679,7 @@ class WorkspaceViewModel(
             append("- 内置：").append(bundled).append('\n')
             append(
                 if (same) "- 状态：一致 ✅"
-                else "- 状态：**不一致** — 启动时会自动升级 Debian 容器系统目录（`/root` 工作区与个人数据会保留）"
+                else "- 状态：**不一致** — 启动时会自动更新内置 Node.js 与 Pi（`/root` 工作区与个人数据会保留）"
             )
         }
     }

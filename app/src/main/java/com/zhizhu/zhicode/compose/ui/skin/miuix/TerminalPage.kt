@@ -402,9 +402,9 @@ private fun TerminalPlaceholder(
             ZhiHorizontalDivider()
             Text(
                 text = if (lines.any { it.text.contains("未就绪") || it.text.contains("尚未接入") }) {
-                    "初始化内置 Debian 环境后，这里会直接进入可输入的真实 Debian 终端。"
+                    "初始化内置 Ubuntu 环境后，这里会直接进入可输入的Ubuntu 终端。"
                 } else {
-                    "内置 Debian 环境未就绪，无法启动终端。"
+                    "内置 Ubuntu 环境未就绪，无法启动终端。"
                 },
                 color = scheme.onSurfaceVariantSummary,
                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
@@ -444,7 +444,7 @@ private fun TerminalSetupAction(
                 ZhiIndeterminateBar(modifier = Modifier.fillMaxWidth())
             }
             Text(
-                text = message.ifBlank { "正在解压并配置内置 Debian + PRoot 环境…" },
+                text = message.ifBlank { "正在解压并配置内置 Ubuntu + PRoot 环境…" },
                 color = scheme.onSurfaceVariantSummary,
                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),

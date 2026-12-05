@@ -207,7 +207,7 @@ class ZhiDocumentsProvider : DocumentsProvider() {
             DOCUMENT_FIELDS_WITH_SUMMARY,
             arrayOf(
                 documentId,
-                if (documentId == DocumentTree.ROOT_DOCUMENT_ID) "Debian /" else (displayNameOverride ?: file.name),
+                if (documentId == DocumentTree.ROOT_DOCUMENT_ID) "Ubuntu /" else (displayNameOverride ?: file.name),
                 if (directory) DocumentsContract.Document.MIME_TYPE_DIR else mimeOf(file),
                 flags,
                 if (file.isFile) file.length() else null,
