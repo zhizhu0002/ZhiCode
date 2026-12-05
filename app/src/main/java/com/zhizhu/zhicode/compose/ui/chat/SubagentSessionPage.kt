@@ -85,6 +85,7 @@ internal fun SubagentView.toChatItems(
     expandedTools: Set<String>,
     thinkingOpen: Boolean,
     streaming: Boolean,
+    expandedGroups: Set<String> = emptySet(),
 ): List<ChatItem> {
     val blocks = entries.mapIndexed { index, entry ->
         when (entry.kind) {
@@ -112,16 +113,17 @@ internal fun SubagentView.toChatItems(
     }.filterNot { it is ChatBlock.Text && it.text.isBlank() }
     return listOf(
         ChatItem(id = "task", kind = ChatKind.USER, body = task),
-        ChatItem(id = "turn", kind = ChatKind.ASSISTANT, blocks = blocks, streaming = streaming),
+        ChatItem(id = "turn", kind = ChatKind.ASSISTANT, blocks = blocks, streaming = streaming, expandedGroups = expandedGroups),
     )
 }
 
 @Composable
 private fun SubagentSessionBody(activity: SubagentActivity, view: SubagentView?, cards: ChatCards) {
-    var expandedTools by remember { mutableStateOf(emptySet<String>()) }
-    var thinkingOpen by remember { mutableStateOf(false) }
-    val items = remember(view, expandedTools, thinkingOpen, activity.running) {
-        view?.toChatItems(expandedTools, thinkingOpen, activity.running).orEmpty()
+    var expandedTools by remember(view?.runId) { mutableStateOf(emptySet<String>()) }
+    var expandedGroups by remember(view?.runId) { mutableStateOf(emptySet<String>()) }
+    var thinkingOpen by remember(view?.runId) { mutableStateOf(false) }
+    val items = remember(view, expandedTools, expandedGroups, thinkingOpen, activity.running) {
+        view?.toChatItems(expandedTools, thinkingOpen, activity.running, expandedGroups).orEmpty()
     }
     val muted = if (LocalZhiPageSet.current.isM3e) MaterialTheme.colorScheme.onSurfaceVariant else MiuixTheme.colorScheme.onSurfaceVariantSummary
     val streaming = activity.running
@@ -139,7 +141,9 @@ private fun SubagentSessionBody(activity: SubagentActivity, view: SubagentView?,
             cards = cards,
             onToggleThinking = { _, _ -> thinkingOpen = !thinkingOpen },
             onToggleTool = { if (it in expandedTools) expandedTools = expandedTools - it else expandedTools = expandedTools + it },
-            onToggleGroup = { _, _ -> },
+            onToggleGroup = { _, key ->
+                expandedGroups = if (key in expandedGroups) expandedGroups - key else expandedGroups + key
+            },
             onToolAction = { _, _, _ -> },
             onLongPressTurn = {},
         )

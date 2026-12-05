@@ -129,7 +129,10 @@ class PiSubagentsTest {
             SubagentEntry("h", text = "hmm"),
             SubagentEntry("c", name = "grep", args = """{"pattern":"x"}""", output = "denied", error = true),
         ))
-        val items = view.toChatItems(expandedTools = setOf("tool-3"), thinkingOpen = true, streaming = false)
+        val items = view.toChatItems(
+            expandedTools = setOf("tool-3"), thinkingOpen = true, streaming = false, expandedGroups = setOf("group-1"),
+        )
+        assertEquals(setOf("group-1"), items[1].expandedGroups)
         assertEquals(listOf(ChatKind.USER, ChatKind.ASSISTANT), items.map { it.kind })
         assertEquals("Look around", items[0].body)
         val blocks = items[1].blocks
