@@ -291,7 +291,7 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
 )
 
 /** 本工程自身的许可（「关于」页那一行显示它）。 */
-const val OWN_LICENSE = "MIT"
+const val OWN_LICENSE = "Apache-2.0"
 
 /* `PROJECT_URL` 已搬到 `model/ProjectRepo.kt`。 */
 
