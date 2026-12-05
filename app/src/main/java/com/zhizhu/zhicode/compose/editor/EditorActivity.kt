@@ -61,8 +61,8 @@ class EditorActivity : ComponentActivity() {
     private fun handleBack() {
         val state = viewModel.state.value
         when {
+            state.saving -> Unit
             state.exitConfirm -> viewModel.cancelExitConfirm()
-            state.saving -> viewModel.cancelSave()
             state.dirty -> viewModel.requestExitConfirm()
             else -> finishWithResult()
         }

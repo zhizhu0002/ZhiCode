@@ -422,10 +422,8 @@ internal fun M3eEditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
     if (state.saving) {
         M3eDialogShell(
             title = "正在保存",
-            onDismissRequest = viewModel::cancelSave,
-            actions = {
-                TextButton(onClick = viewModel::cancelSave) { Text("取消") }
-            },
+            onDismissRequest = {},
+            actions = {},
         ) {
             Text("正在写入 ${state.fileName}…")
         }

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.rosemoe.sora.text.Content
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,9 +43,6 @@ class EditorViewModel : ViewModel {
 
     private val _state = MutableStateFlow(EditorScreenState())
     val state: StateFlow<EditorScreenState> = _state.asStateFlow()
-
-    /** 进行中的保存任务（「取消」要能真的取消）。 */
-    private var saveJob: Job? = null
 
     /** 正文的修改计数。 */
     private var editVersion = 0
@@ -143,7 +139,7 @@ class EditorViewModel : ViewModel {
         val loadingVersion = loadVersion
 
         _state.update { it.copy(saving = true, saveError = null, notice = null) }
-        saveJob = viewModelScope.launch {
+        viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 EditorFileIo.saveChecked(path, payload, charsetName, expectedHash, target)
             }
@@ -166,13 +162,6 @@ class EditorViewModel : ViewModel {
             if (error == null) savedAtLeastOnce = true
             onDone(error == null)
         }
-    }
-
-    /** 取消进行中的保存（写入本身不可中断，这里只保证界面与状态不再等它）。 */
-    fun cancelSave() {
-        saveJob?.cancel()
-        saveJob = null
-        _state.update { it.copy(saving = false, notice = null) }
     }
 
     fun dismissSaveError() = _state.update { it.copy(saveError = null) }
