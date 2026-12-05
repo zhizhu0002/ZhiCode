@@ -867,12 +867,14 @@ private fun rememberSpiderPalette(
     val dynamicInk = when (anim) {
         SpiderAnim.ERROR -> errorColor
         SpiderAnim.THINKING,
+        SpiderAnim.TYPING,
         SpiderAnim.SEARCHING,
         SpiderAnim.CONDUCTING,
         SpiderAnim.MUSIC,
         SpiderAnim.BUILDING,
         SpiderAnim.COMPACTING,
         SpiderAnim.NOTIFICATION,
+        SpiderAnim.ASKING,
         SpiderAnim.HAPPY,
         SpiderAnim.WAKING,
         SpiderAnim.TICKLE,

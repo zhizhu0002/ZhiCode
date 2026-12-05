@@ -5,7 +5,11 @@ import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
+import com.zhizhu.zhicode.compose.model.ChoiceIntent
+import com.zhizhu.zhicode.compose.model.ChoiceOption
+import com.zhizhu.zhicode.compose.model.ChoicePickerState
 import com.zhizhu.zhicode.compose.model.PermissionRequest
+import com.zhizhu.zhicode.compose.model.PlanApproval
 import com.zhizhu.zhicode.compose.model.TaskState
 import com.zhizhu.zhicode.compose.model.ToolActivity
 import com.zhizhu.zhicode.compose.model.ToolKind
@@ -39,6 +43,7 @@ class SpiderMascotTest {
             }
         }
         assertTrue(SpiderAnim.HAPPY.loop)
+        assertTrue(SpiderAnim.ASKING.loop)
         assertTrue(SpiderAnim.ERROR.loop)
         for (step in 0..3) {
             val climbRuns = SpiderSpriteData.climbingRuns(step)
@@ -122,6 +127,28 @@ class SpiderMascotTest {
         )
         assertEquals(SpiderAnim.BUILDING, resolveSpiderLevel(buildingState).anim)
 
+        val editingState = WorkspaceUiState(
+            composerBusy = true,
+            transcript = listOf(
+                ChatItem(
+                    id = "a1",
+                    kind = ChatKind.ASSISTANT,
+                    blocks = listOf(
+                        ChatBlock.Tool(
+                            id = "toolEdit",
+                            activity = ToolActivity(
+                                id = "toolEdit",
+                                toolName = "Edit",
+                                displayName = "编辑文件",
+                                kind = ToolKind.EDIT,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(SpiderAnim.TYPING, resolveSpiderLevel(editingState).anim)
+
         val searchingState = WorkspaceUiState(
             composerBusy = true,
             transcript = listOf(
@@ -155,7 +182,26 @@ class SpiderMascotTest {
         val compactingState = multiTaskState.copy(workingStatus = "正在整理项目说明…")
         assertEquals(SpiderAnim.COMPACTING, resolveSpiderLevel(compactingState).anim)
 
-        val permissionState = compactingState.copy(
+        val askingState = compactingState.copy(
+            choicePicker = ChoicePickerState(
+                title = "请确认实现方式",
+                options = listOf(ChoiceOption(label = "方案 A")),
+                intent = ChoiceIntent.QUESTION,
+            ),
+        )
+        assertEquals(SpiderAnim.ASKING, resolveSpiderLevel(askingState).anim)
+
+        val planState = compactingState.copy(
+            planApproval = PlanApproval(
+                id = "pa1",
+                title = "计划",
+                body = "ok",
+                revision = 1,
+            ),
+        )
+        assertEquals(SpiderAnim.ASKING, resolveSpiderLevel(planState).anim)
+
+        val permissionState = askingState.copy(
             permissionRequest = PermissionRequest(
                 id = "p1",
                 tool = "Bash",
@@ -265,6 +311,24 @@ class SpiderMascotTest {
         assertEquals(SpiderSpriteData.GROUND_ROW_BOTTOM - 1, idleMaxY)
         assertEquals(SpiderSpriteData.GROUND_ROW_BOTTOM - 1, walkMaxY)
         assertEquals(SpiderSpriteData.GROUND_ROW_BOTTOM - 1, thinkingMaxY)
+        for (idx in 0 until SpiderAnim.TYPING.frameCount) {
+            assertEquals(
+                SpiderSpriteData.GROUND_ROW_BOTTOM - 1,
+                SpiderAnim.TYPING.runsAt(idx).maxOf { SpiderSpriteData.unpackY(it) },
+            )
+        }
+        for (idx in 0 until SpiderAnim.ASKING.frameCount) {
+            assertEquals(
+                SpiderSpriteData.GROUND_ROW_BOTTOM - 1,
+                SpiderAnim.ASKING.runsAt(idx).maxOf { SpiderSpriteData.unpackY(it) },
+            )
+        }
+        for (idx in 0 until SpiderAnim.HAPPY.frameCount) {
+            assertTrue(
+                SpiderAnim.HAPPY.runsAt(idx).maxOf { SpiderSpriteData.unpackY(it) } <=
+                    SpiderSpriteData.GROUND_ROW_BOTTOM - 1,
+            )
+        }
         assertEquals(4, topDockCardTopMargin(WorkspaceUiState()).value.toInt())
         assertEquals(
             8,

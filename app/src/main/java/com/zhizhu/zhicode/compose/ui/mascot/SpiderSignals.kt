@@ -15,6 +15,7 @@ internal enum class SpiderState {
     JUGGLING,
     SWEEPING,
     NOTIFICATION,
+    ASKING,
     HAPPY,
     ERROR,
 }
@@ -34,15 +35,15 @@ private val LEVEL_IDLE = SpiderLevel(SpiderState.IDLE, SpiderAnim.IDLE, 1)
 private val LEVEL_THINKING = SpiderLevel(SpiderState.THINKING, SpiderAnim.THINKING, 2)
 private val LEVEL_SWEEPING = SpiderLevel(SpiderState.SWEEPING, SpiderAnim.COMPACTING, 6)
 private val LEVEL_NOTIFICATION = SpiderLevel(SpiderState.NOTIFICATION, SpiderAnim.NOTIFICATION, 7)
+private val LEVEL_ASKING = SpiderLevel(SpiderState.ASKING, SpiderAnim.ASKING, 7)
 
 /** 把应用当前工作区状态映射成小织（Weavy）的状态与动画优先级。 */
 internal fun resolveSpiderLevel(state: WorkspaceUiState): SpiderLevel {
-    if (
-        state.permissionRequest != null ||
-        state.planApproval != null ||
-        state.dockQuestion != null
-    ) {
+    if (state.permissionRequest != null) {
         return LEVEL_NOTIFICATION
+    }
+    if (state.planApproval != null || state.dockQuestion != null) {
+        return LEVEL_ASKING
     }
 
     if (isCompacting(state)) {
@@ -61,9 +62,9 @@ internal fun resolveSpiderLevel(state: WorkspaceUiState): SpiderLevel {
     val currentTool = activeTools.lastOrNull()
     if (currentTool != null) {
         val anim = when (currentTool.kind) {
-            ToolKind.COMMAND, ToolKind.EDIT -> SpiderAnim.BUILDING
+            ToolKind.COMMAND -> SpiderAnim.BUILDING
             ToolKind.SEARCH, ToolKind.READ -> SpiderAnim.SEARCHING
-            ToolKind.OTHER -> SpiderAnim.TYPING
+            ToolKind.EDIT, ToolKind.OTHER -> SpiderAnim.TYPING
         }
         return SpiderLevel(SpiderState.WORKING, anim, 3)
     }
