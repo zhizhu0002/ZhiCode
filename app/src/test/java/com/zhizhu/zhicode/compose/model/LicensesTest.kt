@@ -86,7 +86,7 @@ class LicensesTest {
             "PROJECT_URL 应指向本工程仓库：$PROJECT_URL",
             PROJECT_URL.endsWith("zhizhu0002/ZhiCode"),
         )
-        assertEquals("MIT", OWN_LICENSE)
+        assertEquals("Apache-2.0", OWN_LICENSE)
     }
 
     @Test
