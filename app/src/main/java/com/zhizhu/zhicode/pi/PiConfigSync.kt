@@ -112,6 +112,13 @@ internal object PiConfigSync {
         cleanInaccessibleFiles(piAgentDir, "auth.json", "models-store.json")
 
         val (activeKey, snapshots) = collectProviderSnapshots(context, config)
+        val subagentsEnabled = PiSubagentSettings.isEnabled(rootfs)
+        val (subagentProfile, subagentModel, subagentThinking) = if (subagentsEnabled) {
+            PiSubagentSettings(context).read()
+        } else {
+            PiSubagentSettings.Selection()
+        }
+        val (subagentRoute, subagentError) = PiSubagentSettings.resolveRoute(subagentProfile, subagentModel, snapshots)
         val hasZcode = snapshots.any { it.api == PiApiFormat.ZCODE }
         val deviceMid = if (hasZcode || "zcode".equals(config.protocol, ignoreCase = true)) {
             runCatching { ZcodeDeviceMid.get() }.getOrDefault("")
@@ -119,7 +126,8 @@ internal object PiConfigSync {
             ""
         }
         val activeFormat = resolveActiveApiFormat(config, activeKey, snapshots)
-        val activeBridges = PiBridgeRegistry.coordinator.reconcile(context, activeFormat)
+        val childFormat = snapshots.firstOrNull { it.profileId == subagentProfile }?.api
+        val activeBridges = PiBridgeRegistry.coordinator.reconcile(context, setOfNotNull(activeFormat, childFormat))
         val wbEndpoint = activeBridges[PiApiFormat.WORKBUDDY]
         val traeEndpoint = activeBridges[PiApiFormat.TRAE]
         val modelsJson = buildMultiProviderModelsJson(
@@ -147,7 +155,11 @@ internal object PiConfigSync {
         }
 
         val effectiveMode = PermissionModePolicy.effective(config.permissionMode, config.planWorkflowState)
-        writeAtomic(File(etcDir, "runtime-state.json"), buildRuntimeStateJson(config, effectiveMode).toString(2))
+        writeAtomic(File(etcDir, "runtime-state.json"), buildRuntimeStateJson(config, effectiveMode)
+            .put("subagentsEnabled", subagentsEnabled)
+            .put("subagentModel", subagentRoute)
+            .put("subagentModelError", subagentError)
+            .put("subagentThinking", subagentThinking?.id.orEmpty()).toString(2))
 
         val projectDir = File(config.projectDirectory)
         val appendSystem = buildAppendSystemPrompt(config, projectDir)
@@ -173,7 +185,7 @@ internal object PiConfigSync {
             compactionEnabled = config.autoCompact,
             compactionReserveTokens = compactionReserveTokens,
             modelsJsonHash = modelsText.hashCode().toString(),
-            pluginFingerprint = pluginFingerprint,
+            pluginFingerprint = "$pluginFingerprint:$subagentsEnabled:${subagentRoute.hashCode()}:${subagentError.hashCode()}",
             subscriptionRevision = PiSubscriptionRuntime.revision,
             activeModelConfig = activeModelCfg,
             env = buildProcessEnv(
@@ -191,7 +203,11 @@ internal object PiConfigSync {
         val etcDir = File(ContainerPaths.rootfsDir(), "etc/zhicode")
         etcDir.mkdirs()
         val effectiveMode = PermissionModePolicy.effective(config.permissionMode, config.planWorkflowState)
-        writeAtomic(File(etcDir, "runtime-state.json"), buildRuntimeStateJson(config, effectiveMode).toString(2))
+        val target = File(etcDir, "runtime-state.json")
+        val state = runCatching { JSONObject(target.readText()) }.getOrDefault(JSONObject())
+        val update = buildRuntimeStateJson(config, effectiveMode)
+        update.keys().forEach { key -> state.put(key, update.get(key)) }
+        writeAtomic(target, state.toString(2))
     }
 
     private fun buildRuntimeStateJson(config: SessionConfig, effectiveMode: String): JSONObject {
@@ -206,6 +222,7 @@ internal object PiConfigSync {
             .put("rootEnabled", config.rootExecutionEnabled)
             .put("shizukuEnabled", config.shizukuExecutionEnabled)
             .put("webSearchEnabled", config.webSearchEnabled)
+            .put("subagentMaxConcurrent", config.maxConcurrentSubagents.coerceIn(1, 8))
     }
 
     internal fun resolveActiveApiFormat(

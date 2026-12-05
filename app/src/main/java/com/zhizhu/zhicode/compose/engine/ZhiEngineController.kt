@@ -6,6 +6,7 @@ import android.os.Looper
 import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.model.ContextStats
 import com.zhizhu.zhicode.compose.model.AgentTask
+import com.zhizhu.zhicode.compose.model.SubagentActivity
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.McpServerStatus
 import com.zhizhu.zhicode.compose.model.McpToolInfo
@@ -141,6 +142,7 @@ interface EngineEvents {
     fun onEnginePlanApprovalRequest(request: EnginePlanApproval)
     fun onEnginePlanWorkflowSynced(state: PlanWorkflowState) {}
     fun onEngineTasksChanged(tasks: List<AgentTask>)
+    fun onEngineSubagentUpdate(activity: SubagentActivity) {}
     fun onEngineProjectDirectoryChanged(directory: String)
     fun onEngineInterruptedBySteering()
     fun onEngineResponseRetry(status: String?)
@@ -203,6 +205,10 @@ internal class ZhiEngineController(
         !"debug-scripted".equals(config?.protocol, ignoreCase = true)
 
     private val piSink = object : PiRpcBackend.Sink {
+        override fun onSubagentUpdate(activity: SubagentActivity) {
+            val gen = generation
+            onMainForGeneration(gen) { events.onEngineSubagentUpdate(activity) }
+        }
         override fun onSessionStarted(model: String) {
             val gen = generation
             onMainForGeneration(gen) { events.onEngineSessionStarted(model) }

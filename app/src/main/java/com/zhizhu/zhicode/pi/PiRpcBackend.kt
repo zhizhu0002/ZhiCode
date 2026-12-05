@@ -17,6 +17,7 @@ import com.zhizhu.zhicode.bridge.AndroidHostBridge
 import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.ChatImage
+import com.zhizhu.zhicode.compose.model.SubagentActivity
 import com.zhizhu.zhicode.compose.model.ContextStats
 import com.zhizhu.zhicode.compose.model.countDiffLines
 import org.json.JSONArray
@@ -111,6 +112,7 @@ internal class PiRpcBackend(
         fun onTurnComplete(stopReason: String)
         fun onError(message: String, error: Throwable?)
         fun onCommandsChanged(commands: List<PiSlashCommandMeta>) {}
+        fun onSubagentUpdate(activity: SubagentActivity) {}
     }
 
     private val appContext = context.applicationContext
@@ -139,6 +141,9 @@ internal class PiRpcBackend(
     }
     private val rpcTimeouts = Handler(Looper.getMainLooper())
     private val activeTools = ConcurrentHashMap<String, ToolCall>()
+    private val subagentOwners = ConcurrentHashMap<String, Pair<SessionStore, SubagentActivity>>()
+    private val earlySubagentUpdates = ConcurrentHashMap<String, SubagentActivity>()
+    private val subagentPersistedAt = ConcurrentHashMap<String, Long>()
     private val activeToolStartMs = ConcurrentHashMap<String, Long>()
     private val thinkingStartMsByIndex = ConcurrentHashMap<Int, Long>()
     private val finishedThinkingElapsedByIndex = ConcurrentHashMap<Int, Long>()
@@ -870,6 +875,15 @@ internal class PiRpcBackend(
         }
     }
 
+    private fun disconnectSubagents() {
+        subagentOwners.values.toList().forEach { (_, activity) ->
+            handleSubagentUpdate(if (activity.running) activity.copy(status = "unknown") else activity)
+        }
+        subagentOwners.clear()
+        subagentPersistedAt.clear()
+        earlySubagentUpdates.clear()
+    }
+
     private fun stopProcessQuietly() {
         cancelPendingUiInputs()
         synchronized(processLock) {
@@ -893,6 +907,7 @@ internal class PiRpcBackend(
             val err = IllegalStateException("Pi 进程已关闭")
             pendingRpcResponses.failAll(err)
         }
+        disconnectSubagents()
     }
 
     private fun startStdoutThread(proc: Process) {
@@ -944,6 +959,7 @@ internal class PiRpcBackend(
             needsRestartForEnvChange = false
             runCatching { out?.close() }
         }
+        disconnectSubagents()
         val wasBusy = busyFlag.getAndSet(false)
         val tail = synchronized(stderrTail) { stderrTail.joinToString("\n") }
         val err = IllegalStateException(
@@ -1262,11 +1278,30 @@ internal class PiRpcBackend(
         if (rawName in AndroidHostBridge.allowedTools) hostToolCalls.register(call)
         if (id.isNotEmpty()) activeToolStartMs[id] = android.os.SystemClock.elapsedRealtime()
         sink.onToolUse(call)
+        if (rawName == "subagent" && id.isNotBlank() && args.optString("agent").isNotBlank()) {
+            val activity = SubagentActivity(SubagentActivity.cardId(id), id, args.optString("agent").take(120), args.optString("task").take(4_096))
+            sessionStore?.let { owner ->
+                subagentOwners[activity.runId] = owner to activity
+                handleSubagentUpdate(earlySubagentUpdates.remove(activity.runId) ?: activity)
+            }
+        }
     }
 
     private fun handleToolUpdate(event: JSONObject) {
         val id = event.optString("toolCallId", "")
         val partial = event.optJSONObject("partialResult") ?: return
+        if (activeTools[id]?.name == "subagent") {
+            val active = subagentOwners[SubagentActivity.cardId(id)]?.second
+            val progress = partial.optJSONObject("details")?.optJSONArray("progress")?.optJSONObject(0)
+            if (active != null && progress != null) handleSubagentUpdate(active.copy(
+                model = progress.optString("model").ifBlank { active.model },
+                progress = progress.optString("progressText").ifBlank { progress.optString("currentTool") }.take(4096),
+                output = progress.optJSONArray("recentOutput")?.let { lines ->
+                    (0 until lines.length()).joinToString("\n") { lines.optString(it) }.takeLast(16_384)
+                }.orEmpty(),
+                elapsedMs = progress.optLong("durationMs"),
+            ))
+        }
         val text = extractContentText(partial.optJSONArray("content"))
         if (text.isNotEmpty()) {
             val elapsedMs = activeToolStartMs[id]?.let { maxOf(0L, android.os.SystemClock.elapsedRealtime() - it) } ?: 0L
@@ -1300,6 +1335,38 @@ internal class PiRpcBackend(
 
         sink.onToolResult(id, call.name ?: rawName, isError, exitCode, text, diff, added, deleted, command, previews, durationMs)
         persistOnStore { s -> recordToolResult(s, call, isError, exitCode, durationMs, text, diff, added, deleted) }
+        if (rawName == "subagent" && (isError || details?.optString("asyncId").isNullOrBlank())) {
+            val result = details?.optJSONArray("results")?.optJSONObject(0)
+            val active = subagentOwners[SubagentActivity.cardId(id)]?.second ?: return
+            val status = when {
+                result?.optBoolean("stopped") == true || details?.optBoolean("stopped") == true -> "cancelled"
+                isError || (result?.optInt("exitCode", 0) ?: 0) != 0 -> "failed"
+                else -> "completed"
+            }
+            handleSubagentUpdate(active.copy(status = status, output = text.takeLast(32_768),
+                model = result?.optString("model").orEmpty().ifBlank { active.model }, elapsedMs = durationMs.coerceAtLeast(0)))
+        }
+    }
+
+    private fun handleSubagentUpdate(activity: SubagentActivity) {
+        val owner = subagentOwners[activity.runId]
+        if (owner == null) {
+            if (earlySubagentUpdates.size < 64) earlySubagentUpdates[activity.runId] = activity
+            return
+        }
+        val next = activity.copy(toolCallId = owner.second.toolCallId)
+        subagentOwners[activity.runId] = owner.first to next
+        val now = android.os.SystemClock.elapsedRealtime()
+        val persistedAt = subagentPersistedAt[next.runId]
+        if (!next.running || persistedAt == null || now - persistedAt >= 5_000L) {
+            subagentPersistedAt[next.runId] = now
+            storeWriteExecutor.execute { runCatching { owner.first.appendEvent("subagent_activity", next.toJson()) } }
+        }
+        if (owner.first.sessionId == sessionStore?.sessionId) sink.onSubagentUpdate(next)
+        if (!next.running && next.status != "paused") {
+            subagentOwners.remove(activity.runId)
+            subagentPersistedAt.remove(activity.runId)
+        }
     }
 
     private fun handleExtensionUiRequest(event: JSONObject, source: Process) {
@@ -1307,6 +1374,10 @@ internal class PiRpcBackend(
         val method = event.optString("method", "")
         val title = event.optString("title", "")
         when {
+            method == "setStatus" && event.optString("statusKey") == "zhicode_subagent" && source === process -> {
+                val activity = runCatching { SubagentActivity.fromJson(JSONObject(event.optString("statusText"))) }.getOrNull()
+                if (activity != null) handleSubagentUpdate(activity)
+            }
             method == "input" && title == "zhicode_host_tool" && reqId.isNotEmpty() -> {
                 handleHostToolRequest(source, reqId, event.optString("placeholder"))
             }
