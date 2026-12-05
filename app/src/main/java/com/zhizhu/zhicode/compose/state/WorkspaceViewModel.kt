@@ -40,7 +40,6 @@ import com.zhizhu.zhicode.compose.data.WorkspacePaths
 import com.zhizhu.zhicode.compose.data.WorkspaceRepository
 import com.zhizhu.zhicode.compose.data.WorkspaceStore
 import com.zhizhu.zhicode.compose.data.canonicalWorkspacePath
-import com.zhizhu.zhicode.compose.data.decodeTextAttachment
 import com.zhizhu.zhicode.compose.engine.EngineEvents
 import com.zhizhu.zhicode.compose.engine.EngineOverrides
 import com.zhizhu.zhicode.compose.engine.EnginePlanApproval
@@ -6257,8 +6256,9 @@ class WorkspaceViewModel(
                     label = label,
                     detail = key,
                     isImage = false,
-                    textBody = body,
-                    sizeLabel = FileFormat.size(size),
+                    textBody = body.text,
+                    sizeLabel = attachmentSizeLabel(size, body),
+                    textTruncated = body.truncated,
                 ),
                 // 只说**几个**，不报体积。
                 message = "已附加 ${kept.size + 1} 个文件",
@@ -6272,18 +6272,10 @@ class WorkspaceViewModel(
         viewModelScope.launch {
             val context = getApplication<android.app.Application>()
             val label = withContext(Dispatchers.IO) { documentDisplayName(context, uri) } ?: "文件"
-            // 先拿到**字节**（而不是直接解成字符串）：长度要报给用户
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        // 与 FileBrowser 同一套上限：256 KB 截断 + NUL 判定二进制。
-                        // 各写一份的话，"附加一个 500 MB 的视频"迟早会把内存吃光。
-                        readBounded(input, DocumentAttachLimit)
-                    }
-                }.getOrNull()
+            val body = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { FileBrowser.readTextForAttachment(it) } }.getOrNull()
             }
-            val body = bytes?.let(::decodeTextAttachment)
-            if (bytes == null || body == null) {
+            if (body == null) {
                 _state.update { it.copy(message = "附加失败：$label 不是文本文件或读不了", messageIsError = true) }
                 return@launch
             }
@@ -6295,8 +6287,9 @@ class WorkspaceViewModel(
                         label = label,
                         detail = uri.toString(),
                         isImage = false,
-                        textBody = body,
-                        sizeLabel = FileFormat.size(bytes.size.toLong()),
+                        textBody = body.text,
+                        sizeLabel = attachmentSizeLabel(body.size.toLong(), body),
+                        textTruncated = body.truncated,
                     ),
                     message = "已附加 ${kept.size + 1} 个文件",
                     messageIsError = false,
@@ -6314,19 +6307,8 @@ class WorkspaceViewModel(
             }
         }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    /** 读满上限就停（与 `FileBrowser` 的 256 KB 同一口径）。 */
-    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream(minOf(limit, 64 * 1024))
-        val buffer = ByteArray(64 * 1024)
-        var remaining = limit
-        while (remaining > 0) {
-            val read = input.read(buffer, 0, minOf(buffer.size, remaining))
-            if (read <= 0) break
-            out.write(buffer, 0, read)
-            remaining -= read
-        }
-        return out.toByteArray()
-    }
+    private fun attachmentSizeLabel(size: Long, body: FileBrowser.TextAttachment): String =
+        if (body.truncated || body.text.length > TEXT_ATTACHMENT_LIMIT) "内容已截断" else FileFormat.size(size)
 
     /** 打开模型选择面板。 */
     private fun ApiProfile.toPickerTab(): ModelProfileTab = ModelProfileTab(
@@ -8859,7 +8841,6 @@ class WorkspaceViewModel(
             else String.format(Locale.US, "%.1f", value)
 
         /** SAF 文档附加的字节上限。 */
-        private const val DocumentAttachLimit = 256 * 1024
 
         /** 思考块保存字符上限。 */
         private const val THINKING_LIMIT = 160_000

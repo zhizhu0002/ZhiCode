@@ -1,7 +1,7 @@
 package com.zhizhu.zhicode.compose.data
 
 import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
+import java.nio.CharBuffer
 import java.nio.charset.Charset
 
 internal fun utf16BomCharset(bytes: ByteArray): Charset? = when {
@@ -10,11 +10,14 @@ internal fun utf16BomCharset(bytes: ByteArray): Charset? = when {
     else -> null
 }
 
-internal fun decodeTextAttachment(bytes: ByteArray): String? {
-    fun decode(charset: Charset): String? = try {
-        charset.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().takeUnless { '\u0000' in it }
-    } catch (_: CharacterCodingException) {
-        null
+internal fun decodeTextAttachment(bytes: ByteArray, truncated: Boolean = false): String? {
+    fun decode(charset: Charset): String? {
+        val input = ByteBuffer.wrap(bytes)
+        val output = CharBuffer.allocate(bytes.size)
+        val result = charset.newDecoder().decode(input, output, !truncated)
+        if (result.isError) return null
+        output.flip()
+        return output.toString().takeUnless { '\u0000' in it }
     }
     val bom = utf16BomCharset(bytes)
     if (bom != null) return decode(bom)?.removePrefix("\uFEFF")

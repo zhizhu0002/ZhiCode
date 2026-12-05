@@ -265,6 +265,7 @@ data class Attachment(
     val textBody: String? = null,
     /** 体积，形如「125KB」。 */
     val sizeLabel: String = "",
+    val textTruncated: Boolean = false,
 )
 
 data class ChatAttachment(

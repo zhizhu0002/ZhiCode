@@ -82,26 +82,35 @@ internal object FileBrowser {
         )
     }
 
-    fun readTextForAttachment(path: String): String? {
+    data class TextAttachment(val text: String, val size: Int, val truncated: Boolean)
+
+    fun readTextForAttachment(path: String): TextAttachment? {
         val file = File(path)
         if (!file.isFile) return null
-        val bytes = runCatching { readPrefix(file, MAX_PREVIEW_BYTES) }.getOrNull() ?: return null
-        if (bytes.isEmpty()) return ""
-        return decodeTextAttachment(bytes)
+        return runCatching { file.inputStream().use { readTextForAttachment(it) } }.getOrNull()
     }
 
-    private fun readPrefix(file: File, limit: Int): ByteArray {        file.inputStream().use { input ->
-            val out = java.io.ByteArrayOutputStream(minOf(limit, READ_CHUNK))
-            val buffer = ByteArray(READ_CHUNK)
-            var remaining = limit
-            while (remaining > 0) {
-                val read = input.read(buffer, 0, minOf(buffer.size, remaining))
-                if (read <= 0) break
-                out.write(buffer, 0, read)
-                remaining -= read
-            }
-            return out.toByteArray()
+    fun readTextForAttachment(input: java.io.InputStream): TextAttachment? {
+        val bytes = readPrefix(input, MAX_PREVIEW_BYTES + 1)
+        val truncated = bytes.size > MAX_PREVIEW_BYTES
+        val prefix = if (truncated) bytes.copyOf(MAX_PREVIEW_BYTES) else bytes
+        val text = decodeTextAttachment(prefix, truncated) ?: return null
+        return TextAttachment(text, bytes.size, truncated)
+    }
+
+    private fun readPrefix(file: File, limit: Int): ByteArray = file.inputStream().use { readPrefix(it, limit) }
+
+    private fun readPrefix(input: java.io.InputStream, limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(minOf(limit, READ_CHUNK))
+        val buffer = ByteArray(READ_CHUNK)
+        var remaining = limit
+        while (remaining > 0) {
+            val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+            if (read <= 0) break
+            out.write(buffer, 0, read)
+            remaining -= read
         }
+        return out.toByteArray()
     }
 
     /** 按扩展名猜语言，用于代码高亮。不认识就返回空串（按纯文本渲染）。 */
