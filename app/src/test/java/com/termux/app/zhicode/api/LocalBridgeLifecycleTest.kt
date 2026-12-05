@@ -27,7 +27,7 @@ class LocalBridgeLifecycleTest {
     private class FakeBridge(
         override var port: Int,
     ) : StoppableBridge {
-        var inFlight = 0
+        @Volatile var inFlight = 0
         val closeCalls = AtomicInteger(0)
 
         override val inFlightCount: Int
@@ -89,8 +89,9 @@ class LocalBridgeLifecycleTest {
 
             // 再次切走并等待超过宽限期，应释放实例
             bridge.scheduleStop()
-            awaitTrue { !bridge.isRunning }
-            assertEquals(1, created.single().closeCalls.get())
+            val closing = created.single()
+            awaitTrue { closing.closeCalls.get() == 1 }
+            assertFalse(bridge.isRunning)
             assertFalse(bridge.hasPendingStop)
         } finally {
             scheduler.shutdownNow()
@@ -112,8 +113,8 @@ class LocalBridgeLifecycleTest {
             assertEquals(0, fake.closeCalls.get())
 
             fake.inFlight = 0
-            awaitTrue { !bridge.isRunning }
-            assertEquals(1, fake.closeCalls.get())
+            awaitTrue { fake.closeCalls.get() == 1 }
+            assertFalse(bridge.isRunning)
         } finally {
             scheduler.shutdownNow()
         }
