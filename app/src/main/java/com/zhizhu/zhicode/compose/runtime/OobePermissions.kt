@@ -56,6 +56,15 @@ internal object OobePermissions {
         "/debug_ramdisk/su",
     )
 
+    fun canAccessSharedStorage(context: Context): Boolean = canAccessSharedStorage(
+        Build.VERSION.SDK_INT,
+        allFiles = { runCatching { Environment.isExternalStorageManager() }.getOrDefault(false) },
+        legacy = { STORAGE_RUNTIME_PERMISSIONS.all { hasPermission(context.packageManager, context.packageName, it) } },
+    )
+
+    internal fun canAccessSharedStorage(sdk: Int, allFiles: () -> Boolean, legacy: () -> Boolean): Boolean =
+        if (sdk >= 30) allFiles() else legacy()
+
     fun inspect(context: Context): OobePermissionsSnapshot {
         val pm = context.packageManager
         val pkg = context.packageName

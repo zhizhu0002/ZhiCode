@@ -56,6 +56,14 @@ class OobePermissionsTest {
     }
 
     @Test
+    fun sharedStorageUsesOnlyThePermissionAvailableOnThatSdk() {
+        assertTrue(OobePermissions.canAccessSharedStorage(29, { error("API unavailable") }, { true }))
+        assertFalse(OobePermissions.canAccessSharedStorage(24, { error("API unavailable") }, { false }))
+        assertTrue(OobePermissions.canAccessSharedStorage(30, { true }, { error("legacy check not required") }))
+        assertFalse(OobePermissions.canAccessSharedStorage(35, { false }, { true }))
+    }
+
+    @Test
     fun oobeSteps_placeAppearanceBetweenRuntimeAndModel() {
         assertEquals(
             listOf(OobeStep.PERMISSIONS, OobeStep.RUNTIME, OobeStep.APPEARANCE, OobeStep.MODEL),

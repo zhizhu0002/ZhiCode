@@ -8542,12 +8542,12 @@ class WorkspaceViewModel(
         return compareBy<FileEntry> { if (it.directory) 0 else 1 }.then(orderedInside)
     }
 
-    /** 共享存储没授权时，跳去系统那个「所有文件访问权限」页面。 */
     fun refreshSharedStoragePermission() {
-        val granted = runCatching {
-            android.os.Environment.isExternalStorageManager()
-        }.getOrDefault(false)
+        val granted = OobePermissions.canAccessSharedStorage(getApplication())
+        val state = _state.value
+        if (state.sharedStorageGranted == granted) return
         _state.update { it.copy(sharedStorageGranted = granted) }
+        if (state.fileRoot == FileRoot.SHARED) scheduleFileReload()
     }
 
 
