@@ -16,6 +16,7 @@ import androidx.annotation.Nullable;
 
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.terminal.JNI;
+import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalSession;
 import com.termux.terminal.TerminalSessionClient;
 import com.termux.terminal.TextStyle;
@@ -658,14 +659,7 @@ public final class TermuxTerminalPane extends FrameLayout
 
     /** 把剪贴板内容写进当前会话。 */
     public void pasteFromClipboard() {
-        ClipboardManager manager = clipboard();
-        if (!manager.hasPrimaryClip() || manager.getPrimaryClip() == null) return;
-        if (manager.getPrimaryClip().getItemCount() <= 0) return;
-        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(getContext());
-        TerminalSession session = current();
-        if (text == null || session == null) return;
-        byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
-        session.write(bytes, 0, bytes.length);
+        onPasteTextFromClipboard(current());
     }
 
     /**
@@ -1037,14 +1031,12 @@ public final class TermuxTerminalPane extends FrameLayout
 
     @Override
     public void onPasteTextFromClipboard(@Nullable TerminalSession session) {
-        if (session == null) return;
-        ClipboardManager manager = clipboard();
-        if (!manager.hasPrimaryClip() || manager.getPrimaryClip() == null) return;
-        if (manager.getPrimaryClip().getItemCount() <= 0) return;
-        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(getContext());
-        if (text == null) return;
-        byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
-        session.write(bytes, 0, bytes.length);
+        TerminalEmulator emulator = session == null ? null : session.getEmulator();
+        if (emulator == null) return;
+        ClipData clip = clipboard().getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return;
+        CharSequence text = clip.getItemAt(0).coerceToText(getContext());
+        if (text != null) emulator.paste(text.toString());
     }
 
     @Override
