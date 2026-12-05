@@ -372,6 +372,7 @@ enum class ChoiceIntent {
 
     /** 删除**单条消息**的二次确认。 */
     MESSAGE_DELETE_CONFIRM,
+    RUNTIME_REINSTALL_CONFIRM,
 }
 
 /** 文件面板里的一行。 */

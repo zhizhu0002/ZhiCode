@@ -15,6 +15,7 @@ import com.zhizhu.zhicode.compose.data.ApiConfigStore
 import com.zhizhu.zhicode.background.AgentActivityOutcome
 import com.zhizhu.zhicode.background.AgentLiveActivity
 import com.zhizhu.zhicode.background.KeepAliveService
+import com.zhizhu.zhicode.ContainerPaths
 import com.zhizhu.zhicode.compose.data.AttachmentReader
 import com.zhizhu.zhicode.compose.data.Clipboard
 import com.zhizhu.zhicode.compose.data.DebugApiProfile
@@ -6901,6 +6902,10 @@ class WorkspaceViewModel(
                 }
             }
             // 通用选择器：没有任何附加语义，选中只意味着"用户做了选择"。
+            ChoiceIntent.RUNTIME_REINSTALL_CONFIRM -> {
+                _state.update { it.copy(choicePicker = null, environmentOpen = true) }
+                beginRuntimeInstall()
+            }
             ChoiceIntent.GENERIC -> _state.update {
                 it.copy(choicePicker = null, message = "已选择：${option.label}")
             }
@@ -7885,6 +7890,25 @@ class WorkspaceViewModel(
 
     /** 安装（或重新初始化）Ubuntu 24.04 + 内置 Node.js + Pi 环境。 */
     fun installRuntime() {
+        if (_state.value.runtimeInstalling) return
+        if (ContainerPaths.rootfsDir().isDirectory) {
+            _state.update {
+                it.copy(
+                    environmentOpen = false,
+                    choicePicker = ChoicePickerState(
+                        title = "重新安装 Ubuntu",
+                        intent = ChoiceIntent.RUNTIME_REINSTALL_CONFIRM,
+                        prompt = "重装会关闭终端会话，只保留容器内的 /root。/etc、/usr/local 和额外安装的软件包会被替换，请先备份。",
+                        options = listOf(ChoiceOption("确认重装")),
+                    ),
+                )
+            }
+            return
+        }
+        beginRuntimeInstall()
+    }
+
+    private fun beginRuntimeInstall() {
         if (_state.value.runtimeInstalling) return
         val mirror = UbuntuMirrorSource.findById(_state.value.ubuntuMirrorId)
             ?: installer.savedMirrorOrNull()
