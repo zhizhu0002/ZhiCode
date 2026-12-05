@@ -190,13 +190,6 @@ fun Composer(
             }
     }
 
-    /* 外部动作写入输入框：「编辑后发送」「恢复草稿」「设置目标」等。 */
-    var lastAppliedEpoch by remember { mutableStateOf(state.composerTextEpoch) }
-    LaunchedEffect(state.composerTextEpoch) {
-        if (state.composerTextEpoch == lastAppliedEpoch) return@LaunchedEffect
-        lastAppliedEpoch = state.composerTextEpoch
-        textState.setText(state.composerText)
-    }
     val motion = skinMotion()
     Column(
         modifier = modifier

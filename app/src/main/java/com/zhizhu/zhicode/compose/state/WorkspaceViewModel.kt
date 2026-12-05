@@ -371,6 +371,7 @@ class WorkspaceViewModel(
     )
 
     val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
+    internal val composerTextState = com.zhizhu.zhicode.compose.ui.core.ComposerTextState()
     private val _startup = MutableStateFlow(StartupPhase.Loading)
     internal val startup = _startup.asStateFlow()
 
@@ -402,6 +403,12 @@ class WorkspaceViewModel(
         initSessionState()
         viewModelScope.launch(Dispatchers.IO) {
             state.map { it.subagentOpenRun.orEmpty() }.distinctUntilChanged().collect { PiConfigSync.setSubagentWatchRun(it) }
+        }
+        viewModelScope.launch {
+            state.map { Triple(it.activeSessionId, it.composerTextEpoch, it.composerText) }
+                .distinctUntilChanged().collect { (session, epoch, text) ->
+                    composerTextState.synchronize(session, epoch, text)
+                }
         }
     }
 
@@ -3452,6 +3459,7 @@ class WorkspaceViewModel(
             val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val adoptSession = seq == openSessionSeq && !restoringSession &&
                 _state.value.activeSessionId.isEmpty() && settledSessionId.isNotEmpty()
+            if (adoptSession) composerTextState.adoptSession(settledSessionId)
             _state.update { s ->
                 s.copy(sessions = sessions, activeSessionId = if (adoptSession) settledSessionId else s.activeSessionId)
             }
@@ -7381,6 +7389,8 @@ class WorkspaceViewModel(
             }
             val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val wasActive = _state.value.activeSessionId == id
+            if (wasActive) composerTextState.clear()
+            composerTextState.dropDraft(id)
             if (wasActive) {
                 agentLiveActivity.closeRun()
                 engine.resetConversation()

@@ -1,6 +1,5 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix
 
-import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -331,21 +330,13 @@ private fun ComposerHost(
     onFocusChanged: (Boolean) -> Unit,
     onUserTypingActivity: () -> Unit = {},
 ) {
-    val textState = remember { ComposerTextState() }
+    val textState = viewModel.composerTextState
     LaunchedEffect(textState) {
         snapshotFlow { textState.field.text.toString() }
             .drop(1)
             .collect { onUserTypingActivity() }
     }
 
-    /* 切会话时存旧草稿、取新草稿。 */
-    var lastSessionId by remember { mutableStateOf(state.activeSessionId) }
-    LaunchedEffect(state.activeSessionId) {
-        if (state.activeSessionId == lastSessionId) return@LaunchedEffect
-        textState.saveDraft(lastSessionId)
-        lastSessionId = state.activeSessionId
-        textState.restoreDraft(state.activeSessionId)
-    }
     // 用 GetMultipleContents 而不是 GetContent：相册里一次挑多张是常态
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents(),

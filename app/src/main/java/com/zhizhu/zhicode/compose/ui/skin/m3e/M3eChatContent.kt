@@ -53,7 +53,6 @@ import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitor
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitorInset
-import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.mascot.SpiderMascotSlot
@@ -289,20 +288,13 @@ private fun M3eComposerHost(
     onFocusChanged: (Boolean) -> Unit,
     onUserTypingActivity: () -> Unit = {},
 ) {
-    val textState = remember { ComposerTextState() }
+    val textState = viewModel.composerTextState
     LaunchedEffect(textState) {
         snapshotFlow { textState.field.text.toString() }
             .drop(1)
             .collect { onUserTypingActivity() }
     }
 
-    var lastSessionId by remember { mutableStateOf(state.activeSessionId) }
-    LaunchedEffect(state.activeSessionId) {
-        if (state.activeSessionId == lastSessionId) return@LaunchedEffect
-        textState.saveDraft(lastSessionId)
-        lastSessionId = state.activeSessionId
-        textState.restoreDraft(state.activeSessionId)
-    }
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents(),
     ) { uris -> viewModel.attachImages(uris) }
