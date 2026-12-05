@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.termux.app.zhicode.storage.ZhiMemory
 import com.zhizhu.zhicode.compose.model.AgentTask
 import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatItem
@@ -67,6 +66,7 @@ import com.zhizhu.zhicode.compose.ui.LocalImeMotion
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.core.AutoFollowPolicy
 import com.zhizhu.zhicode.compose.ui.core.ChatCards
 import com.zhizhu.zhicode.compose.ui.core.ImeLazyListAutoScroller
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
@@ -159,6 +159,7 @@ internal fun ConversationList(
     }
 
     var loadedAtTop by remember { mutableStateOf(false) }
+    var leftTop by remember(listState) { mutableStateOf(false) }
     val loadOlderWithAnchor: () -> Unit = remember(listState) {
         {
             val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index > 0 }
@@ -182,8 +183,11 @@ internal fun ConversationList(
         }
             .distinctUntilChanged()
             .collect { atTop ->
-                if (!atTop) {
-                    loadedAtTop = false
+                if (!AutoFollowPolicy.reachedTop(atTop, leftTop)) {
+                    if (!atTop) {
+                        loadedAtTop = false
+                        leftTop = true
+                    }
                     return@collect
                 }
                 if (loadedAtTop || !currentState.transcriptHasOlder || currentState.transcriptLoadingOlder) {

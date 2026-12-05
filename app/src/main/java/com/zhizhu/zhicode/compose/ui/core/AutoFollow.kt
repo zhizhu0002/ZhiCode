@@ -47,6 +47,10 @@ internal object AutoFollowPolicy {
             else -> previous || atBottomNow
         }
     }
+
+    /** 列表刚组合时的「在顶部」是重建瞬间的假象，不算用户翻到了顶。 */
+    fun reachedTop(atTop: Boolean, leftTopSinceComposition: Boolean): Boolean =
+        atTop && leftTopSinceComposition
 }
 
 /** 「跟随最新内容」的句柄：既能读当前值，也能由界面**主动**重新打开跟随。 */
