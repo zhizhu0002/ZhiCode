@@ -58,23 +58,22 @@ internal object OobePermissions {
 
     fun canAccessSharedStorage(context: Context): Boolean = canAccessSharedStorage(
         Build.VERSION.SDK_INT,
-        allFiles = { runCatching { Environment.isExternalStorageManager() }.getOrDefault(false) },
+        allFiles = ::hasAllFilesAccess,
         legacy = { STORAGE_RUNTIME_PERMISSIONS.all { hasPermission(context.packageManager, context.packageName, it) } },
     )
 
     internal fun canAccessSharedStorage(sdk: Int, allFiles: () -> Boolean, legacy: () -> Boolean): Boolean =
-        if (sdk >= 30) allFiles() else legacy()
+        if (sdk >= Build.VERSION_CODES.R) allFiles() else legacy()
+
+    private fun hasAllFilesAccess(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
     fun inspect(context: Context): OobePermissionsSnapshot {
         val pm = context.packageManager
         val pkg = context.packageName
         val readOk = hasPermission(pm, pkg, Manifest.permission.READ_EXTERNAL_STORAGE)
         val writeOk = hasPermission(pm, pkg, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        val allFilesOk = if (Build.VERSION.SDK_INT >= 30) {
-            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
-        } else {
-            true
-        }
+        val allFilesOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hasAllFilesAccess()
 
         val notifManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val notifChannelOk = notifManager?.areNotificationsEnabled() ?: true
