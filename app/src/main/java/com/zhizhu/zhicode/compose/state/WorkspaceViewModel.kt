@@ -40,6 +40,7 @@ import com.zhizhu.zhicode.compose.data.WorkspacePaths
 import com.zhizhu.zhicode.compose.data.WorkspaceRepository
 import com.zhizhu.zhicode.compose.data.WorkspaceStore
 import com.zhizhu.zhicode.compose.data.canonicalWorkspacePath
+import com.zhizhu.zhicode.compose.data.decodeTextAttachment
 import com.zhizhu.zhicode.compose.engine.EngineEvents
 import com.zhizhu.zhicode.compose.engine.EngineOverrides
 import com.zhizhu.zhicode.compose.engine.EnginePlanApproval
@@ -6281,11 +6282,11 @@ class WorkspaceViewModel(
                     }
                 }.getOrNull()
             }
-            if (bytes == null || (bytes.isNotEmpty() && bytes.any { it == 0.toByte() })) {
+            val body = bytes?.let(::decodeTextAttachment)
+            if (bytes == null || body == null) {
                 _state.update { it.copy(message = "附加失败：$label 不是文本文件或读不了", messageIsError = true) }
                 return@launch
             }
-            val body = String(bytes, Charsets.UTF_8)
             _state.update { s ->
                 val kept = s.attachments.filterNot { it.detail == uri.toString() }
                 s.copy(

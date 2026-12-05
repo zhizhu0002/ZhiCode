@@ -87,7 +87,7 @@ internal object FileBrowser {
         if (!file.isFile) return null
         val bytes = runCatching { readPrefix(file, MAX_PREVIEW_BYTES) }.getOrNull() ?: return null
         if (bytes.isEmpty()) return ""
-        return decodeNonBinaryText(bytes, utf16BomCharset(bytes) ?: Charsets.UTF_8)
+        return decodeTextAttachment(bytes)
     }
 
     private fun readPrefix(file: File, limit: Int): ByteArray {        file.inputStream().use { input ->
