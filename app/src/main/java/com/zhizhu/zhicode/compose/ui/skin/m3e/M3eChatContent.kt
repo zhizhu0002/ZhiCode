@@ -295,12 +295,20 @@ private fun M3eComposerHost(
             .collect { onUserTypingActivity() }
     }
 
+    var imageTarget by remember(viewModel) { mutableStateOf<com.zhizhu.zhicode.compose.state.ComposerAttachmentDrafts.Draft?>(null) }
+    var documentTarget by remember(viewModel) { mutableStateOf<com.zhizhu.zhicode.compose.state.ComposerAttachmentDrafts.Draft?>(null) }
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents(),
-    ) { uris -> viewModel.attachImages(uris) }
+    ) { uris ->
+        imageTarget?.let { viewModel.attachImages(uris, it) }
+        imageTarget = null
+    }
     val pickSystemFiles = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris -> uris?.forEach { viewModel.attachDocument(it) } }
+    ) { uris ->
+        documentTarget?.let { target -> uris.forEach { viewModel.attachDocument(it, target) } }
+        documentTarget = null
+    }
 
     M3eComposer(
         state = state,
@@ -319,8 +327,14 @@ private fun M3eComposerHost(
         onCancelEdit = viewModel::cancelEditMessage,
         onRemoveAttachment = { viewModel.removeAttachment(it.id) },
         onAttachFile = viewModel::openAttachPicker,
-        onPickImage = { pickImage.launch(M3eImageMimeTypes.single()) },
-        onPickSystemFiles = { pickSystemFiles.launch(M3eSystemFileMimeTypes) },
+        onPickImage = {
+            imageTarget = viewModel.attachmentPickerTarget()
+            pickImage.launch(M3eImageMimeTypes.single())
+        },
+        onPickSystemFiles = {
+            documentTarget = viewModel.attachmentPickerTarget()
+            pickSystemFiles.launch(M3eSystemFileMimeTypes)
+        },
         onAttachmentImage = viewModel::currentAttachmentImage,
         onPermissionSelected = viewModel::setPermissionMode,
         onModelThinkingChip = viewModel::openModelThinkingPicker,
