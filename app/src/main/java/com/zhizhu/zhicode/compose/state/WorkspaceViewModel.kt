@@ -7875,6 +7875,14 @@ class WorkspaceViewModel(
         installRuntime()
     }
 
+    fun installRuntimeFromTerminal() {
+        if (UbuntuMirrorSource.findById(_state.value.ubuntuMirrorId) == null && installer.savedMirrorOrNull() == null) {
+            openEnvironment()
+        } else {
+            installRuntime()
+        }
+    }
+
     /** 安装（或重新初始化）Ubuntu 24.04 + 内置 Node.js + Pi 环境。 */
     fun installRuntime() {
         if (_state.value.runtimeInstalling) return

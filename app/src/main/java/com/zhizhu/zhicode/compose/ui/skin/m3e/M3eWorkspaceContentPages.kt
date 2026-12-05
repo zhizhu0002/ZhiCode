@@ -56,7 +56,7 @@ internal fun M3eTerminalContent(
             installing = state.runtimeInstalling,
             progress = state.runtimeProgress,
             message = state.runtimeMessage,
-            onInstall = viewModel::installRuntime,
+            onInstall = viewModel::installRuntimeFromTerminal,
         )
         return
     }
@@ -66,7 +66,7 @@ internal fun M3eTerminalContent(
         installing = state.runtimeInstalling,
         progress = state.runtimeProgress,
         message = state.runtimeMessage,
-        onInstall = viewModel::installRuntime,
+        onInstall = viewModel::installRuntimeFromTerminal,
         modifier = modifier,
     )
 }
