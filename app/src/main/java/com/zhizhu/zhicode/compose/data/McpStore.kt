@@ -98,20 +98,25 @@ internal object McpStore {
         val targetFile = targetFileFor(projectPath, draft.scope, rootfsDir)
         val oldScope = draft.originalScope ?: draft.scope
         val oldName = draft.originalName
-        var preservedExtras: JSONObject? = null
-        if (oldName != null) {
-            val oldFile = targetFileFor(projectPath, oldScope, rootfsDir)
-            preservedExtras = readServerRawObject(oldFile, oldName)
-            if (oldScope != draft.scope || oldName != name) {
-                removeServerFromFile(oldFile, oldName)
+        val oldFile = oldName?.let { targetFileFor(projectPath, oldScope, rootfsDir) }
+        val entry = buildServerJson(draft, oldFile?.let { readServerRawObject(it, checkNotNull(oldName)) })
+        val sameFile = oldFile != null && oldFile.canonicalFile == targetFile.canonicalFile
+        val previousEntry = if (oldFile != null && !sameFile) readServerRawObject(targetFile, name) else null
+        upsertServerInFile(targetFile, name, entry, oldName?.takeIf { sameFile && it != name })
+
+        try {
+            if (draft.scope == McpScope.PROJECT && projectPath.isNotBlank()) {
+                PiPluginStore.setProjectTrusted(rootfsDir, guestPathFor(projectPath, rootfsDir), true)
             }
-        }
-
-        val entry = buildServerJson(draft, preservedExtras)
-        upsertServerInFile(targetFile, name, entry)
-
-        if (draft.scope == McpScope.PROJECT && projectPath.isNotBlank()) {
-            PiPluginStore.setProjectTrusted(rootfsDir, guestPathFor(projectPath, rootfsDir), true)
+            if (oldFile != null && oldName != null && !sameFile) removeServerFromFile(oldFile, oldName)
+        } catch (failure: Exception) {
+            if (oldFile != null && !sameFile) {
+                runCatching {
+                    if (previousEntry == null) removeServerFromFile(targetFile, name)
+                    else upsertServerInFile(targetFile, name, previousEntry)
+                }.exceptionOrNull()?.let(failure::addSuppressed)
+            }
+            throw failure
         }
         PiPluginStore.bumpRevision()
         Unit
@@ -464,9 +469,10 @@ internal object McpStore {
         return PiConfigSync.readSettingsJson(file).optJSONObject("mcpServers")?.optJSONObject(name)
     }
 
-    private fun upsertServerInFile(file: File, name: String, entry: JSONObject) {
+    private fun upsertServerInFile(file: File, name: String, entry: JSONObject, replaceName: String? = null) {
         PiConfigSync.mutateSettingsJson(file) { root ->
             val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
+            if (replaceName != null) servers.remove(replaceName)
             servers.put(name, entry)
         }
     }
