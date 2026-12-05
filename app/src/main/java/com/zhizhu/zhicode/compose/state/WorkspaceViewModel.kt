@@ -7570,12 +7570,12 @@ class WorkspaceViewModel(
         }
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val temp = File(cacheDir(), SessionStore.suggestedArchiveName(sessionId))
-                SessionStore.exportSession(sessionId, temp)
-                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { output ->
-                    temp.inputStream().use { input -> input.copyTo(output) }
-                } ?: error("无法打开目标文件")
-                temp.delete()
+                withTemporarySessionArchive(cacheDir()) { temp ->
+                    SessionStore.exportSession(sessionId, temp)
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { output ->
+                        temp.inputStream().use { input -> input.copyTo(output) }
+                    } ?: error("无法打开目标文件")
+                }
                 "会话已导出"
             }.getOrElse { "导出失败：" + (it.message ?: "未知原因") }
             _state.update { it.copy(message = result, messageIsError = result.startsWith("导出失败")) }
@@ -7586,12 +7586,12 @@ class WorkspaceViewModel(
     fun importSessionFrom(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val temp = File(cacheDir(), "import-" + System.currentTimeMillis() + ".jsonl.gz")
-                getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
-                } ?: error("无法读取归档")
-                val id = SessionStore.importSession(temp)
-                temp.delete()
+                val id = withTemporarySessionArchive(cacheDir()) { temp ->
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        temp.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("无法读取归档")
+                    SessionStore.importSession(temp)
+                }
                 refreshSessions()
                 "已导入会话：" + id.take(8)
             }.getOrElse { "导入失败：" + (it.message ?: "未知原因") }
