@@ -1824,8 +1824,9 @@ class WorkspaceViewModel(
     fun checkForUpdates(force: Boolean = true) {
         runBusy(ACTION_CHECK_UPDATE) {
             val current = _state.value.update
-            if (!force && current.hasChecked) return@runBusy
-            if (current.phase == UpdatePhase.Checking) return@runBusy
+            val version = com.zhizhu.zhicode.compose.BuildConfig.VERSION_CODE
+            if (!force && UpdateStateStore.isFresh(current.checkedAt, version, version, System.currentTimeMillis())) return@runBusy
+            if (current.phase == UpdatePhase.Checking || current.phase == UpdatePhase.Downloading) return@runBusy
 
             _state.update {
                 it.copy(update = it.update.copy(phase = UpdatePhase.Checking, error = null))
@@ -1835,6 +1836,7 @@ class WorkspaceViewModel(
                 UpdateChecker.fetch(checkUpdateCancellation ?: UpdateChecker.Cancellation { false })
             }
             checkUpdateCancellation = null
+            val checkedAt = System.currentTimeMillis()
 
             _state.update { s ->
                 val root = outcome.getOrNull()
@@ -1843,7 +1845,7 @@ class WorkspaceViewModel(
                         update = s.update.copy(
                             phase = UpdatePhase.Failed,
                             error = outcome.exceptionOrNull()?.message ?: "检查更新失败",
-                            hasChecked = true,
+                            checkedAt = 0L,
                         ),
                     )
                     // 仓库还没有发布过 Release。**不是错误**，也不能说成"已是最新"：
@@ -1853,7 +1855,7 @@ class WorkspaceViewModel(
                             phase = UpdatePhase.NoReleases,
                             release = null,
                             error = null,
-                            hasChecked = true,
+                            checkedAt = checkedAt,
                         ),
                     )
                     else -> {
@@ -1869,7 +1871,7 @@ class WorkspaceViewModel(
                                 phase = if (hasNewer) UpdatePhase.Available else UpdatePhase.UpToDate,
                                 release = info.takeIf { hasNewer },
                                 error = null,
-                                hasChecked = true,
+                                checkedAt = checkedAt,
                                 downloadPercent = 0,
                                 downloadedBytes = 0L,
                                 totalBytes = 0L,
@@ -1883,11 +1885,7 @@ class WorkspaceViewModel(
         }
     }
 
-    /** [openAbout] / [openUpdate] 的自动检查：只在还没查过时发生。 */
-    private fun checkForUpdatesIfStale() {
-        if (_state.value.update.hasChecked) return
-        checkForUpdates(force = false)
-    }
+    private fun checkForUpdatesIfStale() = checkForUpdates(force = false)
 
     private fun pickNewest(releases: List<UpdateChecker.Release>): UpdateChecker.Release? =
         releases.filter { !it.prerelease }.maxWithOrNull { a, b ->

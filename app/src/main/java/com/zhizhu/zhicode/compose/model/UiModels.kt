@@ -819,7 +819,7 @@ data class UpdateUiState(
     val downloadPercent: Int = 0,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
-    val hasChecked: Boolean = false,
+    val checkedAt: Long = 0L,
 )
 
 /** 界面上要用的一条 release。 */
