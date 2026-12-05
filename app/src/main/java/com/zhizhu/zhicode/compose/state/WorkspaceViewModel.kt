@@ -7908,6 +7908,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     runtimeInstalling = false,
+                    runtimeReady = runCatching { installer.isInstalled() }.getOrDefault(false),
                     runtimeMessage = "初始化失败：$failure",
                 )
             }

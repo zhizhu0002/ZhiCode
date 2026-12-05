@@ -45,7 +45,7 @@ internal fun M3eTerminalContent(
     viewModel: WorkspaceViewModel,
     modifier: Modifier,
 ) {
-    if (state.runtimeReady) {
+    if (state.runtimeReady && !state.runtimeInstalling) {
         TerminalPage(
             lines = state.terminalLines,
             projectName = state.projectName,

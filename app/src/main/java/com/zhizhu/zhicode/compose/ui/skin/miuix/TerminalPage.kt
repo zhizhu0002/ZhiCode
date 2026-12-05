@@ -95,7 +95,7 @@ fun TerminalPage(
     /** 初始化运行环境。`null` 表示当前入口不可用（例如已有任务在跑）。 */
     onInstall: (() -> Unit)? = null,
 ) {
-    if (runtimeReady) {
+    if (runtimeReady && !installing) {
         RealTerminalPane(
             projectName = projectName,
             workingDirectory = workingDirectory,
