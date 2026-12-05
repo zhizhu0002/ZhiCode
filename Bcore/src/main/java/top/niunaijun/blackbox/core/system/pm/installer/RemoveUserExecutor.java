@@ -11,10 +11,8 @@ public class RemoveUserExecutor implements Executor {
     @Override
     public int exec(BPackageSettings ps, InstallOption option, int userId) {
         String packageName = ps.pkg.packageName;
-        
-        FileUtils.deleteDir(BEnvironment.getDataDir(packageName, userId));
-        FileUtils.deleteDir(BEnvironment.getDeDataDir(packageName, userId));
-        FileUtils.deleteDir(BEnvironment.getExternalDataDir(packageName, userId));
-        return 0;
+        return FileUtils.deleteTreeChecked(BEnvironment.getDataDir(packageName, userId))
+                && FileUtils.deleteTreeChecked(BEnvironment.getDeDataDir(packageName, userId))
+                && FileUtils.deleteTreeChecked(BEnvironment.getExternalDataDir(packageName, userId)) ? 0 : -1;
     }
 }
