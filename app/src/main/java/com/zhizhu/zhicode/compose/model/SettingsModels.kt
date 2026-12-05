@@ -230,6 +230,7 @@ data class SearchServicesState(
     val form: SearchServiceDraft? = null,
     /** 载荷还没读完。 */
     val loading: Boolean = false,
+    val pageToken: Any = Any(),
 )
 
 /** 联网搜索后端（历史类型）。 */
@@ -1239,3 +1240,14 @@ data class PiPluginsState(
 }
 
 val PiPluginEntry.key: String get() = "${scope.name}:$source"
+
+internal fun SearchServicesState.applyResult(
+    page: SearchServicesState,
+    loaded: SearchServicesState,
+    submitted: SearchServiceDraft? = null,
+): SearchServicesState = if (pageToken !== page.pageToken) this else copy(
+    services = loaded.services,
+    activeId = loaded.activeId,
+    loading = false,
+    form = if (submitted != null && form === submitted) null else form,
+)

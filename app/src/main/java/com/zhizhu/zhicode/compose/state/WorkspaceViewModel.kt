@@ -170,6 +170,7 @@ import com.zhizhu.zhicode.compose.model.SearchFieldName
 import com.zhizhu.zhicode.compose.model.SearchService
 import com.zhizhu.zhicode.compose.model.SearchServiceDraft
 import com.zhizhu.zhicode.compose.model.SearchServicesState
+import com.zhizhu.zhicode.compose.model.applyResult
 import com.zhizhu.zhicode.compose.model.FileFormat
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.SlashCommand
@@ -4789,9 +4790,10 @@ class WorkspaceViewModel(
         ZhiFrameTrace.begin("page:search")
         // 先同步推页、数据后读 —— 理由见 openApiConfig。原来这里同样把
         // `SearchServiceStore.read()`（还带上迁移）夹在「读盘」和「翻页」之间。
+        val page = SearchServicesState(loading = true)
         _state.update {
             it.copy(
-                searchServices = SearchServicesState(loading = true),
+                searchServices = page,
                 settingsOpen = true,
                 settingsDraft = it.settingsDraft ?: SettingsDraft.from(it),
             )
@@ -4812,7 +4814,12 @@ class WorkspaceViewModel(
             _state.update { s ->
                 // 读盘期间用户可能已经返回：载荷已置空，结果丢弃。
                 val current = s.searchServices ?: return@update s
-                s.copy(searchServices = loaded ?: current.copy(loading = false))
+                if (current.pageToken !== page.pageToken) return@update s
+                s.copy(searchServices = current.copy(
+                    services = loaded?.services ?: current.services,
+                    activeId = loaded?.activeId ?: current.activeId,
+                    loading = false,
+                ))
             }
         }
     }
@@ -4837,7 +4844,8 @@ class WorkspaceViewModel(
     }
 
     fun saveSearchService() {
-        val draft = _state.value.searchServices?.form ?: return
+        val page = _state.value.searchServices ?: return
+        val draft = page.form ?: return
         viewModelScope.launch(Dispatchers.IO) {
             val result = SearchServiceStore.save(getApplication(), draft)
             result.fold(
@@ -4845,7 +4853,7 @@ class WorkspaceViewModel(
                     val services = SearchServiceStore.read(getApplication())
                     _state.update { s ->
                         s.copy(
-                            searchServices = services,
+                            searchServices = s.searchServices?.applyResult(page, services, draft),
                             message = "已保存搜索服务：${draft.name}",
                             messageIsError = false,
                         )
@@ -4862,13 +4870,14 @@ class WorkspaceViewModel(
     }
 
     fun selectSearchService(serviceId: String) {
+        val page = _state.value.searchServices ?: return
         viewModelScope.launch(Dispatchers.IO) {
             SearchServiceStore.select(getApplication(), serviceId).fold(
                 onSuccess = {
                     val services = SearchServiceStore.read(getApplication())
                     val name = services.services.firstOrNull { it.id == serviceId }?.name.orEmpty()
                     _state.update {
-                        it.copy(searchServices = services, message = "搜索服务已切换：$name", messageIsError = false)
+                        it.copy(searchServices = it.searchServices?.applyResult(page, services), message = "搜索服务已切换：$name", messageIsError = false)
                     }
                     syncSearchServiceToEngine()
                 },
@@ -4880,12 +4889,13 @@ class WorkspaceViewModel(
     }
 
     fun deleteSearchService(serviceId: String) {
+        val page = _state.value.searchServices ?: return
         viewModelScope.launch(Dispatchers.IO) {
             SearchServiceStore.delete(getApplication(), serviceId).fold(
                 onSuccess = {
                     val services = SearchServiceStore.read(getApplication())
                     _state.update {
-                        it.copy(searchServices = services, message = "已删除搜索服务", messageIsError = false)
+                        it.copy(searchServices = it.searchServices?.applyResult(page, services), message = "已删除搜索服务", messageIsError = false)
                     }
                     syncSearchServiceToEngine()
                 },
