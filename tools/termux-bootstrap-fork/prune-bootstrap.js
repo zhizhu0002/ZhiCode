@@ -108,13 +108,13 @@ function parseStatus(text) {
     if (!lines.length) continue;
     const m = lines[0].match(/^Package:\s*(\S+)/);
     if (!m) continue;
-    const deps = new Set();
+    const deps = [];
     for (const line of lines) {
       const d = line.match(/^(?:Pre-)?Depends:\s*(.*)$/i);
       if (!d) continue;
-      for (let t of d[1].split(',')) {
-        t = t.split('|')[0].replace(/\(.*?\)/g, '').split(':')[0].trim();
-        if (t) deps.add(t);
+      for (const group of d[1].split(',')) {
+        const choices = group.split('|').map((dep) => dep.replace(/\(.*?\)/g, '').split(':')[0].trim()).filter(Boolean);
+        if (choices.length) deps.push(choices);
       }
     }
     stanzas.set(m[1], { lines, deps });
@@ -266,7 +266,11 @@ function main() {
       keep.add(pkg);
       const st = stanzas.get(pkg);
       if (!st) continue;
-      for (const d of st.deps) if (!keep.has(d)) queue.push(d);
+      for (const choices of st.deps) {
+        if (choices.some((dep) => keep.has(dep))) continue;
+        const installedChoice = choices.find((dep) => stanzas.has(dep));
+        if (installedChoice) queue.push(installedChoice);
+      }
     }
   }
 
