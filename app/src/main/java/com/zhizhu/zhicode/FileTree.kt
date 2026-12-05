@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode
 
+import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import java.io.File
@@ -19,8 +20,12 @@ internal object FileTree {
 
     /** 真机实现。 */
     internal val ANDROID_KIND = Kind { file ->
-        val stat = runCatching { Os.lstat(file.absolutePath) }.getOrNull()
-            ?: return@Kind ABSENT
+        val stat = try {
+            Os.lstat(file.absolutePath)
+        } catch (failure: ErrnoException) {
+            if (failure.errno == OsConstants.ENOENT) return@Kind ABSENT
+            throw failure
+        }
         when {
             OsConstants.S_ISLNK(stat.st_mode) -> SYMLINK
             OsConstants.S_ISDIR(stat.st_mode) -> DIRECTORY

@@ -9,8 +9,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.util.zip.GZIPInputStream
 
 /** 纯 Kotlin `.tar.gz` / `.tar.xz` 流式解包器，用于解压云端 Ubuntu 根文件系统与内置 Node/Pi 包。 */
@@ -179,15 +177,8 @@ internal object TarGzExtractor {
         return segments.drop(stripCount).joinToString("/")
     }
 
-    private fun deleteExistingEntry(target: File) {
-        val path = target.toPath()
-        if (Files.isSymbolicLink(path)) {
-            Files.deleteIfExists(path)
-        } else if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-            FileTree.deleteRecursive(target)
-        } else {
-            Files.deleteIfExists(path)
-        }
+    internal fun deleteExistingEntry(target: File, kind: FileTree.Kind = FileTree.ANDROID_KIND) {
+        if (!FileTree.deleteRecursive(target, kind)) throw IOException("Cannot replace archive entry: $target")
     }
 
     private fun relativeSymlinkTarget(linkPath: String, targetPath: String): String {
