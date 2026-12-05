@@ -225,7 +225,6 @@ internal fun SandboxBoardPage(
         onBack = onExit,
         action = "诊断" to { run("诊断") { openDiagnostics(); null } },
         actionEnabled = inFlight == null,
-        blurTopBar = false,
         // 诊断走 WindowDialog（独立窗口）。
         overlay = {
             val shown = rememberLastNonNull(snapshot)

@@ -139,7 +139,11 @@ internal fun SettingsSubPage(
     val topAppBarScrollBehavior = MiuixScrollBehavior()
     // 顶栏模糊：正文录进背板，顶栏对背板取样。列表滚到顶栏下面才真的需要采样。
     val backdrop = rememberPageBlurBackdrop().takeIf { blurTopBar }
-    val blurActive = backdrop != null && listState.firstVisibleItemIndex > 0
+    val blurActive by remember(backdrop, listState) {
+        derivedStateOf {
+            backdrop != null && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+        }
+    }
 
     // FAB 的收放判定。`previousScroll` 用 IntArray(1) 避免在 derivedStateOf 求值期间写 Snapshot State。
     val previousScroll = remember { IntArray(1) }
