@@ -576,16 +576,19 @@ class WorkspaceViewModel(
         failed: StartupPhase,
         prepare: suspend () -> Unit,
     ) {
-        val next = try {
+        try {
             prepare()
-            ready
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             appendRuntimeLog("启动运行环境失败：${error.cause?.message ?: error.message}")
-            failed
+            // 揭幕可能已经开始（会话先上屏），这时失败只能作为消息提示。
+            if (!_startup.compareAndSet(loading, failed)) {
+                _state.update { it.copy(message = "启动运行环境失败：${error.message}", messageIsError = true) }
+            }
+            return
         }
-        _startup.compareAndSet(loading, next)
+        _startup.compareAndSet(loading, ready)
     }
 
     internal fun dismissStartupAnimation(phase: StartupPhase) {
@@ -7201,6 +7204,8 @@ class WorkspaceViewModel(
                     transcriptLoading = false,
                 )
             }
+            // 会话内容已上屏，揭幕不必再等 Pi 握手，动画期间握手在后台继续。
+            _startup.compareAndSet(StartupPhase.Loading, StartupPhase.Ready)
             val resumed = runCatching {
                 engine.resumeConversation(session.id, engineOverrides(), history).await().getOrThrow()
             }

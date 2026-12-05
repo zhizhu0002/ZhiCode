@@ -189,6 +189,8 @@ internal class PiRpcBackend(
     private var sessionStore: SessionStore? = null
 
     @Volatile
+    // Pi 进程启动时用 --session 直接打开的会话，只在紧随其后的恢复里抵一次 switch_session。
+    private var launchedSessionFile: String = ""
     private var piSessionFile: String = ""
 
     @Volatile
@@ -521,13 +523,17 @@ internal class PiRpcBackend(
             stopProcessQuietly()
         }
         if (hostFile != null && hostFile.isFile) {
-            ensureProcessStarted(recordInitialSessionFile = false, config = config, prepared = synced)
-            val resp = sendCommandBlocking(
-                JSONObject().put("type", "switch_session").put("sessionPath", targetFile),
-                CMD_TIMEOUT_MS,
-            )
-            if (!resp.optBoolean("success", false)) {
-                throw IllegalStateException(resp.optString("error", "恢复 Pi 会话失败"))
+            ensureProcessStarted(launchSessionFile = targetFile, recordInitialSessionFile = false, config = config, prepared = synced)
+            if (launchedSessionFile == targetFile) {
+                launchedSessionFile = ""
+            } else {
+                val resp = sendCommandBlocking(
+                    JSONObject().put("type", "switch_session").put("sessionPath", targetFile),
+                    CMD_TIMEOUT_MS,
+                )
+                if (!resp.optBoolean("success", false)) {
+                    throw IllegalStateException(resp.optString("error", "恢复 Pi 会话失败"))
+                }
             }
             piSessionFile = targetFile
             applyModelAndThinkingLocked(synced.providerId, synced.modelId, synced.thinkingLevel, throwOnFailure = true)
@@ -754,6 +760,7 @@ internal class PiRpcBackend(
     // ------------------------------------------------------------------ 进程管理与协议解析
 
     private fun ensureProcessStarted(
+        launchSessionFile: String = "",
         recordInitialSessionFile: Boolean = true,
         config: SessionConfig = currentConfig,
         prepared: PiConfigSync.SyncedConfig? = null,
@@ -773,47 +780,12 @@ internal class PiRpcBackend(
             }
 
             val guestCwd = ContainerPaths.hostToGuest(config.projectDirectory)
-            val command = listOf(
-                "pi",
-                "--mode", "rpc",
-                "--session-dir", synced.sessionDirGuestPath,
-                "-e", PiBridgeFiles.bridgeExtensionGuestPath(),
-                "--provider", synced.providerId,
-                "--model", synced.modelId.ifEmpty { "default" },
-                "--thinking", synced.thinkingLevel,
-                "--append-system-prompt", synced.appendSystemGuestPath,
-            )
-            val args = ProotCommand.buildArgs(appContext, guestCwd, command, synced.env, false)
-            val pb = ProcessBuilder(args)
-            pb.directory(rootfs)
-            ProotCommand.applyHostEnv(appContext, pb.environment())
-
-            synchronized(stderrTail) { stderrTail.clear() }
-            if (BuildConfig.DEBUG) Log.d("ZhiRuntime", "Pi PRoot starting")
-            val started = pb.start()
-            process = started
-            stdinStream = started.outputStream
-            activeProcessEnvKey = processRestartKey(config, synced)
-            needsRestartForEnvChange = false
-            activeProviderKey = synced.providerId
-            activeModelId = synced.modelId
-            appliedProviderKey = synced.providerId
-            appliedModelId = synced.modelId
-            appliedThinkingLevel = synced.thinkingLevel
-
-            startStdoutThread(started)
-            startStderrThread(started)
-
-            val stateResp = try {
-                sendCommandBlocking(JSONObject().put("type", "get_state"), STARTUP_TIMEOUT_MS).also {
-                    check(it.optBoolean("success", false)) { it.optString("error", "Pi 初始化失败") }
-                }
-            } catch (error: Exception) {
-                stopProcessQuietly()
-                throw error
+            // --session 打不开目标会话（比如会话记录的工作目录已不存在）时，退回空会话启动再切换。
+            val sessionFile = runCatching { startPiProcess(config, synced, guestCwd, launchSessionFile) }.getOrElse { error ->
+                if (launchSessionFile.isEmpty()) throw error
+                startPiProcess(config, synced, guestCwd, "")
             }
-            if (BuildConfig.DEBUG) Log.d("ZhiRuntime", "Pi PRoot ready")
-            val sessionFile = stateResp.optJSONObject("data")?.optString("sessionFile", "") ?: ""
+            launchedSessionFile = launchSessionFile.takeIf { it == sessionFile }.orEmpty()
             if (recordInitialSessionFile) {
                 val existing = resolveSessionHistoryForRestart()
                 val existingFile = existing.sessionFile
@@ -849,6 +821,59 @@ internal class PiRpcBackend(
             }
         }
         refreshCommandsAsync()
+    }
+
+    /** 启动 Pi 进程并等 get_state，返回 Pi 当前打开的会话文件。 */
+    private fun startPiProcess(
+        config: SessionConfig,
+        synced: PiConfigSync.SyncedConfig,
+        guestCwd: String,
+        launchSessionFile: String,
+    ): String {
+        val command = buildList {
+            addAll(listOf("pi", "--mode", "rpc", "--session-dir", synced.sessionDirGuestPath))
+            if (launchSessionFile.isNotEmpty()) addAll(listOf("--session", launchSessionFile))
+            addAll(
+                listOf(
+                    "-e", PiBridgeFiles.bridgeExtensionGuestPath(),
+                    "--provider", synced.providerId,
+                    "--model", synced.modelId.ifEmpty { "default" },
+                    "--thinking", synced.thinkingLevel,
+                    "--append-system-prompt", synced.appendSystemGuestPath,
+                ),
+            )
+        }
+        val args = ProotCommand.buildArgs(appContext, guestCwd, command, synced.env, false)
+        val pb = ProcessBuilder(args)
+        pb.directory(ContainerPaths.rootfsDir())
+        ProotCommand.applyHostEnv(appContext, pb.environment())
+
+        synchronized(stderrTail) { stderrTail.clear() }
+        if (BuildConfig.DEBUG) Log.d("ZhiRuntime", "Pi PRoot starting")
+        val started = pb.start()
+        process = started
+        stdinStream = started.outputStream
+        activeProcessEnvKey = processRestartKey(currentConfig, synced)
+        needsRestartForEnvChange = false
+        activeProviderKey = synced.providerId
+        activeModelId = synced.modelId
+        appliedProviderKey = synced.providerId
+        appliedModelId = synced.modelId
+        appliedThinkingLevel = synced.thinkingLevel
+
+        startStdoutThread(started)
+        startStderrThread(started)
+
+        val stateResp = try {
+            sendCommandBlocking(JSONObject().put("type", "get_state"), STARTUP_TIMEOUT_MS).also {
+                check(it.optBoolean("success", false)) { it.optString("error", "Pi 初始化失败") }
+            }
+        } catch (error: Exception) {
+            stopProcessQuietly()
+            throw error
+        }
+        if (BuildConfig.DEBUG) Log.d("ZhiRuntime", "Pi PRoot ready")
+        return stateResp.optJSONObject("data")?.optString("sessionFile", "") ?: ""
     }
 
     private fun refreshCommandsAsync() {
