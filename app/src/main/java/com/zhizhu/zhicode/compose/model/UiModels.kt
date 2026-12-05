@@ -94,6 +94,7 @@ data class ChatItem(
     val images: List<ChatImage> = emptyList(),
     /** 这条消息带的**非图片**附件（文本文件 / 技能）。 */
     val attachments: List<ChatAttachment> = emptyList(),
+    val sentPrompt: String? = null,
     /** 这一轮里被改过的文件（相对项目根的路径）。 */
     val editedFiles: List<String> = emptyList(),
     /** 本轮从提问到完成的耗时（毫秒，< 0 表示未知）。 */

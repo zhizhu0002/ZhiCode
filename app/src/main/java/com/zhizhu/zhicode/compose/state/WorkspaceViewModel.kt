@@ -2295,7 +2295,7 @@ class WorkspaceViewModel(
         _state.update {
             it.copy(
                 pendingInputs = composerQueue.preview(),
-                transcript = it.transcript + message.item,
+                transcript = it.transcript + message.item.copy(sentPrompt = message.prompt),
                 contextTokens = it.contextTokens + promptEstimate,
                 composerBusy = true,
                 modelWaitLabel = null,
@@ -2305,6 +2305,28 @@ class WorkspaceViewModel(
             ).waitingForModel()
         }
         startTurn(message.prompt, message.images, message.item.id)
+    }
+
+    private fun resendMessage(item: ChatItem) {
+        if (showSessionSendBlock()) return
+        if (engine.isBusy() || _state.value.composerBusy || _state.value.stopping || composerQueue.isNotEmpty) {
+            showMessage("当前回合结束后再重发")
+            return
+        }
+        val seq = openSessionSeq
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { replayMessage(item, newUserMessageId(), SessionReader::imageData) }
+            }
+            if (seq != openSessionSeq || showSessionSendBlock()) return@launch
+            if (engine.isBusy() || _state.value.composerBusy || _state.value.stopping || composerQueue.isNotEmpty) {
+                showMessage("当前回合结束后再重发")
+                return@launch
+            }
+            result.fold(::dispatchComposerMessage) { failure ->
+                showMessage(failure.message ?: "无法重发这条消息", isError = true)
+            }
+        }
     }
 
     private fun newUserMessageId(): String = "u-${java.util.UUID.randomUUID()}"
@@ -6848,14 +6870,7 @@ class WorkspaceViewModel(
                     "复制" -> copyMessage(target)
                     // 抽屉里摊开原文，交给自己划词。
                     "自由复制" -> openFreeCopy(target)
-                    "再次发送" -> {
-                        // 复用用户消息的原文重发；工具组这类没有正文的目标不支持。
-                        if (target.body.isBlank()) _state.update { it.copy(message = "这条消息没有可重发的内容", messageIsError = true) }
-                        else {
-                            _state.update { it.copy(composerText = target.body, composerTextEpoch = it.composerTextEpoch + 1) }
-                            send()
-                        }
-                    }
+                    "再次发送" -> resendMessage(target)
                     "编辑后发送" -> _state.update {
                         it.copy(
                             composerText = target.body,
