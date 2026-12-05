@@ -6,6 +6,7 @@ import com.zhizhu.zhicode.compose.data.utf16BomCharset
 import io.github.rosemoe.sora.text.Content
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -53,7 +54,12 @@ internal object EditorFileIo {
 
     internal fun saveChecked(path: String, text: String, charsetName: String, expectedHash: ByteArray): Saved {
         val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(StandardCharsets.UTF_8)
-        val bytes = text.toByteArray(charset)
+        val bytes = try {
+            val encoded = charset.newEncoder().encode(CharBuffer.wrap(text))
+            ByteArray(encoded.remaining()).also { encoded.get(it) }
+        } catch (_: CharacterCodingException) {
+            return Saved(null, "内容含有 ${charset.name()} 无法编码的字符，请使用可表示这些字符的编码")
+        }
         val error = FileOps.writeBytes(File(path), bytes, expectedHash)
         return Saved(if (error == null) contentHash(bytes) else null, error)
     }
