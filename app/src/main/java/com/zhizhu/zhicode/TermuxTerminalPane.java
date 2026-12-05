@@ -472,11 +472,10 @@ public final class TermuxTerminalPane extends FrameLayout
         addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         notifyStateChanged();
 
+        final TerminalSession attached = sessions.get(index);
         view.post(() -> {
-            // 三道校验：这三件事在 post 落地前都可能已经变了。
-            if (terminalView != view || selected != index || index >= sessions.size()) return;
+            if (terminalView != view || current() != attached) return;
             try {
-                TerminalSession attached = sessions.get(index);
                 view.attachSession(attached);
                 applyTerminalPalette(attached);
                 view.onScreenUpdated();
@@ -527,8 +526,10 @@ public final class TermuxTerminalPane extends FrameLayout
             removeAllViews();
             terminalView = null;
             newSession();
-        } else {
+        } else if (index == selected) {
             selectSession(Math.min(index, sessions.size() - 1));
+        } else if (index < selected) {
+            selected--;
         }
         notifyStateChanged();
     }
