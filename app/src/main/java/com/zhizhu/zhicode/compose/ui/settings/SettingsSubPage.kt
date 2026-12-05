@@ -30,9 +30,12 @@ import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
+import com.zhizhu.zhicode.compose.ui.effects.PageBlurBar
+import com.zhizhu.zhicode.compose.ui.effects.rememberPageBlurBackdrop
 import com.zhizhu.zhicode.compose.ui.skinMotion
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -132,7 +135,9 @@ internal fun SettingsSubPage(
     val scheme = MiuixTheme.colorScheme
     val listState = rememberLazyListState()
     val topAppBarScrollBehavior = MiuixScrollBehavior()
-    val backdrop: top.yukonga.miuix.kmp.blur.LayerBackdrop? = null
+    // 顶栏模糊：正文录进背板，顶栏对背板取样。列表滚到顶栏下面才真的需要采样。
+    val backdrop = rememberPageBlurBackdrop().takeIf { blurTopBar }
+    val blurActive = backdrop != null && listState.firstVisibleItemIndex > 0
 
     // FAB 的收放判定。`previousScroll` 用 IntArray(1) 避免在 derivedStateOf 求值期间写 Snapshot State。
     val previousScroll = remember { IntArray(1) }
@@ -147,15 +152,15 @@ internal fun SettingsSubPage(
 
     Scaffold(
         topBar = {
-            /* 顶栏底色 `scheme.surface` **纯色**，不再包 `PageBlurBar`。 */
-            run {
+            // 有背板且内容已经滚进顶栏下面时走模糊，否则保持纯色。
+            PageBlurBar(backdrop = backdrop, blurActive = blurActive) {
                 // 与设置主页同款顶栏：Miuix TopAppBar 自带 largeTitle（大标题随滚动折叠）
                 TopAppBar(
                     title = title,
                     // Miuix TopAppBar 原生就有 subtitle 槽位，它自己负责在标题下方
                     subtitle = subtitle ?: "",
                     scrollBehavior = topAppBarScrollBehavior,
-                    color = scheme.surface,
+                    color = if (blurActive) Color.Transparent else scheme.surface,
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
@@ -204,7 +209,10 @@ internal fun SettingsSubPage(
                         .padding(top = padding.calculateTopPadding()),
                 ) { header() }
             }
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+            ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
