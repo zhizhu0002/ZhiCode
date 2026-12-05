@@ -7431,7 +7431,10 @@ class WorkspaceViewModel(
     fun addWorkspace(rawPath: String, customLabel: String = "", switchToIt: Boolean = true) {
         val clean = canonicalWorkspacePath(rawPath)
         if (clean.isEmpty()) return
-        WorkspacePaths.ensure(clean)
+        if (!runCatching { WorkspacePaths.ensure(clean) }.getOrDefault(false)) {
+            _state.update { it.copy(message = "无法打开或创建工作区目录：$clean", messageIsError = true) }
+            return
+        }
         val defaultPath = canonicalWorkspacePath(WorkspacePaths.defaultProject())
         val label = customLabel.trim().ifEmpty {
             if (clean == defaultPath) "默认工作区" else WorkspacePaths.nameOf(clean)
