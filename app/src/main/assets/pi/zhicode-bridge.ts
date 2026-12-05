@@ -2,6 +2,7 @@ import { createWriteToolDefinition, generateUnifiedPatch, type ExtensionAPI, typ
 import { Type } from "typebox";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { installSubagentsBridge } from "./zhicode-subagents.mjs";
 
 const RUNTIME_STATE_PATH = "/etc/zhicode/runtime-state.json";
 const PLANS_DIR = "/etc/zhicode/plans";
@@ -16,6 +17,12 @@ interface RuntimeState {
   rootEnabled: boolean;
   shizukuEnabled: boolean;
   webSearchEnabled: boolean;
+  subagentModel?: string;
+  subagentModelError?: string;
+  subagentThinking?: string;
+  subagentsEnabled?: boolean;
+  subagentMaxConcurrent?: number;
+  subagentWatchRun?: string;
 }
 
 function readRuntimeState(): RuntimeState {
@@ -38,6 +45,12 @@ function readRuntimeState(): RuntimeState {
       rootEnabled: Boolean(parsed.rootEnabled ?? fallback.rootEnabled),
       shizukuEnabled: Boolean(parsed.shizukuEnabled ?? fallback.shizukuEnabled),
       webSearchEnabled: Boolean(parsed.webSearchEnabled ?? fallback.webSearchEnabled),
+      subagentModel: String(parsed.subagentModel || ""),
+      subagentModelError: String(parsed.subagentModelError || ""),
+      subagentThinking: String(parsed.subagentThinking || ""),
+      subagentsEnabled: parsed.subagentsEnabled === true,
+      subagentMaxConcurrent: Number(parsed.subagentMaxConcurrent),
+      subagentWatchRun: String(parsed.subagentWatchRun || ""),
     };
   } catch {
     return fallback;
@@ -194,6 +207,8 @@ export default function (pi: ExtensionAPI) {
       return { block: true, reason: "用户拒绝了本次操作" };
     }
   });
+
+  installSubagentsBridge(pi, readRuntimeState);
 
   pi.registerTool({
     ...createWriteToolDefinition(process.cwd()),

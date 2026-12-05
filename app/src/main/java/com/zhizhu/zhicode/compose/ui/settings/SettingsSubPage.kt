@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -127,10 +128,11 @@ internal fun SettingsSubPage(
     header: (@Composable () -> Unit)? = null,
     /** 顶栏要不要走模糊采样。 */
     blurTopBar: Boolean = true,
+    /** 列表滚动状态，交给调用方就可以做自动跟随。 */
+    listState: LazyListState = rememberLazyListState(),
     content: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val listState = rememberLazyListState()
     val topAppBarScrollBehavior = MiuixScrollBehavior()
     val backdrop: top.yukonga.miuix.kmp.blur.LayerBackdrop? = null
 

@@ -145,6 +145,7 @@ private fun ZhiCodeScreen(
     var lastPiPlugins by remember { mutableStateOf<PiPluginsState?>(null) }
     var lastRoleCards by remember { mutableStateOf<RoleCardsState?>(null) }
     var lastMemory by remember { mutableStateOf<MemoryState?>(null) }
+    var lastSubagentRun by remember { mutableStateOf<String?>(null) }
 
     // ---- 编辑器（独立 Activity）
     val context = LocalContext.current
@@ -183,6 +184,8 @@ private fun ZhiCodeScreen(
     lastRoleCards = roleCardsUi
     val memoryUi = state.memory ?: lastMemory
     lastMemory = memoryUi
+    val subagentRun = state.subagentOpenRun ?: lastSubagentRun
+    lastSubagentRun = subagentRun
 
 
     // 玻璃对象分两层，因为捕获节点不能包含自己
@@ -285,6 +288,8 @@ private fun ZhiCodeScreen(
                 live.memory != null -> viewModel.closeMemory()
                 live.themePageOpen -> viewModel.closeThemePage()
                 live.chatDisplayOpen -> viewModel.closeChatDisplay()
+                live.subagentOpenRun != null -> viewModel.closeSubagentSession()
+                live.subagentSettingsOpen -> viewModel.closeSubagentSettings()
                 live.settingsOpen -> viewModel.closeSettings()
             }
         },
@@ -305,6 +310,13 @@ private fun ZhiCodeScreen(
                 wide = wide,
                 glass = glass,
                 glassMain = glassMain,
+            )
+        }
+        entry<AppKey.SubagentSession>(swipeDismiss = swipeBack) {
+            com.zhizhu.zhicode.compose.ui.chat.SubagentSessionPage(
+                activity = subagentRun?.let { state.subagents[it] },
+                view = state.subagentView,
+                onBack = viewModel::closeSubagentSession,
             )
         }
         // 设置页与它的二级页开启边缘滑动返回（Miuix 的 opt-in）；root 工作区不开 ——
@@ -343,6 +355,13 @@ private fun ZhiCodeScreen(
         }
         entry<SettingsKey.ChatDisplay>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.ChatDisplay(theme = state.themeSettings, viewModel = viewModel)
+        }
+        entry<SettingsKey.Subagents>(swipeDismiss = swipeBack) {
+            com.zhizhu.zhicode.compose.ui.settings.SubagentSettingsPage(
+                draft = settingsUi,
+                onChange = viewModel::applySettingsDraft,
+                onBack = viewModel::closeSubagentSettings,
+            )
         }
         entry<SettingsKey.Prompts>(swipeDismiss = swipeBack) {
             LocalZhiPageSet.current.Prompts(state = state, viewModel = viewModel)
@@ -392,6 +411,7 @@ internal fun buildAppBackStack(
         return@buildList
     }
     add(AppKey.Workspace)
+    if (!state.oobeOpen && state.subagentOpenRun != null) add(AppKey.SubagentSession)
     if (state.settingsOpen) add(SettingsKey.Hub)
     if (!state.oobeOpen) {
         when {
@@ -404,6 +424,7 @@ internal fun buildAppBackStack(
             state.memory != null -> add(SettingsKey.Memory)
             state.themePageOpen -> add(SettingsKey.Theme)
             state.chatDisplayOpen -> add(SettingsKey.ChatDisplay)
+            state.settingsOpen && state.subagentSettingsOpen -> add(SettingsKey.Subagents)
         }
         if (state.promptsOpen) add(SettingsKey.Prompts)
     }
@@ -445,6 +466,7 @@ internal fun <T> reconcileBackStack(stack: MutableList<T>, desired: List<T>) {
 internal sealed interface AppKey : NavKey {
     data object Oobe : AppKey
     data object Workspace : AppKey
+    data object SubagentSession : AppKey
 
     /** UI 调试整页（debug 构建的设置页里有入口）。 */
     data object UiDebug : AppKey
@@ -476,5 +498,6 @@ internal sealed interface SettingsKey : NavKey {
 
     /** 聊天显示（自定义字体 + 正文字号）。 */
     data object ChatDisplay : SettingsKey
+    data object Subagents : SettingsKey
 }
 

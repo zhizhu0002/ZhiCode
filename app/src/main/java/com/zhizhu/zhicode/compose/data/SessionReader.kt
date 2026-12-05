@@ -2,6 +2,7 @@ package com.zhizhu.zhicode.compose.data
 
 import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.AgentTask
+import com.zhizhu.zhicode.compose.model.SubagentActivity
 import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ChatKind
@@ -35,6 +36,7 @@ internal object SessionReader {
         /** 本页最早一行的 seq；<= 0 表示没有更早的内容。翻上一页时把它当上界。 */
         val oldestSeq: Long,
         val hasMore: Boolean,
+        val subagents: Map<String, SubagentActivity> = emptyMap(),
     )
 
     /** 打开一条会话：只读**最近**一页 + 完整任务清单。 */
@@ -49,6 +51,7 @@ internal object SessionReader {
             tasks = tasks(sessionId),
             oldestSeq = window.oldestSeq,
             hasMore = window.hasMore,
+            subagents = subagentsOf(SessionStore.readSubagentActivities(sessionId)),
         )
     }
 
@@ -102,6 +105,13 @@ internal object SessionReader {
             },
         )
         return tasksOf(rows)
+    }
+
+    internal fun subagentsOf(payloads: JSONArray): Map<String, SubagentActivity> = buildMap {
+        for (index in 0 until payloads.length()) {
+            val activity = payloads.optJSONObject(index)?.let(SubagentActivity::fromJson) ?: continue
+            put(activity.runId, activity.forHistory().forMonitor())
+        }
     }
 
     internal fun transcriptOf(sessionId: String, rows: List<JSONObject>): List<ChatItem> {
@@ -340,6 +350,14 @@ internal object SessionReader {
                             }
                             recordEditedFile(existingIndex, updated)
                         }
+                    }
+                }
+                "subagent_activity" -> {
+                    val payload = row.optJSONObject("payload") ?: continue
+                    val activity = SubagentActivity.fromJson(payload) ?: continue
+                    val index = toolLocation[activity.toolCallId] ?: continue
+                    updateTool(index, activity.toolCallId) { tool ->
+                        tool.copy(subagent = activity.forHistory())
                     }
                 }
                 "turn_elapsed" -> {

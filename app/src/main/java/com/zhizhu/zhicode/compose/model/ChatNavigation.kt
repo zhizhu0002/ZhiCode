@@ -37,6 +37,8 @@ internal fun WorkspaceUiState.clearSessionInteractions(): WorkspaceUiState {
 }
 
 internal fun WorkspaceUiState.revealAgentConversation(): WorkspaceUiState = copy(
+    subagentOpenRun = null,
+    subagentView = null,
     tab = WorkspaceTab.CHAT,
     sidebarOpen = false,
     settingsOpen = false,
@@ -50,6 +52,7 @@ internal fun WorkspaceUiState.revealAgentConversation(): WorkspaceUiState = copy
     memory = null,
     themePageOpen = false,
     chatDisplayOpen = false,
+    subagentSettingsOpen = false,
     promptsOpen = false,
     aboutOpen = false,
     developersOpen = false,

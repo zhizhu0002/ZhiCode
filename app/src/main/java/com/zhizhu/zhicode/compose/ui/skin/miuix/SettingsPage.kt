@@ -31,8 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MAX
 import com.zhizhu.zhicode.compose.model.COMPACT_PERCENT_MIN
-import com.zhizhu.zhicode.compose.model.MAX_CONCURRENT_SUBAGENTS
-import com.zhizhu.zhicode.compose.model.MIN_CONCURRENT_SUBAGENTS
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.PermissionMode
@@ -64,7 +62,6 @@ import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
 import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
 import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
 import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
-import com.zhizhu.zhicode.compose.ui.settings.SettingsIntField
 import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextField
 import com.zhizhu.zhicode.compose.ui.settings.SettingsToggle
@@ -154,7 +151,7 @@ fun SettingsPage(
                 }
                 item(key = "agent", contentType = "settings-group") {
                     SettingsGroup("Agent 与安全") {
-                        AgentSecurityPage(draft, onChange, onToggleAgentRoot, onToggleAgentShizuku)
+                        AgentSecurityPage(draft, onChange, onToggleAgentRoot, onToggleAgentShizuku, onNavigate)
                     }
                 }
                 item(key = "extensions", contentType = "settings-group") { SettingsGroup("扩展") { ExtensionsPage(onNavigate, extensions) } }
@@ -257,20 +254,15 @@ private fun AgentSecurityPage(
     onChange: (SettingsDraft) -> Unit,
     onToggleAgentRoot: (Boolean) -> Unit,
     onToggleAgentShizuku: (Boolean) -> Unit,
+    onNavigate: (String) -> Unit,
 ) {
     com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace.countRecompose("AgentSecurityPage")
-    /* 这里原本第一项是「Agent 沙箱全权调试」（sandboxAgentFullAccess） */
-
-    SettingsIntField(
-        title = "子 Agent 最大并发数",
-        value = draft.maxConcurrentSubagents,
-        min = MIN_CONCURRENT_SUBAGENTS,
-        max = MAX_CONCURRENT_SUBAGENTS,
-        parse = { it.trim().toIntOrNull() },
-        onValueChange = { onChange(draft.copy(maxConcurrentSubagents = it)) },
-        summary = "同时运行的子 Agent 上限（${MIN_CONCURRENT_SUBAGENTS}–${MAX_CONCURRENT_SUBAGENTS}）；超过上限的新调用会提示上限并需稍后重试",
+    SettingsEntry(
+        title = "子 Agent",
+        valueText = "",
         icon = ZhiIcons.tune,
         plate = SettingsPlateColors.purple,
+        onClick = { onNavigate("subagents") },
     )
 
     SettingsToggle(

@@ -62,6 +62,8 @@ import com.zhizhu.zhicode.UbuntuMirrorSource
 import com.zhizhu.zhicode.TermuxTerminalPane
 import com.zhizhu.zhicode.compose.model.ActionBusy
 import com.zhizhu.zhicode.compose.model.AgentTask
+import com.zhizhu.zhicode.compose.model.SubagentActivity
+import com.zhizhu.zhicode.compose.model.SubagentView
 import com.zhizhu.zhicode.compose.model.AttachBrowserState
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ApiProfile
@@ -205,7 +207,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -344,6 +348,7 @@ class WorkspaceViewModel(
             sessions = emptyList(),
             activeSessionId = "",
             transcript = emptyList(),
+            subagents = emptyMap(),
             tasks = emptyList(),
             contextTokens = 0,
             contextWindow = 200_000,
@@ -393,6 +398,9 @@ class WorkspaceViewModel(
     init {
         runCatching { Shizuku.addBinderDeadListener(shizukuBinderDead) }
         initSessionState()
+        viewModelScope.launch(Dispatchers.IO) {
+            state.map { it.subagentOpenRun.orEmpty() }.distinctUntilChanged().collect { PiConfigSync.setSubagentWatchRun(it) }
+        }
     }
 
     // ------------------------------------------------------------ 终端保活
@@ -1763,6 +1771,19 @@ class WorkspaceViewModel(
         _state.update { it.copy(chatDisplayOpen = false) }
     }
 
+    fun closeSubagentSettings() {
+        _state.update { it.copy(subagentSettingsOpen = false) }
+    }
+
+    fun openSubagent(runId: String) {
+        if (state.value.subagents[runId]?.running != true) return
+        _state.update { it.copy(subagentOpenRun = runId, subagentView = null) }
+    }
+
+    fun closeSubagentSession() {
+        _state.update { it.copy(subagentOpenRun = null, subagentView = null) }
+    }
+
     /** 打开「关于」。 */
     fun openAbout() {
         _state.update { it.copy(aboutOpen = true, sidebarOpen = false) }
@@ -2334,6 +2355,7 @@ class WorkspaceViewModel(
                     slashQuery = null,
                     slashMatches = emptyList(),
                     transcript = page?.items.orEmpty(),
+                    subagents = page?.subagents.orEmpty(),
                     transcriptHasOlder = page?.hasMore == true,
                     transcriptOldestSeq = page?.oldestSeq ?: -1L,
                     transcriptHasNewer = false,
@@ -3286,6 +3308,26 @@ class WorkspaceViewModel(
 
     override fun onEngineTasksChanged(tasks: List<AgentTask>) {
         _state.update { it.copy(tasks = tasks) }
+    }
+
+    override fun onEngineSubagentUpdate(sessionId: String, activity: SubagentActivity) {
+        val current = _state.value
+        if (current.transcriptLoading || sessionId != current.activeSessionId.ifEmpty { engine.sessionId() }) return
+        val entry = activity.forMonitor()
+        _state.update { state ->
+            if (state.subagents[entry.runId] == entry) state
+            else state.copy(subagents = state.subagents + (entry.runId to entry))
+        }
+        val (item, _) = findItemAndTool(activity.toolCallId) ?: return
+        updateTranscriptItem(item.id, bumpRevision = true) { row ->
+            updateToolInItem(row, activity.toolCallId) { it.copy(subagent = activity) }
+        }
+    }
+
+    override fun onEngineSubagentView(sessionId: String, view: SubagentView) {
+        val current = _state.value
+        if (view.runId != current.subagentOpenRun || sessionId != current.activeSessionId.ifEmpty { engine.sessionId() }) return
+        _state.update { it.copy(subagentView = view) }
     }
 
     override fun onEngineProjectDirectoryChanged(directory: String) {
@@ -6963,6 +7005,9 @@ class WorkspaceViewModel(
                 activeSessionId = "",
                 stopping = false,
                 transcript = emptyList(),
+                subagents = emptyMap(),
+                subagentOpenRun = null,
+                subagentView = null,
                 transcriptLoading = false,
                 transcriptHasOlder = false,
                 transcriptOldestSeq = -1L,
@@ -7059,6 +7104,9 @@ class WorkspaceViewModel(
                 workingStatus = null,
                 transcriptLoading = true,
                 transcript = emptyList(),
+                subagents = emptyMap(),
+                subagentOpenRun = null,
+                subagentView = null,
                 contextTokens = 0,
                 contextStats = ContextStats(),
                 transcriptHasOlder = false,
@@ -7137,6 +7185,7 @@ class WorkspaceViewModel(
                         contextWindow = modelState.contextWindow,
                     ),
                     transcript = page.items,
+                    subagents = page.subagents,
                     transcriptHasOlder = page.hasMore,
                     transcriptOldestSeq = page.oldestSeq,
                     transcriptLoadingOlder = false,
@@ -7308,6 +7357,9 @@ class WorkspaceViewModel(
                 it.copy(
                     activeSessionId = "",
                     transcript = emptyList(),
+                    subagents = emptyMap(),
+                    subagentOpenRun = null,
+                    subagentView = null,
                     transcriptHasOlder = false,
                     transcriptOldestSeq = -1L,
                     transcriptLoadingOlder = false,
@@ -7339,6 +7391,7 @@ class WorkspaceViewModel(
                     sessions = sessions,
                     activeSessionId = if (wasActive) "" else it.activeSessionId,
                     transcript = if (wasActive) emptyList() else it.transcript,
+                    subagents = if (wasActive) emptyMap() else it.subagents,
                     transcriptHasOlder = if (wasActive) false else it.transcriptHasOlder,
                     transcriptOldestSeq = if (wasActive) -1L else it.transcriptOldestSeq,
                     transcriptLoadingOlder = if (wasActive) false else it.transcriptLoadingOlder,
@@ -7980,7 +8033,7 @@ class WorkspaceViewModel(
         // 关页面前把去抖窗口里那次改动兑现：用户"在提示词里打完字就走"时，
         // 那一次改动还没到 [SettingsPersistDebounceMs] 就会被丢掉。
         flushSettings()
-        _state.update { it.copy(settingsDraft = null, settingsOpen = false) }
+        _state.update { it.copy(settingsDraft = null, settingsOpen = false, subagentSettingsOpen = false) }
     }
 
     /** 打开「UI 调试」整页（**仅 debug 构建**）。 */
@@ -8270,6 +8323,7 @@ class WorkspaceViewModel(
             "prompts" -> openPrompts()
             "theme" -> openThemePage()
             "chatDisplay" -> openChatDisplay()
+            "subagents" -> _state.update { it.copy(subagentSettingsOpen = true) }
             // 从设置页进来时设置页仍然开着，于是返回会先回到设置主页 ——
             // 这正是从设置里点进去的人期望的。
             "about" -> openAbout()
