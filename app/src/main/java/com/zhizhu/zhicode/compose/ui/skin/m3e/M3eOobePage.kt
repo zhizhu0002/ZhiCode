@@ -221,6 +221,11 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
             }
         },
     ) { padding ->
+        val stepBackground = MaterialTheme.colorScheme.surface
+        val stepColors = SegmentedButtonDefaults.colors(
+            inactiveContainerColor = stepBackground,
+            disabledInactiveContainerColor = stepBackground,
+        )
         Column(Modifier.fillMaxSize().padding(padding)) {
             SingleChoiceSegmentedButtonRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -231,6 +236,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                         onClick = { viewModel.selectPreviousOobeStep(item) },
                         enabled = item.index <= step.index && !state.runtimeInstalling,
                         shape = SegmentedButtonDefaults.itemShape(index, OobeStep.entries.size),
+                        colors = stepColors,
                         icon = {},
                         label = { Text(item.title, maxLines = 1) },
                     )
