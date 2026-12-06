@@ -7998,13 +7998,18 @@ class WorkspaceViewModel(
             _state.update { it.copy(agreementPromptOpen = true) }
             return
         }
-        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+        beginOobeFade()
     }
 
     /** 协议页同意：落盘、关页，然后继续原本的流光特效。 */
     fun acceptAgreementThenContinue() {
         acceptAgreement()
-        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+        beginOobeFade()
+    }
+
+    /** 进入流光：引导完成时启动相位可能停在 Loading 或已离开 Idle，直接置位比 compareAndSet 可靠。 */
+    private fun beginOobeFade() {
+        _startup.value = StartupPhase.OobeFade
     }
 
     internal fun finishOobeFade() {

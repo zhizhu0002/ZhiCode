@@ -335,8 +335,16 @@ internal fun SpiderMascotSlot(
     val canvasOffsetY = topDockCardTopMargin(state) + emptyBelowGroundDp
     controller.dockCanvasOffsetYPx = with(density) { canvasOffsetY.toPx() }
 
+    // 站立时小织左缘相对 slot 左缘的位置；可走范围不能超过它，否则会走出对话列盖到侧栏。
+    val standLeftDp = if (slotWidthPx > 0f) {
+        with(density) { (slotWidthPx - with(density) { (endPadding + canvasW).toPx() }).toDp() }
+    } else {
+        0.dp
+    }
     val cardFlatSpanPx = if (slotWidthPx > 0f) {
-        (slotWidthPx - with(density) { (endPadding + canvasW + endCardInset + 24.dp).toPx() }).coerceAtLeast(0f)
+        (slotWidthPx - with(density) { (endPadding + canvasW + endCardInset + 24.dp).toPx() })
+            .coerceAtMost(with(density) { standLeftDp.toPx() })
+            .coerceAtLeast(0f)
     } else {
         with(density) { 96.dp.toPx() }
     }
