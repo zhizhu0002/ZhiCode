@@ -6,6 +6,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Parcel;
 import android.system.Os;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 import android.text.TextUtils;
 
 import java.io.BufferedOutputStream;
@@ -158,6 +160,39 @@ public class FileUtils {
             swapStream.write(buff, 0, rc);
         }
         return swapStream.toByteArray();
+    }
+
+    public enum EntryType { MISSING, FILE, DIRECTORY }
+
+    public interface DirectoryEntry {
+        EntryType inspect(File file) throws IOException;
+    }
+
+    public static boolean deleteTreeChecked(File file) {
+        return deleteTreeChecked(file, entry -> {
+            try {
+                return OsConstants.S_ISDIR(Os.lstat(entry.getAbsolutePath()).st_mode)
+                        ? EntryType.DIRECTORY : EntryType.FILE;
+            } catch (ErrnoException e) {
+                if (e.errno == OsConstants.ENOENT) return EntryType.MISSING;
+                throw new IOException(e);
+            }
+        });
+    }
+
+    public static boolean deleteTreeChecked(File file, DirectoryEntry inspector) {
+        try {
+            EntryType type = inspector.inspect(file);
+            if (type == EntryType.MISSING) return true;
+            if (type == EntryType.DIRECTORY) {
+                File[] children = file.listFiles();
+                if (children == null) return false;
+                for (File child : children) if (!deleteTreeChecked(child, inspector)) return false;
+            }
+            return file.delete() || inspector.inspect(file) == EntryType.MISSING;
+        } catch (IOException | SecurityException e) {
+            return false;
+        }
     }
 
     public static int deleteDir(File dir) {

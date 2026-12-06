@@ -95,7 +95,7 @@ fun TerminalPage(
     /** 初始化运行环境。`null` 表示当前入口不可用（例如已有任务在跑）。 */
     onInstall: (() -> Unit)? = null,
 ) {
-    if (runtimeReady) {
+    if (runtimeReady && !installing) {
         RealTerminalPane(
             projectName = projectName,
             workingDirectory = workingDirectory,
@@ -329,8 +329,7 @@ private fun RealTerminalPane(
         initial = state.sessions.getOrNull(renamingIndex)?.name ?: "",
         onDismiss = { renamingIndex = -1 },
         onConfirm = { name ->
-            pane.renameSession(renamingIndex, name)
-            renamingIndex = -1
+            if (pane.renameSession(renamingIndex, name)) renamingIndex = -1
         },
     )
 }
@@ -403,9 +402,9 @@ private fun TerminalPlaceholder(
             ZhiHorizontalDivider()
             Text(
                 text = if (lines.any { it.text.contains("未就绪") || it.text.contains("尚未接入") }) {
-                    "初始化内置 Debian 环境后，这里会直接进入可输入的真实 Debian 终端。"
+                    "初始化内置 Ubuntu 环境后，这里会直接进入可输入的Ubuntu 终端。"
                 } else {
-                    "内置 Debian 环境未就绪，无法启动终端。"
+                    "内置 Ubuntu 环境未就绪，无法启动终端。"
                 },
                 color = scheme.onSurfaceVariantSummary,
                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
@@ -445,7 +444,7 @@ private fun TerminalSetupAction(
                 ZhiIndeterminateBar(modifier = Modifier.fillMaxWidth())
             }
             Text(
-                text = message.ifBlank { "正在解压并配置内置 Debian + PRoot 环境…" },
+                text = message.ifBlank { "正在解压并配置内置 Ubuntu + PRoot 环境…" },
                 color = scheme.onSurfaceVariantSummary,
                 fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),

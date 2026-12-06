@@ -133,7 +133,7 @@ internal fun M3eEmptyState() {
             color = scheme.onSurface,
         )
         Text(
-            text = "ZhiCode 可以读取项目、编辑文件、运行命令，并在内置 Debian 容器中验证修改。",
+            text = "ZhiCode 可以读取项目、编辑文件、运行命令，并在内置 Ubuntu 容器中验证修改。",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp),

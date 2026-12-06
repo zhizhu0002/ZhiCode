@@ -495,7 +495,7 @@ public final class TermuxShellExecutor {
         if (!ProotCommand.prootBinary(context).isFile()
                 || !ProotCommand.loaderBinary(context).isFile()
                 || !new File(ContainerPaths.rootfsDir(), "bin/bash").exists()) {
-            throw new IllegalStateException("Embedded Debian PRoot runtime is not installed yet");
+            throw new IllegalStateException("Embedded Ubuntu PRoot runtime is not installed yet");
         }
     }
 

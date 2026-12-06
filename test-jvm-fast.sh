@@ -141,6 +141,7 @@ fi
 MAIN_CLASSES_CP=""
 for d in \
     app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes \
+    app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes \
     app/build/tmp/kotlin-classes/debug; do
     if [ -d "$d" ]; then
         MAIN_CLASSES_CP="${MAIN_CLASSES_CP:+$MAIN_CLASSES_CP:}$d"
@@ -179,7 +180,7 @@ is_kotlin_target() {
     [ ! -f "$base.java" ] && [ -f "$base.kt" ]
 }
 
-if [ ! -f "$STAMP" ]; then
+if [ ! -f "$STAMP" ] || [ "$PROJECT_ROOT/test-jvm-fast.sh" -nt "$STAMP" ]; then
     NEED_BUILD=1
 elif [ "$(cat "$TARGETS_FILE" 2>/dev/null)" != "$WANT_TARGETS" ]; then
     rm -rf "$OUT/classes"
@@ -239,7 +240,8 @@ if [ "$NEED_BUILD" = "1" ]; then
 
     # ---- 4. Kotlin 测试 ----
     if [ ${#KT_TEST_SOURCES[@]} -gt 0 ]; then
-        if ! kotlinc -nowarn -d "$OUT/classes" -cp "$OUT/classes:$CP_BASE" \
+        if ! kotlinc -nowarn -Xfriend-paths="$OUT/classes,${MAIN_CLASSES_CP//:/,}" \
+                -d "$OUT/classes" -cp "$OUT/classes:$CP_BASE" \
                 "${KT_TEST_SOURCES[@]}" >"$OUT/kotlinc-test.log" 2>&1; then
             echo "编译失败（Kotlin 测试）：" >&2
             grep -v "^warning:" "$OUT/kotlinc-test.log" | sed 's/^/  /' | head -40 >&2
@@ -259,7 +261,12 @@ for t in "${TARGETS[@]}"; do
         echo "PASS  $t （源码不存在，跳过）"
         continue
     fi
-    if out=$(java -cp "$OUT/classes:$CP_BASE" org.junit.runner.JUnitCore "$t" 2>&1); then
+    runtime_cp="$OUT/classes:$CP_BASE"
+    # WorkspaceUiState 需要 Gradle 的 Compose 稳定性元数据。
+    if [ "$t" = com.zhizhu.zhicode.compose.model.ChatNavigationTest ]; then
+        runtime_cp="$CP_BASE:$OUT/classes"
+    fi
+    if out=$(java -cp "$runtime_cp" org.junit.runner.JUnitCore "$t" 2>&1); then
         n=$(echo "$out" | grep -o "OK ([0-9]* test" | grep -o "[0-9]*")
         echo "PASS  ${t##*.}  （${n:-?} 条）"
     else

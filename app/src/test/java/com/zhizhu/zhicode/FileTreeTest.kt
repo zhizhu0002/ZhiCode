@@ -2,6 +2,7 @@ package com.zhizhu.zhicode
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -79,6 +80,34 @@ class FileTreeTest {
     }
 
     /** 失败时要说清「还剩什么」，这正是原报错说反了的那部分。 */
+    @Test
+    fun archiveReplacementRemovesDanglingLinkWithoutFollowingDirectoryLink() {
+        val root = tempTree()
+        val target = File(root, "target").apply { mkdir() }
+        val link = File(root, "link")
+        try {
+            File(target, "keep").writeText("original")
+            Files.createSymbolicLink(link.toPath(), target.toPath())
+            TarGzExtractor.deleteExistingEntry(link, jvmKind)
+            assertEquals("original", File(target, "keep").readText())
+            Files.createSymbolicLink(link.toPath(), File(root, "missing").toPath())
+            TarGzExtractor.deleteExistingEntry(link, jvmKind)
+            assertFalse(Files.exists(link.toPath(), LinkOption.NOFOLLOW_LINKS))
+        } finally {
+            delete(root)
+        }
+    }
+
+    @Test
+    fun archiveReplacementFailsWhenExistingEntryCannotBeRemoved() {
+        val target = object : File("unused") {
+            override fun delete() = false
+        }
+        assertThrows(java.io.IOException::class.java) {
+            TarGzExtractor.deleteExistingEntry(target) { FileTree.SYMLINK }
+        }
+    }
+
     @Test
     fun `残留摘要报出项数和名字`() {
         val root = tempTree()

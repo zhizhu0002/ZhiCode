@@ -1,6 +1,5 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix
 
-import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -331,30 +330,30 @@ private fun ComposerHost(
     onFocusChanged: (Boolean) -> Unit,
     onUserTypingActivity: () -> Unit = {},
 ) {
-    val textState = remember { ComposerTextState() }
+    val textState = viewModel.composerTextState
     LaunchedEffect(textState) {
         snapshotFlow { textState.field.text.toString() }
             .drop(1)
             .collect { onUserTypingActivity() }
     }
 
-    /* 切会话时存旧草稿、取新草稿。 */
-    var lastSessionId by remember { mutableStateOf(state.activeSessionId) }
-    LaunchedEffect(state.activeSessionId) {
-        if (state.activeSessionId == lastSessionId) return@LaunchedEffect
-        textState.saveDraft(lastSessionId)
-        lastSessionId = state.activeSessionId
-        textState.restoreDraft(state.activeSessionId)
-    }
     // 用 GetMultipleContents 而不是 GetContent：相册里一次挑多张是常态
+    var imageTarget by remember(viewModel) { mutableStateOf<com.zhizhu.zhicode.compose.state.ComposerAttachmentDrafts.Draft?>(null) }
+    var documentTarget by remember(viewModel) { mutableStateOf<com.zhizhu.zhicode.compose.state.ComposerAttachmentDrafts.Draft?>(null) }
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents(),
-    ) { uris -> viewModel.attachImages(uris) }
+    ) { uris ->
+        imageTarget?.let { viewModel.attachImages(uris, it) }
+        imageTarget = null
+    }
 
     // 系统文件管理器：`OpenMultipleDocuments` 而不是 `GetMultipleContents` 
     val pickSystemFiles = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris -> uris?.forEach { viewModel.attachDocument(it) } }
+    ) { uris ->
+        documentTarget?.let { target -> uris.forEach { viewModel.attachDocument(it, target) } }
+        documentTarget = null
+    }
 
     Composer(
         state = state,
@@ -382,8 +381,14 @@ private fun ComposerHost(
         onAttachFile = viewModel::openAttachPicker,
         // `GetMultipleContents` 收 `String`（一个 MIME），`OpenMultipleDocuments`
         // 收 `Array<String>` —— 所以一个取单个元素、一个传整份数组，不是笔误。
-        onPickImage = { pickImage.launch(ImageMimeTypes.single()) },
-        onPickSystemFiles = { pickSystemFiles.launch(SystemFileMimeTypes) },
+        onPickImage = {
+            imageTarget = viewModel.attachmentPickerTarget()
+            pickImage.launch(ImageMimeTypes.single())
+        },
+        onPickSystemFiles = {
+            documentTarget = viewModel.attachmentPickerTarget()
+            pickSystemFiles.launch(SystemFileMimeTypes)
+        },
         // 输入器里待发图片的缩略图数据（按附件 id 取，不进 state）
         onAttachmentImage = viewModel::currentAttachmentImage,
         // 页脚的下拉：选中即生效，不再弹选择器

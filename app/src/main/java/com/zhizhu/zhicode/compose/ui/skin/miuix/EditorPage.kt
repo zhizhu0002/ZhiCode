@@ -408,7 +408,7 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
     val shownSaving = rememberLastNonNull(if (state.saving) true else null)
     OverlayDialog(
         show = state.saving,
-        onDismissRequest = viewModel::cancelSave,
+        onDismissRequest = {},
         largeScreen = true,
         maxWidth = ZhiDialogWidth.Compact,
         outsideMargin = DialogWideOutsideMargin,
@@ -417,7 +417,7 @@ internal fun EditorPage(viewModel: EditorViewModel, onExit: () -> Unit) {
         if (shownSaving != true) return@OverlayDialog
         DialogShell(
             title = "正在保存",
-            actions = { SecondaryButton("取消", viewModel::cancelSave) },
+            actions = {},
         ) { Text("正在写入 ${state.fileName}…", color = colors.onSurface) }
     }
 

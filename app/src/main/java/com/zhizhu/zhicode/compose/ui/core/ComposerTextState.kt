@@ -13,6 +13,25 @@ class ComposerTextState {
 
     /** 每个会话的草稿。 */
     private val drafts = mutableStateMapOf<String, String>()
+    private var sessionId = ""
+    private var appliedEpoch = 0
+
+    fun synchronize(session: String, epoch: Int, text: String) {
+        if (sessionId != session) {
+            saveDraft(sessionId)
+            sessionId = session
+            restoreDraft(session)
+        }
+        if (appliedEpoch != epoch) {
+            appliedEpoch = epoch
+            setText(text)
+        }
+    }
+
+    fun adoptSession(session: String) {
+        drafts.remove(sessionId)
+        sessionId = session
+    }
 
     /** 当前文字（只读快照；不要在组合期每帧读它来驱动布局）。 */
     fun text(): String = field.text.toString()
@@ -37,15 +56,13 @@ class ComposerTextState {
 
     /** 把这个会话当前的文字存成草稿。切走之前调用。 */
     fun saveDraft(sessionId: String) {
-        if (sessionId.isEmpty()) return
         val current = field.text.toString()
         if (current.isBlank()) drafts.remove(sessionId) else drafts[sessionId] = current
     }
 
     /** 切到这个会话时，把它的草稿取回输入框（没有草稿就是空的）。 */
     fun restoreDraft(sessionId: String) {
-        val draft = if (sessionId.isEmpty()) "" else drafts[sessionId].orEmpty()
-        field.setTextAndPlaceCursorAtEnd(draft)
+        setText(drafts[sessionId].orEmpty())
     }
 
     /** 丢弃某个会话的草稿（会话被删除时调用，避免泄漏一条字符串）。 */

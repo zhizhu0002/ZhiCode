@@ -185,13 +185,6 @@ internal fun M3eComposer(
     /* 输入触发：`/` 命令 与 `@` 文件引用。 */
     LaunchedEffectOnComposerText(textState, onSlashQueryChanged, onFileQueryChanged)
 
-    /* 外部动作写入输入框：「编辑后发送」「恢复草稿」「设置目标」等。 */
-    var lastAppliedEpoch by remember { mutableStateOf(state.composerTextEpoch) }
-    androidx.compose.runtime.LaunchedEffect(state.composerTextEpoch) {
-        if (state.composerTextEpoch == lastAppliedEpoch) return@LaunchedEffect
-        lastAppliedEpoch = state.composerTextEpoch
-        textState.setText(state.composerText)
-    }
 
     val motion = skinMotion()
     Column(

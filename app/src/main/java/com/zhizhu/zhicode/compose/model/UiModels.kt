@@ -94,6 +94,7 @@ data class ChatItem(
     val images: List<ChatImage> = emptyList(),
     /** 这条消息带的**非图片**附件（文本文件 / 技能）。 */
     val attachments: List<ChatAttachment> = emptyList(),
+    val sentPrompt: String? = null,
     /** 这一轮里被改过的文件（相对项目根的路径）。 */
     val editedFiles: List<String> = emptyList(),
     /** 本轮从提问到完成的耗时（毫秒，< 0 表示未知）。 */
@@ -265,6 +266,7 @@ data class Attachment(
     val textBody: String? = null,
     /** 体积，形如「125KB」。 */
     val sizeLabel: String = "",
+    val textTruncated: Boolean = false,
 )
 
 data class ChatAttachment(
@@ -371,6 +373,7 @@ enum class ChoiceIntent {
 
     /** 删除**单条消息**的二次确认。 */
     MESSAGE_DELETE_CONFIRM,
+    RUNTIME_REINSTALL_CONFIRM,
 }
 
 /** 文件面板里的一行。 */
@@ -819,7 +822,7 @@ data class UpdateUiState(
     val downloadPercent: Int = 0,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
-    val hasChecked: Boolean = false,
+    val checkedAt: Long = 0L,
 )
 
 /** 界面上要用的一条 release。 */

@@ -168,7 +168,7 @@ object EnvDoctor {
 
     private fun localMountInfo(context: Context, sb: StringBuilder) {
         val rootfs = ContainerPaths.rootfsDir()
-        sb.appendLine("## 本地挂载（文件管理器访问 Debian 容器根目录 /）")
+        sb.appendLine("## 本地挂载（文件管理器访问 Ubuntu 容器根目录 /）")
         for (line in DocumentTree.describe(rootfs)) sb.appendLine(line)
 
         val authority = "${context.packageName}.documents"

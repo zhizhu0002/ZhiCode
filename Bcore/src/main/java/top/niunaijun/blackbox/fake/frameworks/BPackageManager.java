@@ -544,7 +544,7 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         try {
             getService().clearPackage(packageName, userId);
         } catch (RemoteException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("无法联系应用管理服务", e);
         }
     }
 
@@ -560,7 +560,7 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         try {
             getService().uninstallPackageAsUser(packageName, userId);
         } catch (RemoteException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("无法联系应用管理服务", e);
         }
     }
 
@@ -568,7 +568,7 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         try {
             getService().uninstallPackage(packageName);
         } catch (RemoteException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("无法联系应用管理服务", e);
         }
     }
 

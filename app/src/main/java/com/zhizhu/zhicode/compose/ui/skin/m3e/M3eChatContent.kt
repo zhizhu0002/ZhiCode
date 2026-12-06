@@ -53,7 +53,6 @@ import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitor
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitorInset
-import com.zhizhu.zhicode.compose.ui.core.ComposerTextState
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.mascot.SpiderMascotSlot
@@ -289,26 +288,27 @@ private fun M3eComposerHost(
     onFocusChanged: (Boolean) -> Unit,
     onUserTypingActivity: () -> Unit = {},
 ) {
-    val textState = remember { ComposerTextState() }
+    val textState = viewModel.composerTextState
     LaunchedEffect(textState) {
         snapshotFlow { textState.field.text.toString() }
             .drop(1)
             .collect { onUserTypingActivity() }
     }
 
-    var lastSessionId by remember { mutableStateOf(state.activeSessionId) }
-    LaunchedEffect(state.activeSessionId) {
-        if (state.activeSessionId == lastSessionId) return@LaunchedEffect
-        textState.saveDraft(lastSessionId)
-        lastSessionId = state.activeSessionId
-        textState.restoreDraft(state.activeSessionId)
-    }
+    var imageTarget by remember(viewModel) { mutableStateOf<com.zhizhu.zhicode.compose.state.ComposerAttachmentDrafts.Draft?>(null) }
+    var documentTarget by remember(viewModel) { mutableStateOf<com.zhizhu.zhicode.compose.state.ComposerAttachmentDrafts.Draft?>(null) }
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents(),
-    ) { uris -> viewModel.attachImages(uris) }
+    ) { uris ->
+        imageTarget?.let { viewModel.attachImages(uris, it) }
+        imageTarget = null
+    }
     val pickSystemFiles = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris -> uris?.forEach { viewModel.attachDocument(it) } }
+    ) { uris ->
+        documentTarget?.let { target -> uris.forEach { viewModel.attachDocument(it, target) } }
+        documentTarget = null
+    }
 
     M3eComposer(
         state = state,
@@ -327,8 +327,14 @@ private fun M3eComposerHost(
         onCancelEdit = viewModel::cancelEditMessage,
         onRemoveAttachment = { viewModel.removeAttachment(it.id) },
         onAttachFile = viewModel::openAttachPicker,
-        onPickImage = { pickImage.launch(M3eImageMimeTypes.single()) },
-        onPickSystemFiles = { pickSystemFiles.launch(M3eSystemFileMimeTypes) },
+        onPickImage = {
+            imageTarget = viewModel.attachmentPickerTarget()
+            pickImage.launch(M3eImageMimeTypes.single())
+        },
+        onPickSystemFiles = {
+            documentTarget = viewModel.attachmentPickerTarget()
+            pickSystemFiles.launch(M3eSystemFileMimeTypes)
+        },
         onAttachmentImage = viewModel::currentAttachmentImage,
         onPermissionSelected = viewModel::setPermissionMode,
         onModelThinkingChip = viewModel::openModelThinkingPicker,

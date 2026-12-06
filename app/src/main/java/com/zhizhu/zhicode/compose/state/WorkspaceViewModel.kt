@@ -15,6 +15,7 @@ import com.zhizhu.zhicode.compose.data.ApiConfigStore
 import com.zhizhu.zhicode.background.AgentActivityOutcome
 import com.zhizhu.zhicode.background.AgentLiveActivity
 import com.zhizhu.zhicode.background.KeepAliveService
+import com.zhizhu.zhicode.ContainerPaths
 import com.zhizhu.zhicode.compose.data.AttachmentReader
 import com.zhizhu.zhicode.compose.data.Clipboard
 import com.zhizhu.zhicode.compose.data.DebugApiProfile
@@ -169,6 +170,7 @@ import com.zhizhu.zhicode.compose.model.SearchFieldName
 import com.zhizhu.zhicode.compose.model.SearchService
 import com.zhizhu.zhicode.compose.model.SearchServiceDraft
 import com.zhizhu.zhicode.compose.model.SearchServicesState
+import com.zhizhu.zhicode.compose.model.applyResult
 import com.zhizhu.zhicode.compose.model.FileFormat
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.model.SlashCommand
@@ -369,6 +371,10 @@ class WorkspaceViewModel(
     )
 
     val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
+    private val attachmentDrafts = ComposerAttachmentDrafts()
+    private fun currentAttachmentDraft() = attachmentDrafts.forSession(_state.value.activeSessionId)
+
+    internal val composerTextState = com.zhizhu.zhicode.compose.ui.core.ComposerTextState()
     private val _startup = MutableStateFlow(StartupPhase.Loading)
     internal val startup = _startup.asStateFlow()
 
@@ -400,6 +406,12 @@ class WorkspaceViewModel(
         initSessionState()
         viewModelScope.launch(Dispatchers.IO) {
             state.map { it.subagentOpenRun.orEmpty() }.distinctUntilChanged().collect { PiConfigSync.setSubagentWatchRun(it) }
+        }
+        viewModelScope.launch {
+            state.map { Triple(it.activeSessionId, it.composerTextEpoch, it.composerText) }
+                .distinctUntilChanged().collect { (session, epoch, text) ->
+                    composerTextState.synchronize(session, epoch, text)
+                }
         }
     }
 
@@ -657,7 +669,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     fileEntries = emptyList(),
-                    fileNote = "工作区还不存在：$path\n初始化内置 Debian 环境后会自动建立。",
+                    fileNote = "工作区还不存在：$path\n初始化内置 Ubuntu 环境后会自动建立。",
                 )
             }
             return
@@ -777,12 +789,15 @@ class WorkspaceViewModel(
     /** 附加一张图片（来自系统选择器）。 */
     fun attachImage(uri: android.net.Uri) = attachImages(listOf(uri))
 
-    fun attachImages(uris: List<android.net.Uri>) {
-        if (uris.isEmpty()) return
+    internal fun attachmentPickerTarget() = currentAttachmentDraft()
+
+    internal fun attachImages(uris: List<android.net.Uri>, draft: ComposerAttachmentDrafts.Draft = currentAttachmentDraft()) {
+        if (uris.isEmpty() || draft.discarded) return
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 uris.map { uri -> AttachmentReader.readImage(getApplication(), uri) }
             }
+            if (draft.discarded) return@launch
             val failures = loaded.filter { it.isFailure }
             val added = loaded.mapNotNull { it.getOrNull() }
             if (added.isNotEmpty()) {
@@ -806,9 +821,11 @@ class WorkspaceViewModel(
                         isImage = true,
                     )
                 }
+                draft.attachments += newAttachments
+                if (draft !== currentAttachmentDraft()) return@launch
                 _state.update { s ->
                     s.copy(
-                        attachments = s.attachments + newAttachments,
+                        attachments = draft.attachments,
                         message = when {
                             failures.isEmpty() && added.size == 1 -> "已添加图片：${added[0].name}"
                             failures.isEmpty() -> "已添加 ${added.size} 张图片"
@@ -821,6 +838,7 @@ class WorkspaceViewModel(
                     )
                 }
             } else {
+                if (draft !== currentAttachmentDraft()) return@launch
                 val reason = failures[0].exceptionOrNull()?.message ?: "未知原因"
                 _state.update {
                     it.copy(
@@ -869,7 +887,9 @@ class WorkspaceViewModel(
 
     /** 清空附件：界面条目与载荷必须一起走，否则载荷留在 map 里没人回收。 */
     private fun clearAttachments() {
-        attachmentPayloads.clear()
+        val draft = currentAttachmentDraft()
+        draft.attachments.forEach { attachmentPayloads.remove(it.id) }
+        draft.attachments = emptyList()
         _state.update { it.copy(attachments = emptyList()) }
     }
 
@@ -1824,8 +1844,9 @@ class WorkspaceViewModel(
     fun checkForUpdates(force: Boolean = true) {
         runBusy(ACTION_CHECK_UPDATE) {
             val current = _state.value.update
-            if (!force && current.hasChecked) return@runBusy
-            if (current.phase == UpdatePhase.Checking) return@runBusy
+            val version = com.zhizhu.zhicode.compose.BuildConfig.VERSION_CODE
+            if (!force && UpdateStateStore.isFresh(current.checkedAt, version, version, System.currentTimeMillis())) return@runBusy
+            if (current.phase == UpdatePhase.Checking || current.phase == UpdatePhase.Downloading) return@runBusy
 
             _state.update {
                 it.copy(update = it.update.copy(phase = UpdatePhase.Checking, error = null))
@@ -1835,6 +1856,7 @@ class WorkspaceViewModel(
                 UpdateChecker.fetch(checkUpdateCancellation ?: UpdateChecker.Cancellation { false })
             }
             checkUpdateCancellation = null
+            val checkedAt = System.currentTimeMillis()
 
             _state.update { s ->
                 val root = outcome.getOrNull()
@@ -1843,7 +1865,7 @@ class WorkspaceViewModel(
                         update = s.update.copy(
                             phase = UpdatePhase.Failed,
                             error = outcome.exceptionOrNull()?.message ?: "检查更新失败",
-                            hasChecked = true,
+                            checkedAt = 0L,
                         ),
                     )
                     // 仓库还没有发布过 Release。**不是错误**，也不能说成"已是最新"：
@@ -1853,7 +1875,7 @@ class WorkspaceViewModel(
                             phase = UpdatePhase.NoReleases,
                             release = null,
                             error = null,
-                            hasChecked = true,
+                            checkedAt = checkedAt,
                         ),
                     )
                     else -> {
@@ -1869,7 +1891,7 @@ class WorkspaceViewModel(
                                 phase = if (hasNewer) UpdatePhase.Available else UpdatePhase.UpToDate,
                                 release = info.takeIf { hasNewer },
                                 error = null,
-                                hasChecked = true,
+                                checkedAt = checkedAt,
                                 downloadPercent = 0,
                                 downloadedBytes = 0L,
                                 totalBytes = 0L,
@@ -1883,11 +1905,7 @@ class WorkspaceViewModel(
         }
     }
 
-    /** [openAbout] / [openUpdate] 的自动检查：只在还没查过时发生。 */
-    private fun checkForUpdatesIfStale() {
-        if (_state.value.update.hasChecked) return
-        checkForUpdates(force = false)
-    }
+    private fun checkForUpdatesIfStale() = checkForUpdates(force = false)
 
     private fun pickNewest(releases: List<UpdateChecker.Release>): UpdateChecker.Release? =
         releases.filter { !it.prerelease }.maxWithOrNull { a, b ->
@@ -2069,7 +2087,9 @@ class WorkspaceViewModel(
 
     fun removeAttachment(id: String) {
         attachmentPayloads.remove(id)
-        _state.update { s -> s.copy(attachments = s.attachments.filterNot { it.id == id }) }
+        val draft = currentAttachmentDraft()
+        draft.attachments = draft.attachments.filterNot { it.id == id }
+        _state.update { it.copy(attachments = draft.attachments) }
     }
 
     // ---------- 发送 / 停止 ----------
@@ -2141,7 +2161,9 @@ class WorkspaceViewModel(
             }
         }
         val attachments = messages.flatMap { it.draftAttachments }
-        _state.update { it.copy(attachments = (attachments + it.attachments).distinctBy { attachment -> attachment.id }) }
+        val draft = currentAttachmentDraft()
+        draft.attachments = (attachments + draft.attachments).distinctBy { it.id }
+        _state.update { it.copy(attachments = draft.attachments) }
     }
 
     fun send() = sendInternal(waitForReply = true)
@@ -2273,7 +2295,7 @@ class WorkspaceViewModel(
         _state.update {
             it.copy(
                 pendingInputs = composerQueue.preview(),
-                transcript = it.transcript + message.item,
+                transcript = it.transcript + message.item.copy(sentPrompt = message.prompt),
                 contextTokens = it.contextTokens + promptEstimate,
                 composerBusy = true,
                 modelWaitLabel = null,
@@ -2283,6 +2305,28 @@ class WorkspaceViewModel(
             ).waitingForModel()
         }
         startTurn(message.prompt, message.images, message.item.id)
+    }
+
+    private fun resendMessage(item: ChatItem) {
+        if (showSessionSendBlock()) return
+        if (engine.isBusy() || _state.value.composerBusy || _state.value.stopping || composerQueue.isNotEmpty) {
+            showMessage("当前回合结束后再重发")
+            return
+        }
+        val seq = openSessionSeq
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { replayMessage(item, newUserMessageId(), SessionReader::imageData) }
+            }
+            if (seq != openSessionSeq || showSessionSendBlock()) return@launch
+            if (engine.isBusy() || _state.value.composerBusy || _state.value.stopping || composerQueue.isNotEmpty) {
+                showMessage("当前回合结束后再重发")
+                return@launch
+            }
+            result.fold(::dispatchComposerMessage) { failure ->
+                showMessage(failure.message ?: "无法重发这条消息", isError = true)
+            }
+        }
     }
 
     private fun newUserMessageId(): String = "u-${java.util.UUID.randomUUID()}"
@@ -2352,6 +2396,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     activeSessionId = forkId,
+                    attachments = attachmentDrafts.forSession(forkId).attachments,
                     composerText = "",
                     composerTextEpoch = it.composerTextEpoch + 1,
                     editingMessageId = null,
@@ -3452,6 +3497,10 @@ class WorkspaceViewModel(
             val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val adoptSession = seq == openSessionSeq && !restoringSession &&
                 _state.value.activeSessionId.isEmpty() && settledSessionId.isNotEmpty()
+            if (adoptSession) {
+                composerTextState.adoptSession(settledSessionId)
+                attachmentDrafts.adopt(settledSessionId)
+            }
             _state.update { s ->
                 s.copy(sessions = sessions, activeSessionId = if (adoptSession) settledSessionId else s.activeSessionId)
             }
@@ -3680,7 +3729,7 @@ class WorkspaceViewModel(
                         append("`").append(command).append("` 在当前 Compose 版本里还没有对应实现，")
                         append("本机也没有执行任何操作。\n\n")
                         append("可用的相关指令：\n")
-                        append("` /doctor ` `/runtime` `/repair` — 内置 Debian 容器环境\n")
+                        append("` /doctor ` `/runtime` `/repair` — 内置 Ubuntu 容器环境\n")
                         append("` /compact ` — 真正调用模型压缩上下文\n")
                         append("` /context ` — 查看或设置上下文窗口\n")
                         append("` /copy ` — 复制最近一条回复\n")
@@ -4790,9 +4839,10 @@ class WorkspaceViewModel(
         ZhiFrameTrace.begin("page:search")
         // 先同步推页、数据后读 —— 理由见 openApiConfig。原来这里同样把
         // `SearchServiceStore.read()`（还带上迁移）夹在「读盘」和「翻页」之间。
+        val page = SearchServicesState(loading = true)
         _state.update {
             it.copy(
-                searchServices = SearchServicesState(loading = true),
+                searchServices = page,
                 settingsOpen = true,
                 settingsDraft = it.settingsDraft ?: SettingsDraft.from(it),
             )
@@ -4813,7 +4863,12 @@ class WorkspaceViewModel(
             _state.update { s ->
                 // 读盘期间用户可能已经返回：载荷已置空，结果丢弃。
                 val current = s.searchServices ?: return@update s
-                s.copy(searchServices = loaded ?: current.copy(loading = false))
+                if (current.pageToken !== page.pageToken) return@update s
+                s.copy(searchServices = current.copy(
+                    services = loaded?.services ?: current.services,
+                    activeId = loaded?.activeId ?: current.activeId,
+                    loading = false,
+                ))
             }
         }
     }
@@ -4838,7 +4893,8 @@ class WorkspaceViewModel(
     }
 
     fun saveSearchService() {
-        val draft = _state.value.searchServices?.form ?: return
+        val page = _state.value.searchServices ?: return
+        val draft = page.form ?: return
         viewModelScope.launch(Dispatchers.IO) {
             val result = SearchServiceStore.save(getApplication(), draft)
             result.fold(
@@ -4846,7 +4902,7 @@ class WorkspaceViewModel(
                     val services = SearchServiceStore.read(getApplication())
                     _state.update { s ->
                         s.copy(
-                            searchServices = services,
+                            searchServices = s.searchServices?.applyResult(page, services, draft),
                             message = "已保存搜索服务：${draft.name}",
                             messageIsError = false,
                         )
@@ -4863,13 +4919,14 @@ class WorkspaceViewModel(
     }
 
     fun selectSearchService(serviceId: String) {
+        val page = _state.value.searchServices ?: return
         viewModelScope.launch(Dispatchers.IO) {
             SearchServiceStore.select(getApplication(), serviceId).fold(
                 onSuccess = {
                     val services = SearchServiceStore.read(getApplication())
                     val name = services.services.firstOrNull { it.id == serviceId }?.name.orEmpty()
                     _state.update {
-                        it.copy(searchServices = services, message = "搜索服务已切换：$name", messageIsError = false)
+                        it.copy(searchServices = it.searchServices?.applyResult(page, services), message = "搜索服务已切换：$name", messageIsError = false)
                     }
                     syncSearchServiceToEngine()
                 },
@@ -4881,12 +4938,13 @@ class WorkspaceViewModel(
     }
 
     fun deleteSearchService(serviceId: String) {
+        val page = _state.value.searchServices ?: return
         viewModelScope.launch(Dispatchers.IO) {
             SearchServiceStore.delete(getApplication(), serviceId).fold(
                 onSuccess = {
                     val services = SearchServiceStore.read(getApplication())
                     _state.update {
-                        it.copy(searchServices = services, message = "已删除搜索服务", messageIsError = false)
+                        it.copy(searchServices = it.searchServices?.applyResult(page, services), message = "已删除搜索服务", messageIsError = false)
                     }
                     syncSearchServiceToEngine()
                 },
@@ -6230,79 +6288,59 @@ class WorkspaceViewModel(
     }
 
     fun attachProjectFile(path: String) {
+        val draft = currentAttachmentDraft()
+        val project = _state.value.projectPath
         viewModelScope.launch {
             val name = File(path).name
-            if (!attachPath(path, name)) {
+            if (!attachPath(path, name, project, draft) && draft === currentAttachmentDraft()) {
                 _state.update { it.copy(message = "附加失败：$name 不是文本文件或读不了", messageIsError = true) }
             }
         }
     }
 
-    /** 真正把一条文本附件放进状态。 */
-    private suspend fun attachPath(path: String, label: String, detail: String? = null): Boolean {
-        val body = withContext(Dispatchers.IO) { FileBrowser.readTextForAttachment(path) } ?: return false
-        val size = withContext(Dispatchers.IO) { runCatching { File(path).length() }.getOrDefault(0L) }
-        // 见 attachProjectFile 的 KDoc：项目根之下的给相对路径，否则给绝对路径。
-        // SAF 那条路没有文件系统路径可算，由调用方直接把 detail 给进来。
-        val key = detail ?: run {
-            val projectRoot = _state.value.projectPath.trimEnd('/')
-            if (projectRoot.isNotEmpty() && path.startsWith("$projectRoot/")) path.removePrefix("$projectRoot/") else path
-        }
-        _state.update { s ->
-            // 同一路径只留一条（用 key 去重，它在项目内唯一）：
-            // 连着点两次应该还是那一份，而不是叠两份进提示词。
-            val kept = s.attachments.filterNot { it.detail == key }
-            s.copy(
-                attachments = kept + Attachment(
-                    id = nextId("file"),
-                    label = label,
-                    detail = key,
-                    isImage = false,
-                    textBody = body,
-                    sizeLabel = FileFormat.size(size),
-                ),
-                // 只说**几个**，不报体积。
-                message = "已附加 ${kept.size + 1} 个文件",
-                messageIsError = false,
-            )
-        }
+    private suspend fun attachPath(path: String, label: String, project: String, draft: ComposerAttachmentDrafts.Draft): Boolean {
+        val (body, size) = withContext(Dispatchers.IO) { FileBrowser.readTextForAttachment(path) to File(path).length() }
+        if (body == null || draft.discarded) return false
+        val root = project.trimEnd('/')
+        val key = if (root.isNotEmpty() && path.startsWith("$root/")) path.removePrefix("$root/") else path
+        addTextAttachment(draft, "file", label, key, size, body)
         return true
     }
 
-    fun attachDocument(uri: android.net.Uri) {
+    internal fun attachDocument(uri: android.net.Uri, draft: ComposerAttachmentDrafts.Draft) {
+        if (draft.discarded) return
         viewModelScope.launch {
             val context = getApplication<android.app.Application>()
             val label = withContext(Dispatchers.IO) { documentDisplayName(context, uri) } ?: "文件"
-            // 先拿到**字节**（而不是直接解成字符串）：长度要报给用户
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        // 与 FileBrowser 同一套上限：256 KB 截断 + NUL 判定二进制。
-                        // 各写一份的话，"附加一个 500 MB 的视频"迟早会把内存吃光。
-                        readBounded(input, DocumentAttachLimit)
-                    }
-                }.getOrNull()
+            val body = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { FileBrowser.readTextForAttachment(it) } }.getOrNull()
             }
-            if (bytes == null || (bytes.isNotEmpty() && bytes.any { it == 0.toByte() })) {
-                _state.update { it.copy(message = "附加失败：$label 不是文本文件或读不了", messageIsError = true) }
+            if (draft.discarded) return@launch
+            if (body == null) {
+                if (draft === currentAttachmentDraft()) {
+                    _state.update { it.copy(message = "附加失败：$label 不是文本文件或读不了", messageIsError = true) }
+                }
                 return@launch
             }
-            val body = String(bytes, Charsets.UTF_8)
-            _state.update { s ->
-                val kept = s.attachments.filterNot { it.detail == uri.toString() }
-                s.copy(
-                    attachments = kept + Attachment(
-                        id = nextId("doc"),
-                        label = label,
-                        detail = uri.toString(),
-                        isImage = false,
-                        textBody = body,
-                        sizeLabel = FileFormat.size(bytes.size.toLong()),
-                    ),
-                    message = "已附加 ${kept.size + 1} 个文件",
-                    messageIsError = false,
-                )
-            }
+            addTextAttachment(draft, "doc", label, uri.toString(), body.size.toLong(), body)
+        }
+    }
+
+    private fun addTextAttachment(
+        draft: ComposerAttachmentDrafts.Draft,
+        prefix: String,
+        label: String,
+        key: String,
+        size: Long,
+        body: FileBrowser.TextAttachment,
+    ) {
+        val attachment = Attachment(
+            id = nextId(prefix), label = label, detail = key, isImage = false, textBody = body.text,
+            sizeLabel = attachmentSizeLabel(size, body), textTruncated = body.truncated,
+        )
+        draft.attachments = draft.attachments.filterNot { !it.isImage && it.detail == key } + attachment
+        if (draft === currentAttachmentDraft()) _state.update {
+            it.copy(attachments = draft.attachments, message = "已附加文件：$label", messageIsError = false)
         }
     }
 
@@ -6315,19 +6353,8 @@ class WorkspaceViewModel(
             }
         }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    /** 读满上限就停（与 `FileBrowser` 的 256 KB 同一口径）。 */
-    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream(minOf(limit, 64 * 1024))
-        val buffer = ByteArray(64 * 1024)
-        var remaining = limit
-        while (remaining > 0) {
-            val read = input.read(buffer, 0, minOf(buffer.size, remaining))
-            if (read <= 0) break
-            out.write(buffer, 0, read)
-            remaining -= read
-        }
-        return out.toByteArray()
-    }
+    private fun attachmentSizeLabel(size: Long, body: FileBrowser.TextAttachment): String =
+        if (body.truncated || body.text.length > TEXT_ATTACHMENT_LIMIT) "内容已截断" else FileFormat.size(size)
 
     /** 打开模型选择面板。 */
     private fun ApiProfile.toPickerTab(): ModelProfileTab = ModelProfileTab(
@@ -6843,14 +6870,7 @@ class WorkspaceViewModel(
                     "复制" -> copyMessage(target)
                     // 抽屉里摊开原文，交给自己划词。
                     "自由复制" -> openFreeCopy(target)
-                    "再次发送" -> {
-                        // 复用用户消息的原文重发；工具组这类没有正文的目标不支持。
-                        if (target.body.isBlank()) _state.update { it.copy(message = "这条消息没有可重发的内容", messageIsError = true) }
-                        else {
-                            _state.update { it.copy(composerText = target.body, composerTextEpoch = it.composerTextEpoch + 1) }
-                            send()
-                        }
-                    }
+                    "再次发送" -> resendMessage(target)
                     "编辑后发送" -> _state.update {
                         it.copy(
                             composerText = target.body,
@@ -6920,6 +6940,10 @@ class WorkspaceViewModel(
                 }
             }
             // 通用选择器：没有任何附加语义，选中只意味着"用户做了选择"。
+            ChoiceIntent.RUNTIME_REINSTALL_CONFIRM -> {
+                _state.update { it.copy(choicePicker = null, environmentOpen = true) }
+                beginRuntimeInstall()
+            }
             ChoiceIntent.GENERIC -> _state.update {
                 it.copy(choicePicker = null, message = "已选择：${option.label}")
             }
@@ -6989,7 +7013,7 @@ class WorkspaceViewModel(
         restoringSession = false
         composerQueue.clear()
         activeComposerMessage = null
-        if (_state.value.editingMessageId != null) attachmentPayloads.clear()
+        if (_state.value.editingMessageId != null) clearAttachments()
         pendingQuestions = null
         engine.resetConversation()
         discardStreamingAssistant()
@@ -7006,6 +7030,7 @@ class WorkspaceViewModel(
                 // 占位条目的 id 用空串而不是伪造 id：它不是真实文件，
                 // 若被当成路径去打开会失败，空串能让"打不开"这件事显式化。
                 activeSessionId = "",
+                attachments = attachmentDrafts.forSession("").attachments,
                 stopping = false,
                 transcript = emptyList(),
                 subagents = emptyMap(),
@@ -7084,7 +7109,7 @@ class WorkspaceViewModel(
         engine.cancel()
         composerQueue.clear()
         activeComposerMessage = null
-        if (_state.value.editingMessageId != null) attachmentPayloads.clear()
+        if (_state.value.editingMessageId != null) clearAttachments()
         pendingQuestions = null
         discardStreamingAssistant()
         clearTurnStreamingState()
@@ -7173,6 +7198,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     activeSessionId = session.id,
+                    attachments = attachmentDrafts.forSession(session.id).attachments,
                     profileName = modelState.profileName,
                     modelProfileId = modelState.modelProfileId,
                     modelLabel = modelState.modelLabel,
@@ -7357,10 +7383,12 @@ class WorkspaceViewModel(
     /** 删除会话。 */
     fun deleteSession(id: String) {
         if (id.isEmpty()) {
-            // 尚未落库的占位会话：直接清掉当前视图即可。
+            attachmentDrafts.discard("").forEach { attachmentPayloads.remove(it.id) }
+            if (_state.value.activeSessionId.isEmpty()) composerTextState.clear()
             _state.update {
                 it.copy(
                     activeSessionId = "",
+                    attachments = emptyList(),
                     transcript = emptyList(),
                     subagents = emptyMap(),
                     subagentOpenRun = null,
@@ -7385,6 +7413,9 @@ class WorkspaceViewModel(
             }
             val sessions = withContext(Dispatchers.IO) { SessionReader.listAll() }
             val wasActive = _state.value.activeSessionId == id
+            if (wasActive) composerTextState.clear()
+            composerTextState.dropDraft(id)
+            attachmentDrafts.discard(id).forEach { attachmentPayloads.remove(it.id) }
             if (wasActive) {
                 agentLiveActivity.closeRun()
                 engine.resetConversation()
@@ -7395,6 +7426,7 @@ class WorkspaceViewModel(
                 it.copy(
                     sessions = sessions,
                     activeSessionId = if (wasActive) "" else it.activeSessionId,
+                    attachments = if (wasActive) attachmentDrafts.forSession("").attachments else it.attachments,
                     transcript = if (wasActive) emptyList() else it.transcript,
                     subagents = if (wasActive) emptyMap() else it.subagents,
                     transcriptHasOlder = if (wasActive) false else it.transcriptHasOlder,
@@ -7433,7 +7465,10 @@ class WorkspaceViewModel(
     fun addWorkspace(rawPath: String, customLabel: String = "", switchToIt: Boolean = true) {
         val clean = canonicalWorkspacePath(rawPath)
         if (clean.isEmpty()) return
-        WorkspacePaths.ensure(clean)
+        if (!runCatching { WorkspacePaths.ensure(clean) }.getOrDefault(false)) {
+            _state.update { it.copy(message = "无法打开或创建工作区目录：$clean", messageIsError = true) }
+            return
+        }
         val defaultPath = canonicalWorkspacePath(WorkspacePaths.defaultProject())
         val label = customLabel.trim().ifEmpty {
             if (clean == defaultPath) "默认工作区" else WorkspacePaths.nameOf(clean)
@@ -7572,12 +7607,12 @@ class WorkspaceViewModel(
         }
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val temp = File(cacheDir(), SessionStore.suggestedArchiveName(sessionId))
-                SessionStore.exportSession(sessionId, temp)
-                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { output ->
-                    temp.inputStream().use { input -> input.copyTo(output) }
-                } ?: error("无法打开目标文件")
-                temp.delete()
+                withTemporarySessionArchive(cacheDir()) { temp ->
+                    SessionStore.exportSession(sessionId, temp)
+                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { output ->
+                        temp.inputStream().use { input -> input.copyTo(output) }
+                    } ?: error("无法打开目标文件")
+                }
                 "会话已导出"
             }.getOrElse { "导出失败：" + (it.message ?: "未知原因") }
             _state.update { it.copy(message = result, messageIsError = result.startsWith("导出失败")) }
@@ -7588,12 +7623,12 @@ class WorkspaceViewModel(
     fun importSessionFrom(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val temp = File(cacheDir(), "import-" + System.currentTimeMillis() + ".jsonl.gz")
-                getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
-                } ?: error("无法读取归档")
-                val id = SessionStore.importSession(temp)
-                temp.delete()
+                val id = withTemporarySessionArchive(cacheDir()) { temp ->
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        temp.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("无法读取归档")
+                    SessionStore.importSession(temp)
+                }
                 refreshSessions()
                 "已导入会话：" + id.take(8)
             }.getOrElse { "导入失败：" + (it.message ?: "未知原因") }
@@ -7695,7 +7730,7 @@ class WorkspaceViewModel(
             append("- 内置：").append(bundled).append('\n')
             append(
                 if (same) "- 状态：一致 ✅"
-                else "- 状态：**不一致** — 启动时会自动升级 Debian 容器系统目录（`/root` 工作区与个人数据会保留）"
+                else "- 状态：**不一致** — 启动时会自动更新内置 Node.js 与 Pi（`/root` 工作区与个人数据会保留）"
             )
         }
     }
@@ -7891,8 +7926,35 @@ class WorkspaceViewModel(
         installRuntime()
     }
 
+    fun installRuntimeFromTerminal() {
+        if (UbuntuMirrorSource.findById(_state.value.ubuntuMirrorId) == null && installer.savedMirrorOrNull() == null) {
+            openEnvironment()
+        } else {
+            installRuntime()
+        }
+    }
+
     /** 安装（或重新初始化）Ubuntu 24.04 + 内置 Node.js + Pi 环境。 */
     fun installRuntime() {
+        if (_state.value.runtimeInstalling) return
+        if (ContainerPaths.rootfsDir().isDirectory) {
+            _state.update {
+                it.copy(
+                    environmentOpen = false,
+                    choicePicker = ChoicePickerState(
+                        title = "重新安装 Ubuntu",
+                        intent = ChoiceIntent.RUNTIME_REINSTALL_CONFIRM,
+                        prompt = "重装会关闭终端会话，只保留容器内的 /root。/etc、/usr/local 和额外安装的软件包会被替换，请先备份。",
+                        options = listOf(ChoiceOption("确认重装")),
+                    ),
+                )
+            }
+            return
+        }
+        beginRuntimeInstall()
+    }
+
+    private fun beginRuntimeInstall() {
         if (_state.value.runtimeInstalling) return
         val mirror = UbuntuMirrorSource.findById(_state.value.ubuntuMirrorId)
             ?: installer.savedMirrorOrNull()
@@ -7924,6 +7986,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     runtimeInstalling = false,
+                    runtimeReady = runCatching { installer.isInstalled() }.getOrDefault(false),
                     runtimeMessage = "初始化失败：$failure",
                 )
             }
@@ -8544,12 +8607,12 @@ class WorkspaceViewModel(
         return compareBy<FileEntry> { if (it.directory) 0 else 1 }.then(orderedInside)
     }
 
-    /** 共享存储没授权时，跳去系统那个「所有文件访问权限」页面。 */
     fun refreshSharedStoragePermission() {
-        val granted = runCatching {
-            android.os.Environment.isExternalStorageManager()
-        }.getOrDefault(false)
+        val granted = OobePermissions.canAccessSharedStorage(getApplication())
+        val state = _state.value
+        if (state.sharedStorageGranted == granted) return
         _state.update { it.copy(sharedStorageGranted = granted) }
+        if (state.fileRoot == FileRoot.SHARED) scheduleFileReload()
     }
 
 
@@ -8783,12 +8846,15 @@ class WorkspaceViewModel(
         // 用户点下后悄悄忽略一部分选择。
         if (entries.isEmpty() || entries.any { it.directory }) return
         clearFileSelection()
-        viewModelScope.launch(Dispatchers.IO) {
+        val draft = currentAttachmentDraft()
+        val project = _state.value.projectPath
+        viewModelScope.launch {
             var attached = 0
             val refused = mutableListOf<String>()
             entries.forEach { entry ->
-                if (attachPath(entry.path, entry.name)) attached++ else refused += entry.name
+                if (attachPath(entry.path, entry.name, project, draft)) attached++ else refused += entry.name
             }
+            if (draft !== currentAttachmentDraft()) return@launch
             // 附加完切到对话页：附件是给「下一条消息」的，留在文件页看不到它们，
             // 用户会以为没生效。
             _state.update {
@@ -8857,7 +8923,6 @@ class WorkspaceViewModel(
             else String.format(Locale.US, "%.1f", value)
 
         /** SAF 文档附加的字节上限。 */
-        private const val DocumentAttachLimit = 256 * 1024
 
         /** 思考块保存字符上限。 */
         private const val THINKING_LIMIT = 160_000

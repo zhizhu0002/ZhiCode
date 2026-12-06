@@ -16,6 +16,7 @@ import com.zhizhu.zhicode.workbuddy.WorkBuddyBridgeRuntime
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 
 internal object PiBridgeRegistry {
@@ -72,8 +73,10 @@ internal object PiConfigSync {
         synchronized(settingsFileLock) {
             awaitProperLockReleased(settingsFile)
             val root = runCatching {
-                if (settingsFile.isFile) JSONObject(settingsFile.readText(StandardCharsets.UTF_8)) else JSONObject()
-            }.getOrElse { JSONObject() }
+                if (settingsFile.exists()) JSONObject(settingsFile.readText(StandardCharsets.UTF_8)) else JSONObject()
+            }.getOrElse { failure ->
+                throw IOException("无法读取配置 ${settingsFile.name}，原文件已保留", failure)
+            }
             mutator(root)
             writeAtomic(settingsFile, root.toString(2) + "\n")
             root

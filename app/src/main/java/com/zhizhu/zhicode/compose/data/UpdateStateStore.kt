@@ -1,6 +1,7 @@
 package com.zhizhu.zhicode.compose.data
 
 import android.content.Context
+import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.model.UpdatePhase
 import com.zhizhu.zhicode.compose.model.UpdateReleaseInfo
 import com.zhizhu.zhicode.compose.model.UpdateUiState
@@ -10,6 +11,12 @@ internal object UpdateStateStore {
 
     private const val PREFS = "zhicode_update"
     private const val KEY_PHASE = "phase"
+    private const val KEY_CHECKED_AT = "checked_at"
+    private const val KEY_APP_VERSION = "app_version"
+    private const val TTL_MS = 24 * 60 * 60 * 1000L
+
+    internal fun isFresh(checkedAt: Long, checkedVersion: Int, appVersion: Int, now: Long): Boolean =
+        checkedAt > 0 && checkedAt <= now && now - checkedAt < TTL_MS && checkedVersion == appVersion
     private const val KEY_TAG = "tag"
     private const val KEY_NAME = "name"
     private const val KEY_PUBLISHED = "published"
@@ -24,6 +31,8 @@ internal object UpdateStateStore {
     fun read(context: Context): UpdateUiState? = runCatching {
         val prefs = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val checkedAt = prefs.getLong(KEY_CHECKED_AT, 0L)
+        if (!isFresh(checkedAt, prefs.getInt(KEY_APP_VERSION, -1), BuildConfig.VERSION_CODE, System.currentTimeMillis())) return null
         val phaseName = prefs.getString(KEY_PHASE, null) ?: return null
         val phase = phaseFromName(phaseName) ?: return null
         // 只在**稳定的结论**上恢复。见类头说明。
@@ -51,9 +60,7 @@ internal object UpdateStateStore {
         UpdateUiState(
             phase = phase,
             release = release,
-            // 恢复出来的状态**一定**是"查过了"，否则 `openAbout` 会再查一次，
-            // 白白多一次请求 —— 而这个缓存存在的意义正是不重复请求。
-            hasChecked = true,
+            checkedAt = checkedAt,
         )
     }.getOrNull()
 
@@ -69,6 +76,8 @@ internal object UpdateStateStore {
             val prefs = context.applicationContext
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val editor = prefs.edit().putString(KEY_PHASE, phaseName(state.phase))
+                .putLong(KEY_CHECKED_AT, state.checkedAt)
+                .putInt(KEY_APP_VERSION, BuildConfig.VERSION_CODE)
             val release = state.release
             if (release == null) {
                 editor.remove(KEY_TAG).remove(KEY_NAME).remove(KEY_PUBLISHED)

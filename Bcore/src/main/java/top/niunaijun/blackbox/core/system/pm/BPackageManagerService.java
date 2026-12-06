@@ -533,16 +533,18 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 boolean removeApp = ps.getUserState().size() <= 1;
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
                 int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, removeApp, userId);
-                if (i < 0) {
-                    
-                }
+                if (i != 0) throw new IllegalStateException("无法卸载：" + packageName);
 
                 if (removeApp) {
                     mSettings.removePackage(packageName);
                     mComponentResolver.removeAllComponents(ps.pkg);
                 } else {
+                    BPackageUserState previous = ps.userState.get(userId);
                     ps.removeUser(userId);
-                    ps.save();
+                    if (!ps.save()) {
+                        if (previous != null) ps.userState.put(userId, previous);
+                        throw new IllegalStateException("无法保存卸载状态：" + packageName);
+                    }
                 }
                 onPackageUninstalled(packageName, removeApp, userId);
             }
@@ -557,13 +559,18 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                    for (Integer userId : ps.getUserIds()) {
-                        int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
-                        if (i < 0) {
-                            continue;
-                        }
-                        onPackageUninstalled(packageName, true, userId);
+                List<Integer> userIds = ps.getUserIds();
+                for (int i = 0; i < userIds.size(); i++) {
+                    boolean last = i == userIds.size() - 1;
+                    if (BPackageInstallerService.get().uninstallPackageAsUser(ps, last, userIds.get(i)) != 0) {
+                        throw new IllegalStateException("无法卸载：" + packageName);
                     }
+                }
+                if (userIds.isEmpty()
+                        && !FileUtils.deleteTreeChecked(BEnvironment.getAppDir(packageName))) {
+                    throw new IllegalStateException("无法卸载：" + packageName);
+                }
+                for (Integer userId : userIds) onPackageUninstalled(packageName, true, userId);
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }
@@ -572,14 +579,18 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     @Override
     public void clearPackage(String packageName, int userId) {
-        if (!isInstalled(packageName, userId)) {
-            return;
+        synchronized (mInstallLock) {
+            synchronized (mPackages) {
+                BPackageSettings ps = mPackages.get(packageName);
+                if (ps == null || !isInstalled(packageName, userId)) {
+                    throw new IllegalStateException("应用未安装：" + packageName);
+                }
+                BProcessManagerService.get().killPackageAsUser(packageName, userId);
+                if (BPackageInstallerService.get().clearPackage(ps, userId) != 0) {
+                    throw new IllegalStateException("无法清除应用数据：" + packageName);
+                }
+            }
         }
-        BProcessManagerService.get().killPackageAsUser(packageName, userId);
-        BPackageSettings ps = mPackages.get(packageName);
-        if (ps == null)
-            return;
-        int i = BPackageInstallerService.get().clearPackage(ps, userId);
     }
 
     @Override
@@ -589,9 +600,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     @Override
     public void deleteUser(int userId) throws RemoteException {
-        synchronized (mPackages) {
-            for (BPackageSettings ps : mPackages.values()) {
-                uninstallPackageAsUser(ps.pkg.packageName, userId);
+        synchronized (mInstallLock) {
+            for (String packageName : new ArrayList<>(mPackages.keySet())) {
+                uninstallPackageAsUser(packageName, userId);
             }
         }
     }

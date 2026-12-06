@@ -5,6 +5,7 @@ import com.termux.app.zhicode.model.SessionConfig
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,6 +107,18 @@ class PiConfigSyncTest {
         assertFalse(custom.getJSONObject("retry").getBoolean("enabled"))
         assertEquals(2, custom.getJSONObject("retry").getInt("maxRetries"))
         assertEquals(1, custom.getJSONObject("retry").getJSONObject("provider").getInt("maxRetries"))
+    }
+
+    @Test
+    fun mutateSettingsJson_leavesMalformedSettingsUntouched() {
+        val file = tempFolder.newFile("malformed-settings.json")
+        val original = """{"customFlag":true,"broken":"""
+        file.writeText(original)
+
+        assertThrows(java.io.IOException::class.java) {
+            PiConfigSync.mutateSettingsJson(file) { it.put("newFlag", true) }
+        }
+        assertEquals(original, file.readText())
     }
 
     @Test

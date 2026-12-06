@@ -16,6 +16,7 @@ import androidx.annotation.Nullable;
 
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.terminal.JNI;
+import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalSession;
 import com.termux.terminal.TerminalSessionClient;
 import com.termux.terminal.TextStyle;
@@ -34,6 +35,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -471,11 +473,10 @@ public final class TermuxTerminalPane extends FrameLayout
         addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         notifyStateChanged();
 
+        final TerminalSession attached = sessions.get(index);
         view.post(() -> {
-            // 三道校验：这三件事在 post 落地前都可能已经变了。
-            if (terminalView != view || selected != index || index >= sessions.size()) return;
+            if (terminalView != view || current() != attached) return;
             try {
-                TerminalSession attached = sessions.get(index);
                 view.attachSession(attached);
                 applyTerminalPalette(attached);
                 view.onScreenUpdated();
@@ -526,8 +527,10 @@ public final class TermuxTerminalPane extends FrameLayout
             removeAllViews();
             terminalView = null;
             newSession();
-        } else {
+        } else if (index == selected) {
             selectSession(Math.min(index, sessions.size() - 1));
+        } else if (index < selected) {
+            selected--;
         }
         notifyStateChanged();
     }
@@ -592,13 +595,15 @@ public final class TermuxTerminalPane extends FrameLayout
     public void sendExtraKey(String raw) {
         if (raw == null) return;
         String key = raw.trim();
-        String upper = key.toUpperCase();
-
-        // 宏：`extra-keys` 里可以写 "CTRL c" 这种一串动作，按空白切开逐个执行。
-        if (upper.contains(" ")) {
-            for (String token : key.split("\\s+")) sendExtraKey(token);
+        if (key.isEmpty()) return;
+        String[] parts = key.split("\\s+");
+        if (parts.length > 1) {
+            for (String token : parts) sendExtraKey(token);
+            ctrl = alt = shift = fn = false;
+            notifyStateChanged();
             return;
         }
+        String upper = key.toUpperCase(Locale.ROOT);
         switch (upper) {
             case "CTRL":
             case "ALT":
@@ -627,8 +632,25 @@ public final class TermuxTerminalPane extends FrameLayout
             case "RIGHT": write("\u001b[C"); return;
             case "UP": write("\u001b[A"); return;
             case "DOWN": write("\u001b[B"); return;
-            default: write(key);
+            default: writeExtraText(key);
         }
+    }
+
+    private void writeExtraText(String text) {
+        final TerminalView view = terminalView;
+        final TerminalSession session = current();
+        if (session == null || view == null || view.getCurrentSession() != session) {
+            ctrl = alt = shift = fn = false;
+            notifyStateChanged();
+            return;
+        }
+        int codePoint = text.codePointAt(0);
+        if (shift) codePoint = Character.toUpperCase(codePoint);
+        view.inputCodePoint(TerminalView.KEY_EVENT_SOURCE_SOFT_KEYBOARD, codePoint, false, false);
+        int remaining = Character.charCount(text.codePointAt(0));
+        if (remaining < text.length()) write(text.substring(remaining));
+        ctrl = alt = shift = fn = false;
+        notifyStateChanged();
     }
 
     public void showKeyboard() {
@@ -658,14 +680,7 @@ public final class TermuxTerminalPane extends FrameLayout
 
     /** 把剪贴板内容写进当前会话。 */
     public void pasteFromClipboard() {
-        ClipboardManager manager = clipboard();
-        if (!manager.hasPrimaryClip() || manager.getPrimaryClip() == null) return;
-        if (manager.getPrimaryClip().getItemCount() <= 0) return;
-        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(getContext());
-        TerminalSession session = current();
-        if (text == null || session == null) return;
-        byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
-        session.write(bytes, 0, bytes.length);
+        onPasteTextFromClipboard(current());
     }
 
     /**
@@ -1037,14 +1052,12 @@ public final class TermuxTerminalPane extends FrameLayout
 
     @Override
     public void onPasteTextFromClipboard(@Nullable TerminalSession session) {
-        if (session == null) return;
-        ClipboardManager manager = clipboard();
-        if (!manager.hasPrimaryClip() || manager.getPrimaryClip() == null) return;
-        if (manager.getPrimaryClip().getItemCount() <= 0) return;
-        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(getContext());
-        if (text == null) return;
-        byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
-        session.write(bytes, 0, bytes.length);
+        TerminalEmulator emulator = session == null ? null : session.getEmulator();
+        if (emulator == null) return;
+        ClipData clip = clipboard().getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return;
+        CharSequence text = clip.getItemAt(0).coerceToText(getContext());
+        if (text != null) emulator.paste(text.toString());
     }
 
     @Override

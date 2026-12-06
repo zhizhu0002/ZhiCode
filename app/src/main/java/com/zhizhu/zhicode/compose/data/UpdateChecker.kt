@@ -9,6 +9,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
@@ -160,7 +161,7 @@ internal object UpdateChecker {
             publishedAt = short(item.optString("published_at", item.optString("created_at", ""))),
             body = clip(item.optString("body", ""), MAX_BODY_FIELD),
             prerelease = item.optBoolean("prerelease", false),
-            pageUrl = short(item.optString("html_url", "")),
+            pageUrl = webUrl(item.optString("html_url", "")).orEmpty(),
             apkUrl = apk?.first,
             apkName = apk?.second,
             apkSize = apk?.third ?: 0L,
@@ -174,8 +175,7 @@ internal object UpdateChecker {
             val asset = assets.optJSONObject(i) ?: continue
             val name = short(asset.optString("name", ""))
             if (!name.endsWith(PREFERRED_APK_SUFFIX, ignoreCase = true)) continue
-            val url = short(asset.optString("browser_download_url", ""))
-            if (url.isEmpty()) continue
+            val url = webUrl(asset.optString("browser_download_url", "")) ?: continue
             return Triple(url, name, asset.optLong("size", 0L))
         }
         return null
@@ -298,7 +298,12 @@ internal object UpdateChecker {
         }
     }
 
-    /** 短字段：去控制字符、限长。tag / 名称 / URL 会直接进界面，必须先消毒。 */
+    private fun webUrl(raw: String): String? {
+        val parsed = runCatching { URI(raw) }.getOrNull() ?: return null
+        if (!parsed.scheme.equals("https", true) && !parsed.scheme.equals("http", true)) return null
+        return raw.takeIf { parsed.host != null && parsed.userInfo == null }
+    }
+
     private fun short(raw: String): String = clip(sanitize(raw).trim(), MAX_SHORT_FIELD)
 
     private fun clip(text: String, limit: Int): String =

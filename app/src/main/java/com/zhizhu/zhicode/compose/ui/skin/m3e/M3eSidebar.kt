@@ -375,7 +375,7 @@ private fun M3eSidebar(
                 val runtimeText = when {
                     state.runtimeInstalling -> "环境准备中 ${state.runtimeProgress}%"
                     state.runtimeReady -> "运行环境就绪"
-                    else -> "准备内置 Debian 环境"
+                    else -> "准备内置 Ubuntu 环境"
                 }
                 SidebarRow(
                     label = runtimeText,
