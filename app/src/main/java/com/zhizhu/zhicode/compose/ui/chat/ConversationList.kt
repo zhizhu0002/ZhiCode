@@ -123,6 +123,7 @@ internal fun ConversationList(
     topInset: Dp = 0.dp,
     debugMode: Boolean = false,
     debugTasks: List<AgentTask> = emptyList(),
+    showEmptyState: Boolean = true,
 ) {
     ZhiFrameTrace.countRecompose("ConversationList")
     val listState = rememberLazyListState()
@@ -393,7 +394,7 @@ internal fun ConversationList(
                     contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
                     overscrollEffect = null,
                 ) {
-                    if (state.transcript.isEmpty()) {
+                    if (state.transcript.isEmpty() && (showEmptyState || state.transcriptLoading)) {
                         item(key = "empty-or-loading") {
                             if (state.transcriptLoading) cards.loadingState() else cards.emptyState()
                         }

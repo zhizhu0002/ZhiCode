@@ -52,6 +52,25 @@ val CHANGE_LOG: List<ChangeLogEntry> = listOf(
                 ),
             ),
             ChangeLogSection(
+                title = "横屏与设置版式",
+                items = listOf(
+                    ChangeLogItem(
+                        title = "横屏双栏工作区与设置",
+                        detail = "平板与横屏手机上，设置页左侧是分组目录、右侧只渲染当前页，切换分类不再被旧页盖住。" +
+                            "工作区侧栏可收起成图标栏，收起后底部是「新建对话」。",
+                    ),
+                    ChangeLogItem(
+                        title = "设置页可切两种版式",
+                        detail = "「主题设置 → 设置页版式」新增 iOS 式紧凑列表：搜索框、头像行与细分组，" +
+                            "只放跳转，开关与滑杆留在各自二级页。默认仍是分组卡片，升级后界面不变。",
+                    ),
+                    ChangeLogItem(
+                        title = "可忽略刘海屏",
+                        detail = "「主题设置 → 忽略刘海屏」让内容铺进挖孔区，横屏与竖屏同时生效。",
+                    ),
+                ),
+            ),
+            ChangeLogSection(
                 title = "流畅度",
                 items = listOf(
                     ChangeLogItem(

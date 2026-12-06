@@ -8,14 +8,19 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +44,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.nav.core.NavController
@@ -90,7 +96,9 @@ internal fun SettingsPageStack(
     }
 
     // 边缘滑动返回：方向随布局方向，写法与外层 AppScaffold 一致（见顶部注释）。
-    val swipeBack = if (canSwipeBack) {
+    // 双栏不注册滑动返回：它会与页面内垂直滚动抢手势。
+    val splitPane = LocalSplitPaneSettings.current
+    val swipeBack = if (canSwipeBack && !splitPane) {
         when (LocalLayoutDirection.current) {
             LayoutDirection.Rtl -> NavSwipeDirection.RightToLeft
             else -> NavSwipeDirection.LeftToRight
@@ -137,6 +145,10 @@ internal fun SettingsSubPage(
 ) {
     val scheme = MiuixTheme.colorScheme
     val topAppBarScrollBehavior = MiuixScrollBehavior()
+    // 双栏时目录在左栏，这里只要一条紧凑顶栏。
+    val compactTopBar = LocalSplitPaneSettings.current
+    // 双栏用 Column + verticalScroll，避免单 item 的 LazyColumn 被高撑坏。
+    val scrollState = rememberScrollState()
     // 顶栏模糊：正文录进背板，顶栏对背板取样。列表滚到顶栏下面才真的需要采样。
     val backdrop = rememberPageBlurBackdrop().takeIf { blurTopBar }
     val blurActive by remember(backdrop, listState) {
@@ -157,35 +169,55 @@ internal fun SettingsSubPage(
     }
 
     Scaffold(
+        // 安全区由本页 Scaffold 处理，双栏容器不再额外补，两栏标题才能对齐。
+        contentWindowInsets = WindowInsets.systemBars,
         topBar = {
             // 有背板且内容已经滚进顶栏下面时走模糊，否则保持纯色。
             PageBlurBar(backdrop = backdrop, blurActive = blurActive) {
                 // 与设置主页同款顶栏：Miuix TopAppBar 自带 largeTitle（大标题随滚动折叠）
-                TopAppBar(
-                    title = title,
-                    // Miuix TopAppBar 原生就有 subtitle 槽位，它自己负责在标题下方
-                    subtitle = subtitle ?: "",
-                    scrollBehavior = topAppBarScrollBehavior,
-                    color = if (blurActive) Color.Transparent else scheme.surface,
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                painter = ZhiIcons.back,
-                                contentDescription = "返回",
-                                tint = scheme.onBackground,
-                            )
-                        }
-                    },
-                actions = {
-                    if (action != null && action.second != null) {
-                        TextButton(
-                            text = action.first,
-                            onClick = action.second!!,
-                            enabled = actionEnabled,
-                        )
-                    }
-                },
-            )
+                if (compactTopBar) {
+                    SmallTopAppBar(
+                        title = title,
+                        color = if (blurActive) Color.Transparent else scheme.surface,
+                        navigationIcon = {
+                            // 双栏时左栏是常驻目录，无「上一页」可回。
+                        },
+                        actions = {
+                            if (action != null && action.second != null) {
+                                TextButton(
+                                    text = action.first,
+                                    onClick = action.second!!,
+                                    enabled = actionEnabled,
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    TopAppBar(
+                        title = title,
+                        subtitle = subtitle ?: "",
+                        scrollBehavior = topAppBarScrollBehavior,
+                        color = if (blurActive) Color.Transparent else scheme.surface,
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    painter = ZhiIcons.back,
+                                    contentDescription = "返回",
+                                    tint = scheme.onBackground,
+                                )
+                            }
+                        },
+                        actions = {
+                            if (action != null && action.second != null) {
+                                TextButton(
+                                    text = action.first,
+                                    onClick = action.second!!,
+                                    enabled = actionEnabled,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         },
         floatingActionButton = {
@@ -219,22 +251,36 @@ internal fun SettingsSubPage(
                 modifier = Modifier.fillMaxWidth().weight(1f)
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .overScrollVertical()
-                        .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
-                    contentPadding = PaddingValues(
-                        // header 自己已经顶掉了顶栏高度，这里再算一次会让内容
-                        // 凭空多出一段与顶栏等高的空白。
-                        top = if (header == null) padding.calculateTopPadding() else 0.dp,
-                        // FAB 是悬浮的，会盖住列表最后几行 —— 底部留出它的高度 + 间距
-                        bottom = padding.calculateBottomPadding() + 16.dp,
-                    ),
-                    overscrollEffect = null,
-                ) {
-                    item(key = "subPageBody", contentType = "settings-subpage-body") { content() }
+                if (compactTopBar) {
+                    // 双栏改用 Column + verticalScroll，避开单 item 的高度测测问题。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .verticalScroll(scrollState),
+                    ) {
+                        androidx.compose.foundation.layout.Spacer(
+                            Modifier.height(if (header == null) padding.calculateTopPadding() else 0.dp),
+                        )
+                        content()
+                        androidx.compose.foundation.layout.Spacer(
+                            Modifier.height(padding.calculateBottomPadding() + 16.dp),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .overScrollVertical()
+                            .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(
+                            top = if (header == null) padding.calculateTopPadding() else 0.dp,
+                            bottom = padding.calculateBottomPadding() + 16.dp,
+                        ),
+                        overscrollEffect = null,
+                    ) {
+                        item(key = "subPageBody", contentType = "settings-subpage-body") { content() }
+                    }
                 }
                 // 浮层挂在 Scaffold 的 composition 里、LazyColumn 之外 —— 见 overlay 参数的说明。
                 overlay?.invoke()

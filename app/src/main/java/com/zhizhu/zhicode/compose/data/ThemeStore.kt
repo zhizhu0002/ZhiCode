@@ -31,6 +31,16 @@ enum class BottomBarStyle(val label: String) {
     IOS("iOS 风格"),
 }
 
+/** 设置页版式。 */
+const val SETTINGS_STYLE_CLASSIC = "classic"
+const val SETTINGS_STYLE_IOS = "ios"
+
+const val SETTINGS_STYLE_DEFAULT = SETTINGS_STYLE_CLASSIC
+
+/** 未知取值回落默认版式。 */
+fun normalizeSettingsStyle(raw: String?): String =
+    if (raw == SETTINGS_STYLE_IOS) SETTINGS_STYLE_IOS else SETTINGS_STYLE_CLASSIC
+
 data class ThemeSettings(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     /** 是否用 Monet（种子色生成整套色板）。关闭时沿用工程既有的固定色板。 */
@@ -44,6 +54,8 @@ data class ThemeSettings(
     val floatingBar: Boolean = true,
     val liquidGlass: Boolean = true,
     val edgeSwipeBack: Boolean = true,
+    /** 是否忽略刘海屏。 */
+    val ignoreDisplayCutout: Boolean = false,
     /* 「预测性返回手势」字段已删除，理由见类头注释。 */
     val uiScale: Float = UI_SCALE_DEFAULT,
     val chatFont: String = ChatFontFamily.DEFAULT.name,
@@ -71,6 +83,8 @@ data class ThemeSettings(
     // ---- 界面主题组 ----
     /** 界面主题组 id（一个主题 = 一组 page.kt）。 */
     val pageSetId: String = MIUIX_PAGE_SET_ID,
+    /** 设置页版式，默认沿用原有分组卡片。 */
+    val settingsStyle: String = SETTINGS_STYLE_CLASSIC,
     /** 顶部自定义品牌签名；空串时显示默认 "ZhiCode"。 */
     val topBrandSignature: String = "",
     /** 界面字体的**相对路径**（相对 `filesDir`），为空表示用系统字体。 */
@@ -119,6 +133,7 @@ internal object ThemeStore {
     private const val FLOATING_BAR = PREFIX + "floating_bar"
     private const val LIQUID_GLASS = PREFIX + "liquid_glass"
     private const val EDGE_SWIPE = PREFIX + "edge_swipe_back"
+    private const val IGNORE_CUTOUT = PREFIX + "ignore_display_cutout"
     private const val UI_SCALE = PREFIX + "ui_scale"
     private const val CHAT_FONT = PREFIX + "chat_font"
     private const val CHAT_FONT_PATH = PREFIX + "chat_font_path"
@@ -133,6 +148,7 @@ internal object ThemeStore {
     private const val CODE_LINE_NUMBERS = PREFIX + "code_line_numbers"
 
     private const val PAGE_SET = PREFIX + "page_set"
+    private const val SETTINGS_STYLE = PREFIX + "settings_style"
 
     private const val LEGACY_MOCHI_GLASS = PREFIX + "mochi_glass"
     private const val TOP_BRAND_SIGNATURE = PREFIX + "top_brand_signature"
@@ -175,6 +191,7 @@ internal object ThemeStore {
             floatingBar = prefs.getBoolean(FLOATING_BAR, true),
             liquidGlass = prefs.getBoolean(LIQUID_GLASS, true),
             edgeSwipeBack = prefs.getBoolean(EDGE_SWIPE, true),
+            ignoreDisplayCutout = prefs.getBoolean(IGNORE_CUTOUT, false),
             uiScale = clampUiScale(prefs.getFloat(UI_SCALE, UI_SCALE_DEFAULT)),
             chatFont = prefs.getString(CHAT_FONT, "")?.takeIf { it.isNotBlank() }
                 ?: ChatFontFamily.DEFAULT.name,
@@ -190,6 +207,7 @@ internal object ThemeStore {
             codeCollapse = prefs.getBoolean(CODE_COLLAPSE, false),
             codeLineNumbers = prefs.getBoolean(CODE_LINE_NUMBERS, false),
             pageSetId = pageSetId,
+            settingsStyle = normalizeSettingsStyle(prefs.getString(SETTINGS_STYLE, null)),
             topBrandSignature = prefs.getString(TOP_BRAND_SIGNATURE, "")?.trim() ?: "",
             appFontPath = prefs.getString(APP_FONT_PATH, "") ?: "",
             appFontName = prefs.getString(APP_FONT_NAME, "") ?: "",
@@ -214,6 +232,7 @@ internal object ThemeStore {
                 .putBoolean(FLOATING_BAR, settings.floatingBar)
                 .putBoolean(LIQUID_GLASS, settings.liquidGlass)
                 .putBoolean(EDGE_SWIPE, settings.edgeSwipeBack)
+                .putBoolean(IGNORE_CUTOUT, settings.ignoreDisplayCutout)
                 .putFloat(UI_SCALE, clampUiScale(settings.uiScale))
                 .putString(CHAT_FONT, settings.chatFont)
                 .putString(CHAT_FONT_PATH, settings.customFontPath)
@@ -226,6 +245,7 @@ internal object ThemeStore {
                 .putBoolean(CODE_COLLAPSE, settings.codeCollapse)
                 .putBoolean(CODE_LINE_NUMBERS, settings.codeLineNumbers)
                 .putString(PAGE_SET, ZhiPageSets.byId(settings.pageSetId).id)
+                .putString(SETTINGS_STYLE, normalizeSettingsStyle(settings.settingsStyle))
                 .putString(TOP_BRAND_SIGNATURE, settings.topBrandSignature.trim())
                 .putString(APP_FONT_PATH, settings.appFontPath)
                 .putString(APP_FONT_NAME, settings.appFontName)

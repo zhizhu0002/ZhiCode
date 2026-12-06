@@ -45,6 +45,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.zhizhu.zhicode.compose.ui.SidebarLaunch
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -92,6 +94,9 @@ internal fun M3eSidebarHost(
     state: WorkspaceUiState,
     viewModel: WorkspaceViewModel,
     modifier: Modifier = Modifier,
+    launch: SidebarLaunch? = null,
+    onLaunchHandled: () -> Unit = {},
+    header: @Composable () -> Unit = {},
 ) {
     M3eSidebar(
         state = SidebarState.from(state),
@@ -103,6 +108,7 @@ internal fun M3eSidebarHost(
         onSandbox = viewModel::openSandbox,
         onRuntime = viewModel::openEnvironment,
         onSettings = viewModel::openSettings,
+        onPiPlugins = viewModel::openPiPlugins,
         onUpdateProjectPath = viewModel::updateProjectDirectory,
         onAddWorkspace = { path, label -> viewModel.addWorkspace(path, label, switchToIt = true) },
         onRenameWorkspace = viewModel::renameWorkspace,
@@ -112,6 +118,9 @@ internal fun M3eSidebarHost(
         onSetSidebarOrderBy = viewModel::setSidebarOrderBy,
         onNewSessionInWorkspace = viewModel::newSessionInWorkspace,
         modifier = modifier,
+        launch = launch,
+        onLaunchHandled = onLaunchHandled,
+        header = header,
     )
 }
 @Composable
@@ -134,6 +143,11 @@ private fun M3eSidebar(
     onSetSidebarOrderBy: (SidebarOrderBy) -> Unit,
     onNewSessionInWorkspace: (String) -> Unit,
     modifier: Modifier = Modifier,
+    launch: SidebarLaunch? = null,
+    onLaunchHandled: () -> Unit = {},
+    header: @Composable () -> Unit = {},
+    /** 「更多」里的插件入口。 */
+    onPiPlugins: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val itemMotion = skinMotion()
@@ -181,8 +195,24 @@ private fun M3eSidebar(
             emptyList()
         }
     }
+    fun openAddWorkspace() {
+        val initialDir = state.projectPath.takeIf { File(it).isDirectory } ?: defaultPath
+        browseDir = initialDir
+        addPathDraft = initialDir
+        addDialogOpen = true
+    }
+    LaunchedEffect(launch) {
+        when (launch) {
+            SidebarLaunch.Search -> searchVisible = true
+            SidebarLaunch.AddWorkspace -> openAddWorkspace()
+            null -> return@LaunchedEffect
+        }
+        onLaunchHandled()
+    }
+
     Surface(modifier = modifier, color = scheme.surfaceContainerLow) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            header()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -242,12 +272,7 @@ private fun M3eSidebar(
                 SidebarIconButton(
                     icon = ZhiIcons.add,
                     description = "添加工作区",
-                    onClick = {
-                        val initialDir = state.projectPath.takeIf { File(it).isDirectory } ?: defaultPath
-                        browseDir = initialDir
-                        addPathDraft = initialDir
-                        addDialogOpen = true
-                    },
+                    onClick = ::openAddWorkspace,
                     iconSize = 19.dp,
                 )
             }
@@ -383,6 +408,7 @@ private fun M3eSidebar(
                     tint = if (state.runtimeReady) ZhiColors.green() else Color.Unspecified,
                     onClick = onRuntime,
                 )
+                SidebarRow(label = "插件", icon = ZhiIcons.skill, onClick = onPiPlugins)
                 SidebarRow(label = "设置", icon = ZhiIcons.settings, onClick = onSettings)
             }
         }

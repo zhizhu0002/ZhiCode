@@ -112,9 +112,9 @@ internal fun M3eMcpConfigPage(
             ) { padding, _ ->
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState()),
+                        // 滚动容器写在 padding 之前，否则会被固定成父级高度。
+                        .verticalScroll(rememberScrollState())
+                        .padding(padding),
                 ) {
                     M3eServerList(
                         config = config,
@@ -147,9 +147,9 @@ internal fun M3eMcpConfigPage(
             ) { padding, _ ->
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState()),
+                        // 同上：滚动容器写在 padding 之前。
+                        .verticalScroll(rememberScrollState())
+                        .padding(padding),
                 ) {
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier

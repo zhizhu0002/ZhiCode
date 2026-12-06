@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +79,7 @@ internal fun ZhiSideDrawer(
             Surface(
                 modifier = Modifier
                     .width(width.coerceAtMost(320.dp))
-                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .windowInsetsPadding(rememberAppWindowInsets())
                     .fillMaxHeight()
                     .clickable(
                         interactionSource = panelInteraction,

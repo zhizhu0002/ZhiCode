@@ -458,4 +458,27 @@ class SpiderMascotTest {
         assertTrue("高速滑行应达到惊讶阈值: $fastSpeed", fastSpeed >= TILT_SURPRISE_SPEED_DP_THRESHOLD)
         assertEquals(1f, resolveSpiderTiltRate(-7.8f, 6.0f, 0f), 0.0001f)
     }
+
+    @Test
+    fun `横屏静止不滑而横握倾斜才滑`() {
+        // JVM 桩里 Surface.ROTATION_* 全是 0，这里按真实取值用 0/1/2/3。
+        val r0 = 0
+        val r90 = 1
+        val r180 = 2
+        val r270 = 3
+        // 横屏静止：设备 X 轴朝下，屏幕左右方向没有分量。
+        assertEquals(0f, resolveSpiderTiltRate(floatArrayOf(9.8f, 0f, 0f), r90), 0.0001f)
+        assertEquals(0f, resolveSpiderTiltRate(floatArrayOf(-9.8f, 0f, 0f), r270), 0.0001f)
+        assertEquals(0f, resolveSpiderTiltRate(floatArrayOf(0f, 9.8f, 0f), r0), 0.0001f)
+        val rightIn0 = resolveSpiderTiltRate(floatArrayOf(-5f, 0f, 8.5f), r0)
+        assertTrue("竖屏右倾应产生滑动: $rightIn0", rightIn0 > 0f)
+        // 横屏下绕屏幕竖直方向倾斜才滑动，且方向与竖屏一致。
+        val rightIn90 = resolveSpiderTiltRate(floatArrayOf(0f, 5f, 8.5f), r90)
+        assertEquals(rightIn0, rightIn90, 0.0001f)
+        // 各旋转角必须先把重力换到屏幕坐标，再得到与竖屏同一物理倾斜一致的结果。
+        val screenRate = resolveSpiderTiltRate(-5f, 3f, 8.5f)
+        assertEquals(screenRate, resolveSpiderTiltRate(floatArrayOf(3f, 5f, 8.5f), r90), 0.0001f)
+        assertEquals(screenRate, resolveSpiderTiltRate(floatArrayOf(5f, -3f, 8.5f), r180), 0.0001f)
+        assertEquals(screenRate, resolveSpiderTiltRate(floatArrayOf(-3f, -5f, 8.5f), r270), 0.0001f)
+    }
 }

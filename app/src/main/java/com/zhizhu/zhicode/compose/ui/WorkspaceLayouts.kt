@@ -1,8 +1,5 @@
 package com.zhizhu.zhicode.compose.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -23,10 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -41,66 +34,7 @@ import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ZhiAnchoredMenuHost
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
-import kotlinx.coroutines.launch
 
-internal val SidebarWidth = 264.dp
-internal val DividerWidth = 1.dp
-
-/** 宽屏：侧栏常驻 + 对话主栏 + 工作区副栏。 */
-@Composable
-internal fun WideWorkspace(
-    state: WorkspaceUiState,
-    viewModel: WorkspaceViewModel,
-    isDark: Boolean,
-    glass: Glass,
-    glassMain: Glass,
-    sidebarContent: @Composable (Modifier) -> Unit = { sidebarModifier ->
-        ZhiSidebarHost(state = state, viewModel = viewModel, modifier = sidebarModifier)
-    },
-) {
-    Row(modifier = Modifier.fillMaxSize()) {
-        sidebarContent(Modifier.width(SidebarWidth))
-        ZhiVerticalDivider()
-        Column(modifier = Modifier.weight(56f)) {
-            LocalZhiPageSet.current.WideTopBar(
-                state = state,
-                viewModel = viewModel,
-                onOpenSidebar = viewModel::openSidebar,
-                onSettings = viewModel::openSettings,
-                modifier = Modifier,
-            )
-            LocalZhiPageSet.current.ChatContent(state, viewModel, true, Modifier.weight(1f), glass)
-        }
-        ZhiVerticalDivider()
-        Column(modifier = Modifier.weight(44f)) {
-            val secondary = WorkspaceTab.entries.filter { it != WorkspaceTab.CHAT }
-            val paneTabs = remember { secondary }
-            val panePager = rememberPagerState(pageCount = { paneTabs.size })
-            val paneScope = rememberCoroutineScope()
-            WorkspaceTabs(
-                tabs = paneTabs,
-                selected = state.tab.takeIf { it in paneTabs } ?: paneTabs.first(),
-                onSelect = { tab ->
-                    // 宽屏副栏也写入同一个业务真源；否则 TabRow 高亮、Pager 和
-                    // 下次 state 更新之间会出现短暂的双状态。
-                    viewModel.selectTab(tab)
-                    paneScope.launch { panePager.springAnimateToPage(paneTabs.indexOf(tab)) }
-                },
-            )
-            WorkspacePager(
-                tabs = paneTabs,
-                pagerState = panePager,
-                selectedTab = state.tab.takeIf { it in paneTabs } ?: paneTabs.first(),
-                modifier = Modifier.weight(1f),
-                compact = false,
-                state = state,
-                viewModel = viewModel,
-                isDark = isDark,
-                glass = glass,
-            )
-        }
-    }
-}
 
 /** 窄屏：底部 Tab 切换；内容使用 Miuix 官方示例同款 HorizontalPager。 */
 @Composable
@@ -142,17 +76,15 @@ private fun WorkspacePager(
     glass: Glass,
     onPageSelected: (WorkspaceTab) -> Unit = {},
 ) {
-    val currentSelectedTab by rememberUpdatedState(selectedTab)
     val latestOnPageSelected by rememberUpdatedState(onPageSelected)
-    LaunchedEffect(pagerState, tabs) {
+    // Pager 停稳后将当前页回写给业务状态。
+    val latestSelectedTab by rememberUpdatedState(selectedTab)
+    LaunchedEffect(pagerState, tabs, viewModel) {
         snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
             .collect { (page, scrolling) ->
-                tabs.getOrNull(page)?.let { tab ->
-                    // currentPage 只在页真正变化时变化；isScrollInProgress 仅负责
-                    // 把 settle 边界传给业务层，不把逐帧拖动状态向上扩散。
-                    latestOnPageSelected(tab)
-                    if (!scrolling && tab != currentSelectedTab) viewModel.selectTab(tab)
-                }
+                val tab = tabs.getOrNull(page) ?: return@collect
+                latestOnPageSelected(tab)
+                if (!scrolling && tab != latestSelectedTab) viewModel.selectTab(tab)
             }
     }
     var pagerInitialized by remember { mutableStateOf(false) }
@@ -261,6 +193,9 @@ internal fun ZhiSidebarHost(
     state: WorkspaceUiState,
     viewModel: WorkspaceViewModel,
     modifier: Modifier = Modifier,
+    launch: SidebarLaunch? = null,
+    onLaunchHandled: () -> Unit = {},
+    header: @Composable () -> Unit = {},
 ) {
     ZhiSidebar(
         state = SidebarState.from(state),
@@ -276,6 +211,7 @@ internal fun ZhiSidebarHost(
         onSandbox = { viewModel.openSandbox() },
         onRuntime = viewModel::openEnvironment,
         onSettings = viewModel::openSettings,
+        onPiPlugins = viewModel::openPiPlugins,
         onUpdateProjectPath = viewModel::updateProjectDirectory,
         onAddWorkspace = { path, label -> viewModel.addWorkspace(path, label, switchToIt = true) },
         onRenameWorkspace = viewModel::renameWorkspace,
@@ -285,5 +221,8 @@ internal fun ZhiSidebarHost(
         onSetSidebarOrderBy = viewModel::setSidebarOrderBy,
         onNewSessionInWorkspace = viewModel::newSessionInWorkspace,
         modifier = modifier,
+        launch = launch,
+        onLaunchHandled = onLaunchHandled,
+        header = header,
     )
 }

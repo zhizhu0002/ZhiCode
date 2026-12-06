@@ -1,13 +1,21 @@
 package com.zhizhu.zhicode.compose.ui
 
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.settings.LandscapeSettings
+import com.zhizhu.zhicode.compose.ui.settings.SettingsLandingPane
+import com.zhizhu.zhicode.compose.ui.settings.currentSettingsSubPage
+import com.zhizhu.zhicode.compose.ui.settings.openSettingsCategory
+import com.zhizhu.zhicode.compose.ui.settings.LandscapeSettingsScaffold
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -100,6 +107,14 @@ fun ZhiCodeApp(provideViewModel: (() -> WorkspaceViewModel)? = null) {
             }
         }
     }
+    // 协议页独立于引导与流光：引导点「完成」后先读协议，同意才继续流光特效。
+    if (vm != null && state != null && state.agreementPromptOpen) {
+        ZhiAppTheme(theme = state.themeSettings) {
+            com.zhizhu.zhicode.compose.ui.skin.miuix.AgreementPage(
+                onAccept = vm::acceptAgreementThenContinue,
+            )
+        }
+    }
 }
 
 @Composable
@@ -108,8 +123,15 @@ private fun ZhiCodeScreen(
     viewModel: WorkspaceViewModel,
     isDark: Boolean,
 ) {
-    val configuration = LocalConfiguration.current
-    val wide = configuration.screenWidthDp >= 600
+    val geometry = rememberAdaptiveWorkspaceGeometry()
+    val wide = geometry.wide
+
+    // 刘海策略走窗口属性（见 MainActivity.applyIgnoreNotch）：设置一变就立刻刷新。
+    val activity = LocalContext.current.findActivity()
+    val ignoreCutout = state.themeSettings.ignoreDisplayCutout
+    LaunchedEffect(activity, ignoreCutout) {
+        (activity as? com.zhizhu.zhicode.compose.MainActivity)?.applyIgnoreNotch(ignoreCutout)
+    }
 
     // 帧耗时测量的出口：结果以一条 INFO 消息落在对话流里（仅 debug 构建会触发）。
     val traceContext = LocalContext.current
@@ -250,12 +272,24 @@ private fun ZhiCodeScreen(
         )
     }
 
+    // 双栏下只登记当前分类与编辑态守卫，侧栏在导航容器外。
+    val settingsLayout: @Composable (NavKey, @Composable () -> Unit) -> Unit = { route, content ->
+        LandscapeSettings(geometry.splitSettings, geometry.widthDp, route, state, viewModel, content)
+    }
+
+    // 只跟随设置开关，不跟随二级页，否则侧栏会整块消失。
+    val anchorSidebar = geometry.splitSettings && state.settingsOpen && !state.oobeOpen &&
+        state.apiConfig?.standalone != true
+
+    val displayStack = nav.backStack
+
     CompositionLocalProvider(
         LocalPageFeedback provides pageFeedback,
         LocalActionBusy provides state.inFlight,
     ) {
+    val navHost: @Composable () -> Unit = {
     NavDisplay(
-        backStack = nav.backStack,
+        backStack = displayStack,
         modifier = Modifier.fillMaxSize(),
         transition = if (LocalZhiPageSet.current.id == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
             M3eNavTransition.transition
@@ -303,14 +337,17 @@ private fun ZhiCodeScreen(
             LocalZhiPageSet.current.Oobe(state = state, viewModel = viewModel)
         }
         entry<AppKey.Workspace> {
-            LocalZhiPageSet.current.Workspace(
-                state = state,
-                viewModel = viewModel,
-                isDark = isDark,
-                wide = wide,
-                glass = glass,
-                glassMain = glassMain,
-            )
+            // 双栏时工作区被左栏覆盖，自带的侧栏会和锚定栏重叠。
+            if (!anchorSidebar) {
+                LocalZhiPageSet.current.Workspace(
+                    state = state,
+                    viewModel = viewModel,
+                    isDark = isDark,
+                    wide = wide,
+                    glass = glass,
+                    glassMain = glassMain,
+                )
+            }
         }
         entry<AppKey.SubagentSession>(swipeDismiss = swipeBack) {
             com.zhizhu.zhicode.compose.ui.chat.SubagentSessionPage(
@@ -322,64 +359,105 @@ private fun ZhiCodeScreen(
         // 设置页与它的二级页开启边缘滑动返回（Miuix 的 opt-in）；root 工作区不开 ——
         // 它下面没有可回退的页，而内部已经有侧栏抽屉与面板切换在横向上处理手势。
         entry<SettingsKey.Hub>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Settings(
-                draft = settingsUi,
-                viewModel = viewModel,
-                extensions = state.extensions,
-            )
+            // 双栏时设置主页本体在左栏，仅在自身是栈顶时给右栏一个落点。
+            if (anchorSidebar) {
+                if (nav.backStack.lastOrNull() == SettingsKey.Hub) {
+                    SettingsLandingPane()
+                }
+            } else {
+                settingsLayout(SettingsKey.Hub) {
+                    LocalZhiPageSet.current.Settings(
+                        draft = settingsUi,
+                        viewModel = viewModel,
+                        extensions = state.extensions,
+                    )
+                }
+            }
         }
-        val apiSwipeDismiss = if (apiUi?.form?.let { !it.pickingPreset && it.dirty } == true) null else swipeBack
+        val apiSwipeDismiss = if (apiUi?.form?.let { !it.pickingPreset && it.dirty } == true) NavSwipeDirection.None else swipeBack
         entry<SettingsKey.Api>(swipeDismiss = apiSwipeDismiss) {
-            LocalZhiPageSet.current.ApiConfig(config = apiUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.Api) {
+                LocalZhiPageSet.current.ApiConfig(config = apiUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.Search>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.SearchServices(state = searchServicesUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.Search) {
+                LocalZhiPageSet.current.SearchServices(state = searchServicesUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.Mcp>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.McpConfig(config = mcpUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.Mcp) {
+                LocalZhiPageSet.current.McpConfig(config = mcpUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.PiPlugins>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.PiPlugins(state = piPluginsUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.PiPlugins) {
+                LocalZhiPageSet.current.PiPlugins(state = piPluginsUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.Skills>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Skills(state = skillsUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.Skills) {
+                LocalZhiPageSet.current.Skills(state = skillsUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.RoleCards>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.RoleCards(state = roleCardsUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.RoleCards) {
+                LocalZhiPageSet.current.RoleCards(state = roleCardsUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.Memory>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Memory(state = memoryUi, viewModel = viewModel)
+            settingsLayout(SettingsKey.Memory) {
+                LocalZhiPageSet.current.Memory(state = memoryUi, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.Theme>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Theme(theme = state.themeSettings, viewModel = viewModel)
+            settingsLayout(SettingsKey.Theme) {
+                LocalZhiPageSet.current.Theme(theme = state.themeSettings, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.ChatDisplay>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.ChatDisplay(theme = state.themeSettings, viewModel = viewModel)
+            settingsLayout(SettingsKey.ChatDisplay) {
+                LocalZhiPageSet.current.ChatDisplay(theme = state.themeSettings, viewModel = viewModel)
+            }
         }
         entry<SettingsKey.Subagents>(swipeDismiss = swipeBack) {
-            com.zhizhu.zhicode.compose.ui.settings.SubagentSettingsPage(
-                draft = settingsUi,
-                onChange = viewModel::applySettingsDraft,
-                onBack = viewModel::closeSubagentSettings,
-            )
+            settingsLayout(SettingsKey.Subagents) {
+                com.zhizhu.zhicode.compose.ui.settings.SubagentSettingsPage(
+                    draft = settingsUi,
+                    onChange = viewModel::applySettingsDraft,
+                    onBack = viewModel::closeSubagentSettings,
+                )
+            }
         }
         entry<SettingsKey.Prompts>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Prompts(state = state, viewModel = viewModel)
+            settingsLayout(SettingsKey.Prompts) {
+                LocalZhiPageSet.current.Prompts(state = state, viewModel = viewModel)
+            }
         }
         entry<AppKey.About>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.About(update = state.update, viewModel = viewModel)
+            settingsLayout(AppKey.About) {
+                LocalZhiPageSet.current.About(update = state.update, viewModel = viewModel)
+            }
         }
         entry<AppKey.Update>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Update(state = state.update, viewModel = viewModel)
+            settingsLayout(AppKey.Update) {
+                LocalZhiPageSet.current.Update(state = state.update, viewModel = viewModel)
+            }
         }
         entry<AppKey.Licenses>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Licenses(viewModel = viewModel)
+            settingsLayout(AppKey.Licenses) {
+                LocalZhiPageSet.current.Licenses(viewModel = viewModel)
+            }
         }
         entry<AppKey.Developers>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Developers(viewModel = viewModel)
+            settingsLayout(AppKey.Developers) {
+                LocalZhiPageSet.current.Developers(viewModel = viewModel)
+            }
         }
         entry<AppKey.Privacy>(swipeDismiss = swipeBack) {
-            LocalZhiPageSet.current.Privacy(viewModel = viewModel)
+            settingsLayout(AppKey.Privacy) {
+                LocalZhiPageSet.current.Privacy(viewModel = viewModel)
+            }
         }
         // UI 调试整页（仅 debug 构建有入口）。它拿的是**真实 state 与 ViewModel**：
         // 页面里的输入器、各浮层入口都是真能用的，不是静态贴图。
@@ -392,6 +470,62 @@ private fun ZhiCodeScreen(
                 onImportSession = { importLauncher.launch(arrayOf("application/gzip", "application/octet-stream", "*/*")) },
             )
         }
+    }
+    }
+    // 右栏详情直接渲染当前页，与导航栈里是同一份实现。
+    val settingsDetail: @Composable (NavKey) -> Unit = { route ->
+        when (route) {
+            SettingsKey.Api -> LocalZhiPageSet.current.ApiConfig(config = apiUi, viewModel = viewModel)
+            SettingsKey.Search -> LocalZhiPageSet.current.SearchServices(state = searchServicesUi, viewModel = viewModel)
+            SettingsKey.Mcp -> LocalZhiPageSet.current.McpConfig(config = mcpUi, viewModel = viewModel)
+            SettingsKey.PiPlugins -> LocalZhiPageSet.current.PiPlugins(state = piPluginsUi, viewModel = viewModel)
+            SettingsKey.Skills -> LocalZhiPageSet.current.Skills(state = skillsUi, viewModel = viewModel)
+            SettingsKey.RoleCards -> LocalZhiPageSet.current.RoleCards(state = roleCardsUi, viewModel = viewModel)
+            SettingsKey.Memory -> LocalZhiPageSet.current.Memory(state = memoryUi, viewModel = viewModel)
+            SettingsKey.Theme -> LocalZhiPageSet.current.Theme(theme = state.themeSettings, viewModel = viewModel)
+            SettingsKey.ChatDisplay -> LocalZhiPageSet.current.ChatDisplay(theme = state.themeSettings, viewModel = viewModel)
+            SettingsKey.Subagents -> com.zhizhu.zhicode.compose.ui.settings.SubagentSettingsPage(
+                draft = settingsUi,
+                onChange = viewModel::applySettingsDraft,
+                onBack = viewModel::closeSubagentSettings,
+            )
+            SettingsKey.Prompts -> LocalZhiPageSet.current.Prompts(state = state, viewModel = viewModel)
+            AppKey.About -> LocalZhiPageSet.current.About(update = state.update, viewModel = viewModel)
+            AppKey.Update -> LocalZhiPageSet.current.Update(state = state.update, viewModel = viewModel)
+            AppKey.Licenses -> LocalZhiPageSet.current.Licenses(viewModel = viewModel)
+            AppKey.Developers -> LocalZhiPageSet.current.Developers(viewModel = viewModel)
+            AppKey.Privacy -> LocalZhiPageSet.current.Privacy(viewModel = viewModel)
+            else -> SettingsLandingPane()
+        }
+    }
+
+    if (anchorSidebar) {
+        LandscapeSettingsScaffold(
+            widthDp = geometry.widthDp,
+            // 左栏直接复用竖屏设置主页，版式与行为一致。
+            directory = {
+                LocalZhiPageSet.current.Settings(
+                    draft = settingsUi,
+                    viewModel = viewModel,
+                    extensions = state.extensions,
+                    showBack = false,
+                    splitPane = true,
+                    // 先清掉其他二级页，右栏才会切到新选中的那页。
+                    onNavigate = { target -> openSettingsCategory(state, SettingsKey.Hub, target, viewModel) },
+                )
+            },
+            // 右栏只渲染当前页，不经过导航栈。
+            content = {
+                val subPage = currentSettingsSubPage(state)
+                if (subPage == null) {
+                    SettingsLandingPane()
+                } else {
+                    settingsDetail(subPage)
+                }
+            },
+        )
+    } else {
+        navHost()
     }
     }
 }

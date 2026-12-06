@@ -253,7 +253,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
         M3eSegmentedColumn {
             M3eSwitchRow(
                 index = 0,
-                count = 2,
+                count = 3,
                 title = "顶部与底部模糊",
                 summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
                 warn = !shaderSupported,
@@ -262,9 +262,18 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 enabled = shaderSupported,
                 icon = ZhiIcons.layers,
             )
-            M3eSliderRow(
+            M3eSwitchRow(
                 index = 1,
-                count = 2,
+                count = 3,
+                title = "忽略刘海屏",
+                summary = "横竖屏都不为挖孔让出安全区，内容铺到刘海下方",
+                checked = theme.ignoreDisplayCutout,
+                onCheckedChange = { on -> onChange { it.copy(ignoreDisplayCutout = on) } },
+                icon = ZhiIcons.runtime,
+            )
+            M3eSliderRow(
+                index = 2,
+                count = 3,
                 title = "页面缩放",
                 summary = "调整全局界面密度，不影响系统字体设置",
                 value = theme.uiScale,
@@ -326,6 +335,50 @@ private fun LazyListScope.pageSetItem(
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    item(key = "settingsStyle") {
+        val scheme = MaterialTheme.colorScheme
+        M3eSectionHeader("设置页版式")
+        val styles = listOf(
+            com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_CLASSIC to
+                ("分组卡片" to "工程原有样式：每组一张卡片，条目带摘要"),
+            com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_IOS to
+                ("iOS 风格" to "搜索框 + 头像行 + 细列表，只有跳转没有控件"),
+        )
+        M3eSegmentedColumn {
+            styles.forEachIndexed { idx, (id, texts) ->
+                val selected = id == theme.settingsStyle
+                M3eSegmentedItem(
+                    index = idx,
+                    count = styles.size,
+                    containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
+                    onClick = { onChange { it.copy(settingsStyle = id) } },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = texts.first,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
+                            )
+                            Text(
+                                text = texts.second,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
                         }
                     }
                 }

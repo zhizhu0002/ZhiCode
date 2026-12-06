@@ -91,6 +91,8 @@ fun SettingsPage(
     extensions: ExtensionSummary = ExtensionSummary(),
     brandSignature: String = "",
     onBrandSignatureChange: (String) -> Unit = {},
+    /** 横屏双栏时侧栏锚定，不显示返回。 */
+    showBack: Boolean = true,
 ) {
     // 整页设置，骨架全部用 Miuix 原生组件，照官方 example 的 SettingsPage 模式
     if (draft == null) return
@@ -120,12 +122,14 @@ fun SettingsPage(
                 navigationIcon = {
                     // 官方 BackNavigationIcon 同款：原生 IconButton + 左箭头。
                     // 字形走 ZhiIcons（Material Symbols），与整页其余图标同源。
-                    top.yukonga.miuix.kmp.basic.IconButton(onClick = onDismiss) {
-                        Icon(
-                            painter = ZhiIcons.back,
-                            contentDescription = "返回",
-                            tint = scheme.onBackground,
-                        )
+                    if (showBack) {
+                        top.yukonga.miuix.kmp.basic.IconButton(onClick = onDismiss) {
+                            Icon(
+                                painter = ZhiIcons.back,
+                                contentDescription = "返回",
+                                tint = scheme.onBackground,
+                            )
+                        }
                     }
                 },
             )

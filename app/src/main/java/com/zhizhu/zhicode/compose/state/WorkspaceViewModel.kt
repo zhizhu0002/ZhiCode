@@ -27,6 +27,7 @@ import com.zhizhu.zhicode.compose.data.OobeStore
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.AgentExecutionPermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.runtime.oobeNextEnabled
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.data.SessionReader
 import com.zhizhu.zhicode.compose.data.ThemeStore
@@ -532,6 +533,7 @@ class WorkspaceViewModel(
                     oobeOpen = true,
                     oobeStep = OobeStep.PERMISSIONS,
                     oobePermissions = permissions,
+                    agreementAccepted = com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication()),
                     runtimeMessage = recoveryError?.message.orEmpty(),
                 )
             }
@@ -1813,6 +1815,30 @@ class WorkspaceViewModel(
         // 关于页要决定「有新版本 x.y.z」那一行显不显示，而这只有在真的查过之后才知道。
         checkForUpdatesIfStale()
     }
+    /** 关闭所有设置二级页，供双栏切换分类时使用。 */
+    fun dismissSettingsSubPages() {
+        _state.update {
+            it.copy(
+                apiConfig = null,
+                mcpConfig = null,
+                piPlugins = null,
+                searchServices = null,
+                skills = null,
+                roleCards = null,
+                memory = null,
+                themePageOpen = false,
+                chatDisplayOpen = false,
+                subagentSettingsOpen = false,
+                promptsOpen = false,
+                aboutOpen = false,
+                licensesOpen = false,
+                developersOpen = false,
+                privacyOpen = false,
+                updatePageOpen = false,
+            )
+        }
+    }
+
     fun closeAbout() {
         // 从关于页返回时把许可页、隐私页、更新页也收掉：它们是一条链
         // （关于 → 许可 / 隐私 / 更新），只关上面那层的话，返回一次会看到下层还在。
@@ -7756,6 +7782,12 @@ class WorkspaceViewModel(
         refreshSharedStoragePermission()
     }
 
+    /** 同意当前版本协议并落盘，关掉协议页。 */
+    fun acceptAgreement() {
+        com.zhizhu.zhicode.compose.data.AgreementStore.accept(getApplication())
+        _state.update { it.copy(agreementAccepted = true, agreementPromptOpen = false) }
+    }
+
     fun reopenOobeFromSettings() {
         hideSidebarForNavigation()
         val snap = OobePermissions.inspect(getApplication())
@@ -7777,7 +7809,7 @@ class WorkspaceViewModel(
         when (current.oobeStep) {
             OobeStep.PERMISSIONS -> {
                 val snap = OobePermissions.inspect(getApplication())
-                if (!snap.allRequiredGranted) {
+                if (!oobeNextEnabled(snap.allRequiredGranted)) {
                     _state.update {
                         it.copy(
                             oobePermissions = snap,
@@ -7802,7 +7834,8 @@ class WorkspaceViewModel(
                 }
             }
             OobeStep.RUNTIME -> {
-                if (!_state.value.runtimeReady || _state.value.runtimeInstalling) return
+                val blocked = !current.runtimeReady || current.runtimeInstalling
+                if (blocked && !com.zhizhu.zhicode.compose.BuildConfig.DEBUG) return
                 _state.update { it.copy(oobeStep = OobeStep.APPEARANCE) }
             }
             OobeStep.APPEARANCE -> {
@@ -7817,6 +7850,7 @@ class WorkspaceViewModel(
     fun goBackOobeStep() {
         val current = _state.value
         when (current.oobeStep) {
+            // 第一步没有「上一步」。
             OobeStep.PERMISSIONS -> Unit
             OobeStep.RUNTIME -> if (!current.runtimeInstalling) {
                 refreshOobePermissions()
@@ -7860,6 +7894,17 @@ class WorkspaceViewModel(
 
     fun completeOobe() {
         if (!_state.value.oobeOpen) return
+        // 协议不放在引导流程里：先收起引导，再单独弹协议页，同意后才走流光特效。
+        if (!_state.value.agreementAccepted) {
+            _state.update { it.copy(agreementPromptOpen = true) }
+            return
+        }
+        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+    }
+
+    /** 协议页同意：落盘、关页，然后继续原本的流光特效。 */
+    fun acceptAgreementThenContinue() {
+        acceptAgreement()
         _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
     }
 
@@ -7937,7 +7982,9 @@ class WorkspaceViewModel(
     /** 安装（或重新初始化）Ubuntu 24.04 + 内置 Node.js + Pi 环境。 */
     fun installRuntime() {
         if (_state.value.runtimeInstalling) return
-        if (ContainerPaths.rootfsDir().isDirectory) {
+        // 用「能否运行」判断而不是目录是否存在：filesDir/usr 在初始化时就会建出来，
+        // 空目录或半成品会让重装确认框把真正的安装永久挡住。
+        if (runCatching { installer.isInstalled() }.getOrDefault(false)) {
             _state.update {
                 it.copy(
                     environmentOpen = false,

@@ -58,12 +58,16 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import java.math.BigDecimal
 
-/** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card]，间距照官方 `SettingsPage` */
+/** 双栏时左栏是导航列表，摘要会把行挤成多行，统一不显示。 */
 @Composable
+internal fun splitAwareSummary(summary: String?): String? =
+    if (LocalSplitPaneSettings.current) null else summary
+
+/** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card]，间距照官方 `SettingsPage` */@Composable
 internal fun SettingsGroup(
     /** 分组标题。 */
     title: String? = null,
-    horizontalPadding: Dp = 12.dp,
+    horizontalPadding: Dp = MiSettingsSpec.CardMargin,
     containerColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
@@ -72,7 +76,7 @@ internal fun SettingsGroup(
     }
     Card(
         modifier = Modifier.padding(horizontal = horizontalPadding),
-        cornerRadius = ZhiRadius.card,
+        cornerRadius = if (LocalSplitPaneSettings.current) MiSettingsSpec.CardCorner else ZhiRadius.card,
         insideMargin = PaddingValues(0.dp),
         colors = if (containerColor != null) {
             CardDefaults.defaultColors(
@@ -111,7 +115,7 @@ internal fun SettingsChoice(
         items = options,
         selectedIndex = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
         title = title,
-        summary = summary,
+        summary = splitAwareSummary(summary),
         summaryColor = hintColors(warn),
         startAction = plateStartAction(icon, plate),
         onSelectedIndexChange = { index -> options.getOrNull(index)?.let { onSelect(index) } },
@@ -140,7 +144,7 @@ internal fun SettingsNumber(
         },
         selectedIndex = options.indexOf(value).coerceAtLeast(0),
         title = title,
-        summary = summary,
+        summary = splitAwareSummary(summary),
         summaryColor = hintColors(warn = false),
         startAction = plateStartAction(icon, plate),
         maxHeight = 260.dp,
@@ -185,7 +189,7 @@ internal fun SettingsIntField(
             // 解析不出来（空串、`1.`、超 Int 范围）就是不提交：等用户打完，或失焦时收敛。
             parse(raw)?.let { onValueChange(it.coerceIn(min, max)) }
         },
-        summary = summary,
+        summary = splitAwareSummary(summary),
         icon = icon,
         plate = plate,
     )
@@ -207,7 +211,7 @@ internal fun SettingsToggle(
         checked = checked,
         onCheckedChange = onCheckedChange,
         title = title,
-        summary = summary,
+        summary = splitAwareSummary(summary),
         summaryColor = hintColors(warn),
         startAction = plateStartAction(icon, plate),
         enabled = enabled,
@@ -324,7 +328,7 @@ internal fun SettingsSliderRow(
     BasicComponent(
         title = title,
         titleColor = BasicComponentDefaults.titleColor(color = scheme.onBackground),
-        summary = summary,
+        summary = splitAwareSummary(summary),
         summaryColor = hintColors(warn = false),
         startAction = plateStartAction(icon, plate),
         endActions = endActions,
@@ -340,7 +344,7 @@ internal fun SettingsSliderRow(
             onConfirm = { typed -> commit(typed / dialogScale) },
             onDismiss = { dialogOpen = false },
             suffix = unit,
-            summary = summary,
+            summary = splitAwareSummary(summary),
         )
     }
 }
@@ -423,7 +427,7 @@ internal fun SettingsEntry(
 ) {
     ArrowPreference(
         title = title,
-        summary = summary ?: valueText,
+        summary = splitAwareSummary(summary ?: valueText),
         startAction = plateStartAction(icon, plate),
         onClick = onClick,
     )
@@ -472,7 +476,7 @@ internal fun SettingsTextField(
     SettingsTextDraft(value, onValueChange) { shown, onEdit ->
         BasicComponent(
             title = title,
-            summary = summary,
+            summary = splitAwareSummary(summary),
             summaryColor = hintColors(warn = false),
             startAction = plateStartAction(icon, plate),
             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),

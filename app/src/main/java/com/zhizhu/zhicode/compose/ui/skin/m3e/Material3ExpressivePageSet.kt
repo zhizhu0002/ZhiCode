@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
+import com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_IOS
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.editor.EditorViewModel
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
@@ -21,6 +22,9 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSet
+import com.zhizhu.zhicode.compose.ui.settings.IosSearchDefaults
+import com.zhizhu.zhicode.compose.ui.settings.IosSettingsPage
+import com.zhizhu.zhicode.compose.ui.settings.SettingsStyleCrossfade
 
 /** M3E 主题页面组，与 MiuixPageSet 并列注册。 */
 object Material3ExpressivePageSet : ZhiPageSet {
@@ -63,20 +67,39 @@ object Material3ExpressivePageSet : ZhiPageSet {
         draft: SettingsDraft?,
         viewModel: WorkspaceViewModel,
         extensions: ExtensionSummary,
+        showBack: Boolean,
+        onNavigate: ((String) -> Unit)?,
+        splitPane: Boolean,
     ) {
-        M3eSettingsPage(
-            draft = draft,
-            onChange = viewModel::applySettingsDraft,
-            onToggleAgentRoot = viewModel::setAgentRootExecution,
-            onToggleAgentShizuku = viewModel::setAgentShizukuExecution,
-            onDismiss = viewModel::closeSettings,
-            onNavigate = viewModel::navigateFromSettings,
-            extensions = extensions,
-            brandSignature = LocalThemeSettings.current.topBrandSignature,
-            onBrandSignatureChange = { next ->
-                viewModel.updateThemeSettings { it.copy(topBrandSignature = next.trim()) }
-            },
-        )
+        val navigate = onNavigate ?: viewModel::navigateFromSettings
+        SettingsStyleCrossfade(LocalThemeSettings.current.settingsStyle) { which ->
+            if (which == SETTINGS_STYLE_IOS) {
+                IosSettingsPage(
+                    state = viewModel.state.value,
+                    viewModel = viewModel,
+                    draft = draft,
+                    extensions = extensions,
+                    showBack = showBack && !splitPane,
+                    onNavigate = navigate,
+                    onDismiss = viewModel::closeSettings,
+                )
+            } else {
+                M3eSettingsPage(
+                    draft = draft,
+                    onChange = viewModel::applySettingsDraft,
+                    onToggleAgentRoot = viewModel::setAgentRootExecution,
+                    onToggleAgentShizuku = viewModel::setAgentShizukuExecution,
+                    onDismiss = viewModel::closeSettings,
+                    onNavigate = navigate,
+                    extensions = extensions,
+                    brandSignature = LocalThemeSettings.current.topBrandSignature,
+                    onBrandSignatureChange = { next ->
+                        viewModel.updateThemeSettings { it.copy(topBrandSignature = next.trim()) }
+                    },
+                    showBack = showBack && !splitPane,
+                )
+            }
+        }
     }
 
     @Composable
@@ -151,6 +174,16 @@ object Material3ExpressivePageSet : ZhiPageSet {
             onDraftChange = viewModel::updateSearchServiceDraft,
             onSave = viewModel::saveSearchService,
             onCancelForm = viewModel::cancelSearchServiceForm,
+            footer = if (LocalThemeSettings.current.settingsStyle == SETTINGS_STYLE_IOS) {
+                {
+                    IosSearchDefaults(
+                        draft = viewModel.state.value.settingsDraft,
+                        onChange = viewModel::applySettingsDraft,
+                    )
+                }
+            } else {
+                null
+            },
         )
     }
 
