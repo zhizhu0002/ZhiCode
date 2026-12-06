@@ -332,6 +332,27 @@ class PiConfigSyncTest {
     }
 
     @Test
+    fun blankBaseUrlGetsPlaceholderSoPiStarts() {
+        val snapshot = PiConfigSync.PiProviderSnapshot(
+            profileId = "p1",
+            key = PiConfigSync.PROVIDER_ID,
+            name = "zhicode",
+            api = PiApiFormat.OPENAI_RESPONSES,
+            baseUrl = "",
+            apiKey = "",
+            extraHeaders = "",
+            compatJson = "",
+            models = listOf(PiModelConfig("default")),
+            envVarName = "ZHICODE_API_KEY",
+        )
+
+        val provider = PiConfigSync.buildMultiProviderModelsJson(listOf(snapshot))
+            .getJSONObject("providers").getJSONObject(PiConfigSync.PROVIDER_ID)
+
+        assertEquals(PiConfigSync.UNCONFIGURED_BASE_URL, provider.getString("baseUrl"))
+    }
+
+    @Test
     fun resolveActiveApiFormat_tracksSelectedProviderRatherThanUnusedSavedProfiles() {
         val openai = PiConfigSync.PiProviderSnapshot(
             profileId = "openai-1",

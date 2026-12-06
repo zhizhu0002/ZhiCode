@@ -973,6 +973,14 @@ internal class PiRpcBackend(
     }
 
     private fun onProcessExited(exited: Process) {
+        if (process !== exited) return
+        // 清理需要 processLock，先让等待中的请求失败
+        val wasBusy = busyFlag.getAndSet(false)
+        val tail = synchronized(stderrTail) { stderrTail.joinToString("\n") }
+        val err = IllegalStateException(
+            if (tail.isNotBlank()) "Pi 进程已退出：\n$tail" else "Pi 进程意外退出",
+        )
+        pendingRpcResponses.failAll(err)
         synchronized(processLock) {
             if (process !== exited) return
             process = null
@@ -987,12 +995,6 @@ internal class PiRpcBackend(
             runCatching { out?.close() }
         }
         disconnectSubagents()
-        val wasBusy = busyFlag.getAndSet(false)
-        val tail = synchronized(stderrTail) { stderrTail.joinToString("\n") }
-        val err = IllegalStateException(
-            if (tail.isNotBlank()) "Pi 进程已退出：\n$tail" else "Pi 进程意外退出",
-        )
-        pendingRpcResponses.failAll(err)
         if (wasBusy && !shutdownFlag.get()) {
             sink.onError(err.message ?: "Pi 进程意外退出", err)
         }
