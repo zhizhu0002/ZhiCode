@@ -3,6 +3,7 @@ package com.zhizhu.zhicode.compose.ui
 import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
 import com.zhizhu.zhicode.compose.model.PermissionRequest
+import com.zhizhu.zhicode.compose.model.PiMarketState
 import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
@@ -61,6 +62,24 @@ class AppBackStackTest {
             listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.PiPlugins),
             buildAppBackStack(withPlugins, oobeRequired = false),
         )
+    }
+
+    @Test
+    fun piMarketStacksAbovePluginsSoItIsNotMasked() {
+        val withPlugins = WorkspaceUiState(
+            settingsOpen = true,
+            oobeOpen = false,
+            piPlugins = PiPluginsState(),
+        )
+        val withMarket = withPlugins.copy(piMarket = PiMarketState())
+        assertEquals(
+            listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.PiMarket),
+            buildAppBackStack(withMarket, oobeRequired = false),
+        )
+        // 关掉市场要能回到插件页，而不是一起退出设置。
+        val stack = buildAppBackStack(withMarket, oobeRequired = false).toMutableList()
+        reconcileBackStack(stack, buildAppBackStack(withPlugins, oobeRequired = false))
+        assertEquals(listOf(AppKey.Workspace, SettingsKey.Hub, SettingsKey.PiPlugins), stack)
     }
 
     @Test

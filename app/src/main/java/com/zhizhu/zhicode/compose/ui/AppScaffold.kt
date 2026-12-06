@@ -44,6 +44,7 @@ import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
 import com.zhizhu.zhicode.compose.model.SkillsState
+import com.zhizhu.zhicode.compose.model.PiMarketState
 import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.MemoryState
@@ -165,6 +166,7 @@ private fun ZhiCodeScreen(
     var lastSearchServices by remember { mutableStateOf<SearchServicesState?>(null) }
     var lastSkills by remember { mutableStateOf<SkillsState?>(null) }
     var lastPiPlugins by remember { mutableStateOf<PiPluginsState?>(null) }
+    var lastPiMarket by remember { mutableStateOf<PiMarketState?>(null) }
     var lastRoleCards by remember { mutableStateOf<RoleCardsState?>(null) }
     var lastMemory by remember { mutableStateOf<MemoryState?>(null) }
     var lastSubagentRun by remember { mutableStateOf<String?>(null) }
@@ -202,6 +204,8 @@ private fun ZhiCodeScreen(
     lastSkills = skillsUi
     val piPluginsUi = state.piPlugins ?: lastPiPlugins
     lastPiPlugins = piPluginsUi
+    val piMarketUi = state.piMarket ?: lastPiMarket
+    lastPiMarket = piMarketUi
     val roleCardsUi = state.roleCards ?: lastRoleCards
     lastRoleCards = roleCardsUi
     val memoryUi = state.memory ?: lastMemory
@@ -315,6 +319,7 @@ private fun ZhiCodeScreen(
                 live.promptsOpen -> viewModel.closePrompts()
                 live.apiConfig != null -> viewModel.closeApiConfig()
                 live.mcpConfig != null -> viewModel.closeMcpConfig()
+                live.piMarket != null -> viewModel.closePiMarket()
                 live.piPlugins != null -> viewModel.closePiPlugins()
                 live.searchServices != null -> viewModel.closeSearchServices()
                 live.skills != null -> viewModel.closeSkills()
@@ -393,6 +398,11 @@ private fun ZhiCodeScreen(
         entry<SettingsKey.PiPlugins>(swipeDismiss = swipeBack) {
             settingsLayout(SettingsKey.PiPlugins) {
                 LocalZhiPageSet.current.PiPlugins(state = piPluginsUi, viewModel = viewModel)
+            }
+        }
+        entry<SettingsKey.PiMarket>(swipeDismiss = swipeBack) {
+            settingsLayout(SettingsKey.PiMarket) {
+                LocalZhiPageSet.current.PiMarket(state = piMarketUi, viewModel = viewModel)
             }
         }
         entry<SettingsKey.Skills>(swipeDismiss = swipeBack) {
@@ -549,6 +559,8 @@ internal fun buildAppBackStack(
     if (state.settingsOpen) add(SettingsKey.Hub)
     if (!state.oobeOpen) {
         when {
+            // 市场从插件页打开，叠在它上面，先判它才不会被打回插件页。
+            state.piMarket != null -> add(SettingsKey.PiMarket)
             state.apiConfig != null -> add(SettingsKey.Api)
             state.mcpConfig != null -> add(SettingsKey.Mcp)
             state.piPlugins != null -> add(SettingsKey.PiPlugins)
@@ -623,6 +635,7 @@ internal sealed interface SettingsKey : NavKey {
     data object Api : SettingsKey
     data object Mcp : SettingsKey
     data object PiPlugins : SettingsKey
+    data object PiMarket : SettingsKey
     data object Search : SettingsKey
     data object Skills : SettingsKey
     data object RoleCards : SettingsKey

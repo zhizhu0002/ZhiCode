@@ -683,6 +683,8 @@ data class WorkspaceUiState(
     val searchServices: com.zhizhu.zhicode.compose.model.SearchServicesState? = null,
     val skills: com.zhizhu.zhicode.compose.model.SkillsState? = null,
     val piPlugins: com.zhizhu.zhicode.compose.model.PiPluginsState? = null,
+    /** 非空即 Pi 插件市场页打开。 */
+    val piMarket: com.zhizhu.zhicode.compose.model.PiMarketState? = null,
     val roleCards: com.zhizhu.zhicode.compose.model.RoleCardsState? = null,
     val memory: com.zhizhu.zhicode.compose.model.MemoryState? = null,
     /** 提示词设置页是否打开。 */

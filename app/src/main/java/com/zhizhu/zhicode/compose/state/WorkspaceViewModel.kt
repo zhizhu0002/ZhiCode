@@ -104,6 +104,7 @@ import com.zhizhu.zhicode.workbuddy.WorkBuddyAccountManager
 import com.zhizhu.zhicode.pi.KiloFreeCatalog
 import com.zhizhu.zhicode.pi.PiCatalogAndPresets
 import com.zhizhu.zhicode.pi.PiConfigSync
+import com.zhizhu.zhicode.pi.PiMarketClient
 import com.zhizhu.zhicode.pi.PiModelConfig
 import com.zhizhu.zhicode.pi.PiPluginRuntime
 import com.zhizhu.zhicode.pi.PiPluginStore
@@ -139,6 +140,9 @@ import com.zhizhu.zhicode.compose.model.PermissionMode
 import com.zhizhu.zhicode.compose.model.PermissionRequest
 import com.zhizhu.zhicode.compose.model.PiGitInstallPrompt
 import com.zhizhu.zhicode.compose.model.PiGitPendingAction
+import com.zhizhu.zhicode.compose.model.PiMarketCategory
+import com.zhizhu.zhicode.compose.model.PiMarketEntry
+import com.zhizhu.zhicode.compose.model.PiMarketState
 import com.zhizhu.zhicode.compose.model.PiPluginEntry
 import com.zhizhu.zhicode.compose.model.PiPluginInstallDraft
 import com.zhizhu.zhicode.compose.model.PiPluginResourceType
@@ -4695,6 +4699,9 @@ class WorkspaceViewModel(
         }
     }
 
+    /** 从市场详情打开仓库或主页，只接受 https。 */
+    fun openPiMarketUrl(url: String) = openExternalBrowser(url)
+
     private fun openExternalBrowser(rawUrl: String, clipLabel: String = "", clipText: String = "") {
         if (rawUrl.isBlank()) return
         val url = Uri.parse(rawUrl)
@@ -5316,6 +5323,98 @@ class WorkspaceViewModel(
 
     fun setPiPluginsQuery(query: String) = _state.update {
         it.copy(piPlugins = it.piPlugins?.copy(query = query))
+    }
+
+    // ------------------------------------------------------------------ Pi 插件市场
+
+    fun openPiMarket() {
+        _state.update {
+            it.copy(piMarket = PiMarketState(loading = true), settingsOpen = true)
+        }
+        loadPiMarket(from = 0, append = false)
+    }
+
+    fun closePiMarket() = _state.update { it.copy(piMarket = null) }
+
+    fun setPiMarketQuery(query: String) {
+        val current = _state.value.piMarket ?: return
+        if (current.query == query) return
+        _state.update { it.copy(piMarket = it.piMarket?.copy(query = query)) }
+        loadPiMarket(from = 0, append = false)
+    }
+
+    fun selectPiMarketCategory(category: PiMarketCategory) {
+        val current = _state.value.piMarket ?: return
+        if (current.category == category) return
+        _state.update { it.copy(piMarket = it.piMarket?.copy(category = category)) }
+        loadPiMarket(from = 0, append = false)
+    }
+
+    fun openPiMarketDetail(name: String) = _state.update {
+        it.copy(piMarket = it.piMarket?.copy(detailName = name))
+    }
+
+    fun closePiMarketDetail() = _state.update {
+        it.copy(piMarket = it.piMarket?.copy(detailName = null))
+    }
+
+    fun loadMorePiMarket() {
+        val current = _state.value.piMarket ?: return
+        if (current.loading || current.loadingMore || !current.hasMore) return
+        loadPiMarket(from = current.entries.size, append = true)
+    }
+
+    /** 市场是只读发现层：只负责拉列表，安装仍走 `pi install`。 */
+    private fun loadPiMarket(from: Int, append: Boolean) {
+        val current = _state.value.piMarket ?: return
+        val category = current.category
+        val query = current.query
+        _state.update { s ->
+            val m = s.piMarket ?: return@update s
+            s.copy(piMarket = m.copy(loading = !append, loadingMore = append, error = null))
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val outcome = runCatching { PiMarketClient.search(category, query, from) }
+            _state.update { s ->
+                val m = s.piMarket ?: return@update s
+                // 请求回来时用户可能已经改了搜索词或分类，过期的结果直接丢掉。
+                if (m.category != category || m.query != query) return@update s
+                outcome.fold(
+                    onSuccess = { page ->
+                        val merged = if (append) m.entries + page.entries else page.entries
+                        s.copy(
+                            piMarket = m.copy(
+                                entries = merged.distinctBy { it.name },
+                                loading = false,
+                                loadingMore = false,
+                                hasMore = page.hasMore,
+                                error = null,
+                            ),
+                        )
+                    },
+                    onFailure = { e ->
+                        s.copy(
+                            piMarket = m.copy(
+                                entries = if (append) m.entries else emptyList(),
+                                loading = false,
+                                loadingMore = false,
+                                hasMore = false,
+                                error = e.message ?: "市场请求失败",
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /** 从市场安装：拼出钉版本的 npm spec，交给既有安装链路。 */
+    fun installFromPiMarket(entry: PiMarketEntry, scope: PiPluginScope = PiPluginScope.USER) {
+        closePiMarket()
+        _state.update {
+            it.copy(piPlugins = it.piPlugins?.copy(installDraft = null, gitPrompt = null))
+        }
+        runBusy("piPlugins.op") { runPiPluginInstall(entry.installSpec, scope) }
     }
 
     fun openPiPluginDetail(entry: PiPluginEntry) = _state.update {
@@ -7899,13 +7998,18 @@ class WorkspaceViewModel(
             _state.update { it.copy(agreementPromptOpen = true) }
             return
         }
-        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+        beginOobeFade()
     }
 
     /** 协议页同意：落盘、关页，然后继续原本的流光特效。 */
     fun acceptAgreementThenContinue() {
         acceptAgreement()
-        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+        beginOobeFade()
+    }
+
+    /** 进入流光：引导完成时启动相位可能停在 Loading 或已离开 Idle，直接置位比 compareAndSet 可靠。 */
+    private fun beginOobeFade() {
+        _startup.value = StartupPhase.OobeFade
     }
 
     internal fun finishOobeFade() {

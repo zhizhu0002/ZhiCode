@@ -12,6 +12,7 @@ import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
 import com.zhizhu.zhicode.compose.model.McpConfigState
 import com.zhizhu.zhicode.compose.model.MemoryState
+import com.zhizhu.zhicode.compose.model.PiMarketState
 import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
@@ -32,6 +33,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.ChatPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.FilesPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.TerminalPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.McpConfigPage
+import com.zhizhu.zhicode.compose.ui.skin.miuix.PiMarketPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.PiPluginsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.MemoryPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.PrivacyPolicyPage
@@ -288,6 +290,22 @@ interface ZhiPageSet {
             onInstallGit = viewModel::installGitForPiPlugins,
             onDismissGitPrompt = viewModel::dismissPiGitPrompt,
             onSetProjectTrusted = viewModel::setPiProjectTrusted,
+            onOpenMarket = viewModel::openPiMarket,
+        )
+    }
+
+    @Composable
+    fun PiMarket(state: PiMarketState?, viewModel: WorkspaceViewModel) {
+        PiMarketPage(
+            state = state,
+            onDismiss = viewModel::closePiMarket,
+            onQueryChange = viewModel::setPiMarketQuery,
+            onSelectCategory = viewModel::selectPiMarketCategory,
+            onOpenDetail = { viewModel.openPiMarketDetail(it.name) },
+            onCloseDetail = viewModel::closePiMarketDetail,
+            onLoadMore = viewModel::loadMorePiMarket,
+            onInstall = viewModel::installFromPiMarket,
+            onOpenUrl = { url -> viewModel.openPiMarketUrl(url) },
         )
     }
 
