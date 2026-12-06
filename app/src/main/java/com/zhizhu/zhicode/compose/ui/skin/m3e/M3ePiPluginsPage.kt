@@ -86,6 +86,7 @@ internal fun M3ePiPluginsPage(
     onInstallGit: () -> Unit,
     onDismissGitPrompt: () -> Unit,
     onSetProjectTrusted: (Boolean) -> Unit,
+    onOpenMarket: () -> Unit,
 ) {
     if (state == null) return
 
@@ -120,6 +121,7 @@ internal fun M3ePiPluginsPage(
                 title = "Pi 插件",
                 onBack = onDismiss,
                 actions = {
+                    TextButton(onClick = onOpenMarket, enabled = !opBusy) { Text("市场") }
                     if (state.plugins.any { it.sourceKind != PiPluginSourceKind.LOCAL }) {
                         TextButton(onClick = onUpdateAll, enabled = !opBusy) {
                             Text(if (opBusy) "处理中…" else "更新")
