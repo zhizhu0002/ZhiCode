@@ -147,6 +147,7 @@ internal fun M3eChatContent(
                 accentColor = MaterialTheme.colorScheme.primary,
                 inkColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 errorColor = MaterialTheme.colorScheme.error,
+                wide = wide,
             )
         }
 
@@ -165,7 +166,7 @@ internal fun M3eChatContent(
                 .onSizeChanged { floatingContentHeightPx = it.height },
         ) {
             if (centered) LandscapeChatWelcome(state, viewModel)
-            if (mascotEnabled && !centered) {
+            if (mascotEnabled) {
                 SpiderMascotSlot(
                     state = state,
                     controller = mascotController,
@@ -175,6 +176,7 @@ internal fun M3eChatContent(
                     inkColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     errorColor = MaterialTheme.colorScheme.error,
                     gyroEnabled = themeSettings.mascotGyroEnabled,
+                    wide = wide,
                 )
             }
             val shellMotion = MaterialTheme.motionScheme

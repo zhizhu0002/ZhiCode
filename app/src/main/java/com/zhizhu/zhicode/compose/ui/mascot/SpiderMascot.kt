@@ -6,6 +6,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
+import android.view.Surface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -51,6 +52,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -68,8 +70,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sqrt
 
-/** 逻辑像素边长（按整数物理像素格取整渲染，保持像素锐利）。 */
-private val SpiderCellTargetDp = 1.75.dp
+/** 像素格目标边长：横屏放大一档，保持同一观感。 */
+internal fun spiderCellTargetDp(wide: Boolean): Dp = if (wide) 2.25.dp else 1.75.dp
+
 private val SpiderSlotHeightDp = 32.dp
 private val SilkPullColor = Color(0xFFCBD5E1)
 private val WanderEase = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
@@ -78,6 +81,14 @@ private const val TILT_SPAN_DEG = 32f
 internal const val MAX_TILT_SLIDE_DP_PER_SEC = 520f
 internal const val TILT_SURPRISE_SPEED_DP_THRESHOLD = 165f
 private const val TILT_SURPRISE_HOLD_MS = 480L
+
+/** 把重力向量换算到屏幕坐标：横屏时设备 X 轴是屏幕竖直方向，不能直接当左右倾角。 */
+internal fun resolveSpiderTiltRate(gravity: FloatArray, rotation: Int): Float = when (rotation) {
+    Surface.ROTATION_90 -> resolveSpiderTiltRate(-gravity[1], gravity[0], gravity[2])
+    Surface.ROTATION_180 -> resolveSpiderTiltRate(-gravity[0], -gravity[1], gravity[2])
+    Surface.ROTATION_270 -> resolveSpiderTiltRate(gravity[1], -gravity[0], gravity[2])
+    else -> resolveSpiderTiltRate(gravity[0], gravity[1], gravity[2])
+}
 
 /** 把重力向量换算为带死区的横向滑动速率 [-1f..1f]；超过 18° 才随倾角加快滑行。 */
 internal fun resolveSpiderTiltRate(gx: Float, gy: Float, gz: Float): Float {
@@ -118,6 +129,7 @@ internal class SpiderMascotController(
     internal var extrasAllowed: Boolean = true
     internal var sleepOverlayOwnsSprite by mutableStateOf(false)
     internal var slotBottomInRootPx: Float = -1f
+    internal var slotRightInRootPx: Float = -1f
     internal var dockCanvasOffsetYPx: Float = 0f
     internal var wanderOffsetXPx by mutableFloatStateOf(0f)
     internal var wanderMirrorX by mutableStateOf(false)
@@ -246,6 +258,7 @@ internal fun SpiderMascotSlot(
     inkColor: Color,
     errorColor: Color,
     gyroEnabled: Boolean = false,
+    wide: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val active = !state.settingsOpen && !state.sidebarOpen && !state.uiDebugOpen && !state.environmentOpen
@@ -277,8 +290,8 @@ internal fun SpiderMascotSlot(
     }
 
     val density = LocalDensity.current
-    val cellPx = remember(density) {
-        with(density) { SpiderCellTargetDp.toPx() }.roundToInt().coerceAtLeast(1)
+    val cellPx = remember(density, wide) {
+        with(density) { spiderCellTargetDp(wide).toPx() }.roundToInt().coerceAtLeast(1)
     }
     val canvasW = remember(density, cellPx) {
         with(density) { (SpiderSpriteData.GRID_WIDTH * cellPx).toDp() }
@@ -288,7 +301,8 @@ internal fun SpiderMascotSlot(
     }
 
     val scope = rememberCoroutineScope()
-    val dragOffset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    // 拖拽位移用普通状态同步累加，松手后再交给 Animatable 回弹。
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var isDragging by remember { mutableStateOf(false) }
     var slotWidthPx by remember { mutableFloatStateOf(0f) }
 
@@ -329,7 +343,8 @@ internal fun SpiderMascotSlot(
     val currentCardFlatSpanPx by rememberUpdatedState(cardFlatSpanPx)
 
     val context = LocalContext.current
-    DisposableEffect(context, gyroEnabled, active) {
+    val view = LocalView.current
+    DisposableEffect(context, view, gyroEnabled, active) {
         if (!gyroEnabled || !active) {
             tiltRate = 0f
             return@DisposableEffect onDispose {}
@@ -358,7 +373,7 @@ internal fun SpiderMascotSlot(
                     gy = gy * 0.84f + vy * 0.16f
                     gz = gz * 0.84f + vz * 0.16f
                 }
-                tiltRate = resolveSpiderTiltRate(gx, gy, gz)
+                tiltRate = resolveSpiderTiltRate(floatArrayOf(gx, gy, gz), view.display?.rotation ?: Surface.ROTATION_0)
             }
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {}
         }
@@ -498,14 +513,16 @@ internal fun SpiderMascotSlot(
             .onGloballyPositioned { coords ->
                 slotWidthPx = coords.size.width.toFloat()
                 controller.slotBottomInRootPx = coords.positionInRoot().y + coords.size.height
+                controller.slotRightInRootPx = coords.positionInRoot().x + coords.size.width
             },
         contentAlignment = Alignment.BottomEnd,
     ) {
         if (!controller.sleepOverlayOwnsSprite) {
-            val pull = dragOffset.value
+            val pull = dragOffset
             val maxDownPx = with(density) { 46.dp.toPx() }
             val minUpPx = with(density) { -22.dp.toPx() }
-            val maxLeftPx = with(density) { -26.dp.toPx() }
+            // 拖拽横向范围跟地面实际可走宽度一致，避免在横屏里被写死的窄区间卡住。
+            val maxLeftPx = -maxOf(cardFlatSpanPx, with(density) { 26.dp.toPx() })
             val maxRightPx = with(density) { 12.dp.toPx() }
 
             // 向下拖拽时，从顶边锚点拉伸出一根像素蛛丝连向小织背部。
@@ -533,16 +550,19 @@ internal fun SpiderMascotSlot(
                     .size(width = canvasW, height = canvasH)
                     .semantics { contentDescription = "小织（Weavy）" }
                     .pointerInput(controller) {
-                        val slop = viewConfiguration.touchSlop
+                        // 半档滑动阈值就接管：小织贴在卡片上沿，等满档容易被下层列表抢走。
+                        val slop = viewConfiguration.touchSlop * 0.5f
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             controller.notifyActivity()
                             val startPos = down.position
                             var accumulated = Offset.Zero
+                            // 跟手位移在指针协程里直接写状态，异步提交会读到过期值丢位移。
+                            var dragPos = dragOffset
                             var lifted = false
                             try {
                                 while (true) {
-                                    val event = awaitPointerEvent()
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!change.pressed) {
                                         change.consume()
@@ -557,11 +577,11 @@ internal fun SpiderMascotSlot(
                                     }
                                     if (lifted) {
                                         change.consume()
-                                        val clamped = Offset(
-                                            x = (dragOffset.value.x + delta.x).coerceIn(maxLeftPx, maxRightPx),
-                                            y = (dragOffset.value.y + delta.y).coerceIn(minUpPx, maxDownPx),
+                                        dragPos = Offset(
+                                            x = (dragPos.x + delta.x).coerceIn(maxLeftPx, maxRightPx),
+                                            y = (dragPos.y + delta.y).coerceIn(minUpPx, maxDownPx),
                                         )
-                                        scope.launch { dragOffset.snapTo(clamped) }
+                                        dragOffset = dragPos
                                     }
                                 }
                                 if (!lifted && !isDragging) {
@@ -572,13 +592,15 @@ internal fun SpiderMascotSlot(
                                     isDragging = false
                                     controller.onDragEnd()
                                     scope.launch {
-                                        dragOffset.animateTo(
+                                        Animatable(dragOffset, Offset.VectorConverter).animateTo(
                                             targetValue = Offset.Zero,
                                             animationSpec = spring(
                                                 dampingRatio = Spring.DampingRatioMediumBouncy,
                                                 stiffness = Spring.StiffnessMediumLow,
                                             ),
-                                        )
+                                        ) {
+                                            dragOffset = value
+                                        }
                                     }
                                 }
                             }
@@ -624,9 +646,11 @@ internal fun SpiderSleepOverlay(
     accentColor: Color,
     inkColor: Color,
     errorColor: Color,
+    wide: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var containerTopInRootPx by remember { mutableFloatStateOf(0f) }
+    var containerLeftInRootPx by remember { mutableFloatStateOf(0f) }
     var containerSizePx by remember { mutableStateOf(Pair(0f, 0f)) }
     val sleeping = controller.currentAnim == SpiderAnim.SLEEPING
     val transition = remember { Animatable(0f) }
@@ -673,8 +697,8 @@ internal fun SpiderSleepOverlay(
     }
 
     val density = LocalDensity.current
-    val cellPx = remember(density) {
-        with(density) { SpiderCellTargetDp.toPx() }.roundToInt().coerceAtLeast(1)
+    val cellPx = remember(density, wide) {
+        with(density) { spiderCellTargetDp(wide).toPx() }.roundToInt().coerceAtLeast(1)
     }
     val anim = controller.currentAnim
     val frame = controller.frameIndex
@@ -692,6 +716,7 @@ internal fun SpiderSleepOverlay(
             .zIndex(2f)
             .onGloballyPositioned { coords ->
                 containerTopInRootPx = coords.positionInRoot().y
+                containerLeftInRootPx = coords.positionInRoot().x
                 containerSizePx = coords.size.width.toFloat() to coords.size.height.toFloat()
             },
     ) {
@@ -714,7 +739,13 @@ internal fun SpiderSleepOverlay(
             fallbackStartTop
         }
 
-        val startLeft = (boxW - endPadPx - canvasWpx).coerceAtLeast(0f)
+        // 站立落点取 slot 实测右缘；爬墙仍贴容器右缘，横屏窄对话列里两者才各自对齐。
+        val standRight = if (controller.slotRightInRootPx > 0f) {
+            (controller.slotRightInRootPx - containerLeftInRootPx).coerceIn(0f, boxW)
+        } else {
+            boxW
+        }
+        val startLeft = (standRight - endPadPx - canvasWpx).coerceAtLeast(0f)
         val wallLeft = (boxW - canvasWpx).coerceAtLeast(0f)
         val wanderStartLeft = (startLeft + controller.wanderOffsetXPx).coerceIn(0f, wallLeft)
         val ceilingTop = topInsetPx

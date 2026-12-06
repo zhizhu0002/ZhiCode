@@ -176,6 +176,7 @@ internal fun ChatPage(
                 accentColor = MiuixTheme.colorScheme.primary,
                 inkColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 errorColor = ZhiColors.red(),
+                wide = wide,
             )
         }
 
@@ -197,7 +198,7 @@ internal fun ChatPage(
                 },
         ) {
             if (centered) LandscapeChatWelcome(state, viewModel)
-            if (mascotEnabled && !centered) {
+            if (mascotEnabled) {
                 SpiderMascotSlot(
                     state = state,
                     controller = mascotController,
@@ -207,6 +208,7 @@ internal fun ChatPage(
                     inkColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     errorColor = ZhiColors.red(),
                     gyroEnabled = themeSettings.mascotGyroEnabled,
+                    wide = wide,
                 )
             }
 
