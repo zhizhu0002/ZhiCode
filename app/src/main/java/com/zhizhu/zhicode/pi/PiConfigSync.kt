@@ -33,6 +33,9 @@ internal object PiConfigSync {
 
     const val PROVIDER_ID = "zhicode"
 
+    // Pi 要求自定义供应商必须有 baseUrl，未配置时用占位地址让进程能启动
+    const val UNCONFIGURED_BASE_URL = "http://127.0.0.1:9/v1"
+
     data class PiProviderSnapshot(
         val profileId: String,
         val key: String,
@@ -503,7 +506,7 @@ internal object PiConfigSync {
 
             val provider = JSONObject()
                 .put("name", snapshot.name)
-                .put("baseUrl", resolvedBaseUrl)
+                .put("baseUrl", resolvedBaseUrl.ifBlank { UNCONFIGURED_BASE_URL })
                 .put("apiKey", if (snapshot.api == PiApiFormat.KILO_FREE) KiloFreeCatalog.PI_KEY_PLACEHOLDER else "\$${snapshot.envVarName}")
                 .put("api", snapshot.api.piApi)
                 .put("authHeader", snapshot.api == PiApiFormat.ZCODE || snapshot.api == PiApiFormat.KILO_FREE)
