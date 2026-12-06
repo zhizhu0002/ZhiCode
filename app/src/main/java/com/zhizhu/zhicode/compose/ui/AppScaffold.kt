@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -220,6 +222,13 @@ private fun ZhiCodeScreen(
         reconcileBackStack(nav.backStack, desiredStack)
     }
 
+    // 部分低版本机型转场结束后的最后一帧不完整，稳定后强制整帧重绘
+    var repaintTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(desiredStack) {
+        kotlinx.coroutines.delay(800L)
+        repaintTick++
+    }
+
 
     // ---- 正交效果层（圆角裁剪 + 调暗）与手势返回方向 
     val navCornerRadius = rememberNavSystemCornerRadius()
@@ -256,7 +265,10 @@ private fun ZhiCodeScreen(
     ) {
     NavDisplay(
         backStack = nav.backStack,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().drawWithContent {
+            repaintTick
+            drawContent()
+        },
         transition = if (LocalZhiPageSet.current.id == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
             M3eNavTransition.transition
         } else {
