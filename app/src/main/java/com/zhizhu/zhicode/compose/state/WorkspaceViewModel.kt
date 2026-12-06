@@ -27,6 +27,7 @@ import com.zhizhu.zhicode.compose.data.OobeStore
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.AgentExecutionPermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.runtime.oobeNextEnabled
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.data.SessionReader
 import com.zhizhu.zhicode.compose.data.ThemeStore
@@ -530,8 +531,14 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     oobeOpen = true,
-                    oobeStep = OobeStep.PERMISSIONS,
+                    // 没同意过条款时从第一步开始；已同意则直接到权限页。
+                    oobeStep = if (com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication())) {
+                        OobeStep.PERMISSIONS
+                    } else {
+                        OobeStep.AGREEMENT
+                    },
                     oobePermissions = permissions,
+                    agreementAccepted = com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication()),
                     runtimeMessage = recoveryError?.message.orEmpty(),
                 )
             }
@@ -1813,6 +1820,30 @@ class WorkspaceViewModel(
         // 关于页要决定「有新版本 x.y.z」那一行显不显示，而这只有在真的查过之后才知道。
         checkForUpdatesIfStale()
     }
+    /** 关闭所有设置二级页，供双栏切换分类时使用。 */
+    fun dismissSettingsSubPages() {
+        _state.update {
+            it.copy(
+                apiConfig = null,
+                mcpConfig = null,
+                piPlugins = null,
+                searchServices = null,
+                skills = null,
+                roleCards = null,
+                memory = null,
+                themePageOpen = false,
+                chatDisplayOpen = false,
+                subagentSettingsOpen = false,
+                promptsOpen = false,
+                aboutOpen = false,
+                licensesOpen = false,
+                developersOpen = false,
+                privacyOpen = false,
+                updatePageOpen = false,
+            )
+        }
+    }
+
     fun closeAbout() {
         // 从关于页返回时把许可页、隐私页、更新页也收掉：它们是一条链
         // （关于 → 许可 / 隐私 / 更新），只关上面那层的话，返回一次会看到下层还在。
@@ -7756,14 +7787,25 @@ class WorkspaceViewModel(
         refreshSharedStoragePermission()
     }
 
+    /** 同意当前版本协议并落盘。 */
+    fun acceptAgreement() {
+        com.zhizhu.zhicode.compose.data.AgreementStore.accept(getApplication())
+        _state.update { it.copy(agreementAccepted = true) }
+    }
+
     fun reopenOobeFromSettings() {
         hideSidebarForNavigation()
         val snap = OobePermissions.inspect(getApplication())
         _state.update {
             it.copy(
                 oobeOpen = true,
-                oobeStep = OobeStep.PERMISSIONS,
+                oobeStep = if (com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication())) {
+                    OobeStep.PERMISSIONS
+                } else {
+                    OobeStep.AGREEMENT
+                },
                 oobePermissions = snap,
+                agreementAccepted = com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication()),
             )
         }
     }
@@ -7775,9 +7817,13 @@ class WorkspaceViewModel(
     fun advanceOobeStep() {
         val current = _state.value
         when (current.oobeStep) {
+            OobeStep.AGREEMENT -> {
+                acceptAgreement()
+                _state.update { it.copy(oobeStep = OobeStep.PERMISSIONS) }
+            }
             OobeStep.PERMISSIONS -> {
                 val snap = OobePermissions.inspect(getApplication())
-                if (!snap.allRequiredGranted) {
+                if (!oobeNextEnabled(snap.allRequiredGranted)) {
                     _state.update {
                         it.copy(
                             oobePermissions = snap,
@@ -7802,7 +7848,8 @@ class WorkspaceViewModel(
                 }
             }
             OobeStep.RUNTIME -> {
-                if (!_state.value.runtimeReady || _state.value.runtimeInstalling) return
+                val blocked = !current.runtimeReady || current.runtimeInstalling
+                if (blocked && !com.zhizhu.zhicode.compose.BuildConfig.DEBUG) return
                 _state.update { it.copy(oobeStep = OobeStep.APPEARANCE) }
             }
             OobeStep.APPEARANCE -> {
@@ -7817,7 +7864,9 @@ class WorkspaceViewModel(
     fun goBackOobeStep() {
         val current = _state.value
         when (current.oobeStep) {
-            OobeStep.PERMISSIONS -> Unit
+            // 第一步没有「上一步」。
+            OobeStep.AGREEMENT -> Unit
+            OobeStep.PERMISSIONS -> _state.update { it.copy(oobeStep = OobeStep.AGREEMENT) }
             OobeStep.RUNTIME -> if (!current.runtimeInstalling) {
                 refreshOobePermissions()
                 _state.update { it.copy(oobeStep = OobeStep.PERMISSIONS) }

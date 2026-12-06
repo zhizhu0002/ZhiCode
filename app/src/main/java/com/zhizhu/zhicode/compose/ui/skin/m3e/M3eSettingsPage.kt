@@ -60,6 +60,8 @@ fun M3eSettingsPage(
     extensions: ExtensionSummary = ExtensionSummary(),
     brandSignature: String = "",
     onBrandSignatureChange: (String) -> Unit = {},
+    /** 横屏双栏时侧栏锚定，不显示返回。 */
+    showBack: Boolean = true,
 ) {
     if (draft == null) return
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -71,6 +73,7 @@ fun M3eSettingsPage(
         title = "设置",
         subtitle = "通用、安全与扩展功能",
         onBack = onDismiss,
+        showBack = showBack,
     ) { innerPadding, _ ->
         LazyColumn(
             state = listState,

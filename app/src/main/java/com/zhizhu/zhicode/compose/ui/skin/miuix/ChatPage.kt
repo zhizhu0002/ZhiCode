@@ -15,11 +15,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +60,8 @@ import com.zhizhu.zhicode.compose.ui.FloatingBottomShell
 import com.zhizhu.zhicode.compose.ui.Glass
 import com.zhizhu.zhicode.compose.ui.LocalBottomBarInset
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion
+import com.zhizhu.zhicode.compose.ui.LandscapeChatWelcome
+import com.zhizhu.zhicode.compose.ui.centerLandscapeComposer
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
@@ -105,12 +108,16 @@ internal fun ChatPage(
     val subagentsActive = state.subagents.values.any { it.running }
     val mascotDark = ZhiColors.isDark()
 
-    Box(modifier = modifier.fillMaxSize().observeSpiderActivity(mascotController, mascotEnabled)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().observeSpiderActivity(mascotController, mascotEnabled)) {
         var floatingContentHeightPx by remember { mutableStateOf(0) }
 
         var composerFocused by remember { mutableStateOf(false) }
         val imeMotion = LocalImeMotion.current
         val density = LocalDensity.current
+        val blank = wide && state.transcript.isEmpty() && !state.transcriptLoading && !state.restoringSession &&
+            !state.sessionRestoreFailed && !state.composerBusy && !state.transcriptHasOlder && !state.transcriptHasNewer &&
+            !floating && !subagentsActive && state.planApproval == null && state.dockQuestion == null
+        val centered = centerLandscapeComposer(wide, blank, maxHeight.value, imeMotion.imeVisible)
         // 全屏浮层盖住工作区时，窗口级 IME 属于浮层里的输入框，不应抬起后面的聊天输入器。
         val liftByFullScreenOverlay = state.sidebarOpen || state.settingsOpen ||
             state.uiDebugOpen || state.environmentOpen
@@ -157,6 +164,7 @@ internal fun ChatPage(
             debugMode = state.debugAppMode,
             // 内联任务清单的数据：调试模式才传，非调试时是空列表（不渲染）。
             debugTasks = if (state.debugAppMode) state.tasks else emptyList(),
+            showEmptyState = !blank,
         )
 
         if (mascotEnabled) {
@@ -175,7 +183,8 @@ internal fun ChatPage(
 
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(if (centered) Alignment.Center else Alignment.BottomCenter)
+                .then(if (wide) Modifier.widthIn(max = 880.dp) else Modifier)
                 .fillMaxWidth()
                 .offset {
                     val imeBottom = if (liftByFullScreenOverlay) 0 else imeMotion.imeBottomPx
@@ -187,7 +196,8 @@ internal fun ChatPage(
                     floatingContentHeightPx = it.height
                 },
         ) {
-            if (mascotEnabled) {
+            if (centered) LandscapeChatWelcome(state, viewModel)
+            if (mascotEnabled && !centered) {
                 SpiderMascotSlot(
                     state = state,
                     controller = mascotController,

@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix
 
+import com.zhizhu.zhicode.compose.ui.rememberAppWindowInsets
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -126,7 +127,7 @@ fun ThemePage(
             }
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = rememberAppWindowInsets().only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxHeight().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -253,6 +254,12 @@ internal fun LazyListScope.miuixThemeSettingsItems(
                 summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
                 enabled = shaderSupported, icon = ZhiIcons.layers, plate = SettingsPlateColors.blue,
             )
+            SettingsToggle(
+                title = "忽略刘海屏", checked = theme.ignoreDisplayCutout,
+                onCheckedChange = { on -> onChange { it.copy(ignoreDisplayCutout = on) } },
+                summary = "横屏时不为挖孔让出安全区，内容铺到刘海下方",
+                icon = ZhiIcons.runtime, plate = SettingsPlateColors.purple,
+            )
             /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
         }
     }
@@ -299,6 +306,33 @@ private fun LazyListScope.pageSetItem(
                         }
                     },
                     onClick = { onChange { it.copy(pageSetId = set.id) } },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
+    }
+    item(key = "settingsStyle") {
+        SettingsGroup("设置页版式") {
+            listOf(
+                com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_CLASSIC to
+                    ("分组卡片" to "工程原有样式：每组一张卡片，条目带摘要"),
+                com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_IOS to
+                    ("iOS 风格" to "搜索框 + 头像行 + 细列表，只有跳转没有控件"),
+            ).forEach { (id, texts) ->
+                val selected = id == theme.settingsStyle
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    title = texts.first,
+                    summary = texts.second,
+                    endActions = {
+                        if (selected) {
+                            Icon(
+                                painter = ZhiIcons.check,
+                                contentDescription = "已选中",
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = { onChange { it.copy(settingsStyle = id) } },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 )
             }

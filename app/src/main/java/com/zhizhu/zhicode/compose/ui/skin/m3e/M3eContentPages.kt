@@ -63,7 +63,7 @@ internal fun M3ePromptsPage(
         val open = if (shown.id == "prompts.editor") shownEditing else null
         M3eSubPageScaffold(title = open?.title ?: "提示词", onBack = goBack) { padding, _ ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(padding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (open == null) {
@@ -155,7 +155,7 @@ internal fun M3eRoleCardsPage(
             },
         ) { padding, _ ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(padding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (open == null) {
@@ -298,7 +298,7 @@ internal fun M3eMemoryPage(
             },
         ) { padding, _ ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(padding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (open == null) {

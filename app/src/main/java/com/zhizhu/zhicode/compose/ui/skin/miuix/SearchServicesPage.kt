@@ -50,6 +50,8 @@ fun SearchServicesPage(
     onDraftChange: ((SearchServiceDraft) -> SearchServiceDraft) -> Unit,
     onSave: () -> Unit,
     onCancelForm: () -> Unit,
+    /** iOS 版式附加在列表下方的默认搜索参数，其他版式留空。 */
+    footer: (@Composable () -> Unit)? = null,
 ) {
     if (state == null) return
     val form = state.form
@@ -76,6 +78,7 @@ fun SearchServicesPage(
                     onSelect = onSelect,
                     onDelete = onDelete,
                 )
+                footer?.invoke()
             }
         } else {
             SettingsSubPage(

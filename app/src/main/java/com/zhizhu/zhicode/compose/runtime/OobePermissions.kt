@@ -11,15 +11,18 @@ import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
+import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
 import java.io.File
 
 /** OOBE 向导步骤。 */
 enum class OobeStep(val index: Int, val title: String) {
-    PERMISSIONS(0, "系统权限"),
-    RUNTIME(1, "运行环境"),
-    APPEARANCE(2, "界面风格"),
-    MODEL(3, "模型配置"),
+    /** 隐私政策与许可条款，必须最先同意。 */
+    AGREEMENT(0, "用户协议"),
+    PERMISSIONS(1, "系统权限"),
+    RUNTIME(2, "运行环境"),
+    APPEARANCE(3, "界面风格"),
+    MODEL(4, "模型配置"),
 }
 
 /** 当前设备权限与可选增强能力快照。 */
@@ -39,6 +42,10 @@ data class OobePermissionsSnapshot(
     val allRequiredGranted: Boolean
         get() = storageGranted && notificationsGranted && batteryOptimizationIgnored
 }
+
+/** 引导「下一步」是否可点：debug 一律可点，release 按实际状态。 */
+internal fun oobeNextEnabled(requirement: Boolean, debug: Boolean = BuildConfig.DEBUG): Boolean =
+    debug || requirement
 
 /** 探测与拉起 OOBE 所需系统权限设置。 */
 internal object OobePermissions {

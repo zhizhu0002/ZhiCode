@@ -44,6 +44,8 @@ internal fun M3eSearchServicesPage(
     onDraftChange: ((SearchServiceDraft) -> SearchServiceDraft) -> Unit,
     onSave: () -> Unit,
     onCancelForm: () -> Unit,
+    /** iOS 版式附加在列表下方的默认搜索参数，其他版式留空。 */
+    footer: (@Composable () -> Unit)? = null,
 ) {
     if (state == null) return
     val draft = state.form
@@ -63,7 +65,7 @@ internal fun M3eSearchServicesPage(
         },
     ) { padding, _ ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(padding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (draft == null) {
@@ -104,6 +106,7 @@ internal fun M3eSearchServicesPage(
                         }
                     }
                 }
+                footer?.invoke()
             } else {
                 M3eSectionHeader("基本信息")
                 OutlinedTextField(

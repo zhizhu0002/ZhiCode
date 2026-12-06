@@ -42,6 +42,7 @@ fun ChatList(
     debugMode: Boolean = false,
     debugTasks: List<AgentTask> = emptyList(),
     cards: ChatCards = MiuixChatCards,
+    showEmptyState: Boolean = true,
 ) {
     ConversationList(
         state = state,
@@ -66,6 +67,7 @@ fun ChatList(
         topInset = topInset,
         debugMode = debugMode,
         debugTasks = debugTasks,
+        showEmptyState = showEmptyState,
     )
 }
 

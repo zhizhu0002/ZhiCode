@@ -64,6 +64,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobePermissionsSnapshot
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.runtime.oobeNextEnabled
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
@@ -308,6 +309,9 @@ fun OobePage(
                         overscrollEffect = null,
                     ) {
                         when (activeStep) {
+                            OobeStep.AGREEMENT -> {
+                                item(key = "agreementBody") { OobeAgreementBody() }
+                            }
                             OobeStep.PERMISSIONS -> {
                         item(key = "requiredPerms") {
                             SettingsGroup("基础权限（必需）") {
@@ -655,9 +659,63 @@ private fun PermissionRow(
     )
 }
 
+/** 引导第一步的协议正文：和底部的大按钮分工，正文只负责读。 */
 @Composable
-private fun OobeBottomBar(
-    state: WorkspaceUiState,
+private fun OobeAgreementBody() {
+    val scheme = MiuixTheme.colorScheme
+    val body = MiuixTheme.textStyles.body2
+    val title = MiuixTheme.textStyles.title3
+    val sections = listOf(
+        "用户义务" to listOf(
+            "使用本软件需自行承担网络服务及其他相关费用。",
+            "你对自己使用本软件产生的行为与后果负责。",
+            "请确保你的使用符合所在地区的法律法规。",
+        ),
+        "隐私与数据" to listOf(
+            "本软件不主动收集你的个人信息，没有自己的服务器，不中转、不另存你的对话。",
+            "你输入的对话内容只发送给你自己配置的模型服务商，由它按其隐私政策处理。",
+            "配置项与会话保存在应用私有目录，卸载即全部删除。",
+        ),
+        "开源许可" to listOf(
+            "ZhiCode 以 Apache-2.0 许可开源，随应用分发的第三方组件继续适用各自的许可。",
+            "完整归属与许可文本可在「关于 → 第三方开源项目」中查阅。",
+        ),
+        "免责" to listOf(
+            "本软件按「现状」提供，不附带任何明示或暗示的担保。",
+            "因使用本软件造成的任何直接或间接损失，作者不承担责任。",
+            "测试版本可能存在不稳定或功能缺失。",
+        ),
+    )
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("ZhiCode 用户协议与隐私政策", color = scheme.onBackground, style = title)
+        Text(
+            text = "开始使用前请阅读以下条款。",
+            color = scheme.onSurfaceVariantSummary,
+            style = body,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        sections.forEach { (heading, lines) ->
+            Text(
+                text = heading,
+                color = scheme.onBackground,
+                fontWeight = FontWeight.Medium,
+                style = body,
+                modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
+            )
+            lines.forEach { line ->
+                Text(
+                    text = "· $line",
+                    color = scheme.onSurfaceVariantSummary,
+                    style = body,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OobeBottomBar(    state: WorkspaceUiState,
     perms: OobePermissionsSnapshot,
     hasActiveApi: Boolean,
     onNextStep: () -> Unit,
@@ -667,23 +725,29 @@ private fun OobeBottomBar(
 ) {
     val scheme = MiuixTheme.colorScheme
     when (state.oobeStep) {
+        OobeStep.AGREEMENT -> {
+            // 按钮即同意动作，不依赖 agreementAccepted。
+            PrimaryButton(
+                text = "同意并继续",
+                onClick = onNextStep,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         OobeStep.PERMISSIONS -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = if (perms.allRequiredGranted) "基础权限已就绪" else "请先授予全部基础权限",
-                    color = if (perms.allRequiredGranted) scheme.primary else scheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                SecondaryButton(
+                    text = "上一步",
+                    onClick = onBackStep,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(12.dp))
                 PrimaryButton(
                     text = "下一步",
                     onClick = onNextStep,
-                    enabled = perms.allRequiredGranted,
+                    enabled = oobeNextEnabled(perms.allRequiredGranted),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -703,7 +767,7 @@ private fun OobeBottomBar(
                 PrimaryButton(
                     text = if (installing) "安装中…" else "下一步",
                     onClick = onNextStep,
-                    enabled = state.oobeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing),
+                    enabled = oobeNextEnabled(state.oobeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing)),
                     modifier = Modifier.weight(1f),
                 )
             }

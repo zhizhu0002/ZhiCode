@@ -56,6 +56,22 @@ class OobePermissionsTest {
     }
 
     @Test
+    fun nextButtonIsAlwaysEnabledInDebugButStrictInRelease() {
+        val missingEverything = OobePermissionsSnapshot()
+        assertFalse(missingEverything.allRequiredGranted)
+        assertTrue(oobeNextEnabled(missingEverything.allRequiredGranted, debug = true))
+        assertFalse(oobeNextEnabled(missingEverything.allRequiredGranted, debug = false))
+
+        val releaseReady = OobePermissionsSnapshot(
+            legacyStorageGranted = true,
+            allFilesGranted = true,
+            notificationsGranted = true,
+            batteryOptimizationIgnored = true,
+        )
+        assertTrue(oobeNextEnabled(releaseReady.allRequiredGranted, debug = false))
+    }
+
+    @Test
     fun sharedStorageUsesOnlyThePermissionAvailableOnThatSdk() {
         assertTrue(OobePermissions.canAccessSharedStorage(29, { error("API unavailable") }, { true }))
         assertFalse(OobePermissions.canAccessSharedStorage(24, { error("API unavailable") }, { false }))
@@ -66,9 +82,15 @@ class OobePermissionsTest {
     @Test
     fun oobeSteps_placeAppearanceBetweenRuntimeAndModel() {
         assertEquals(
-            listOf(OobeStep.PERMISSIONS, OobeStep.RUNTIME, OobeStep.APPEARANCE, OobeStep.MODEL),
+            listOf(
+                OobeStep.AGREEMENT,
+                OobeStep.PERMISSIONS,
+                OobeStep.RUNTIME,
+                OobeStep.APPEARANCE,
+                OobeStep.MODEL,
+            ),
             OobeStep.entries,
         )
-        assertEquals(listOf(0, 1, 2, 3), OobeStep.entries.map { it.index })
+        assertEquals(listOf(0, 1, 2, 3, 4), OobeStep.entries.map { it.index })
     }
 }

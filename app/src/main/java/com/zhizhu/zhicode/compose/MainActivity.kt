@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
         // 布局策略，晚于内容视图创建就只在下一帧生效（会看到一次状态栏闪动）。
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // 刘海走窗口属性，开启时窗口铺进挖孔区，关闭时由系统让位。
+        applyIgnoreNotch(com.zhizhu.zhicode.compose.data.ThemeStore.read(this).ignoreDisplayCutout)
         applyStatusBarAppearance()
         // DecorView 先拿到启动焦点，避免 Compose 首个可编辑节点被系统当成默认焦点，
         // 从而在用户尚未点击发送框时主动拉起输入法。
@@ -61,6 +63,24 @@ class MainActivity : ComponentActivity() {
             installImeMotionListener()
             if (savedInstanceState == null && viewModelCreated) viewModel.resetTabForLaunch()
         }
+    }
+
+    /** 根据「忽略刘海屏」切换窗口的挖孔裁剪策略。 */
+    internal fun applyIgnoreNotch(ignore: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return
+        val mode = if (ignore) {
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        } else {
+            // 关闭时用系统默认而非 MODE_NEVER，后者在虚拟窗口里可能挂载失败。
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        val params = window.attributes
+        if (params.layoutInDisplayCutoutMode == mode) return
+        params.layoutInDisplayCutoutMode = mode
+        // 重新设置一次标志位，迫使系统按新模式重算窗口边界。
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        window.attributes = params
     }
 
     /** 在 DecorView 上接住 IME 动画，避免 ChatArea 自己重复观察窗口 inset。 */

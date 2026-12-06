@@ -733,6 +733,8 @@ data class WorkspaceUiState(
         com.zhizhu.zhicode.compose.runtime.OobePermissionsSnapshot(),
     /** Ubuntu 24.04 云端下载源标识（未选为空；选中后为 tuna / ustc / github）。 */
     val ubuntuMirrorId: String = "",
+    /** 是否已同意当前版本的协议。 */
+    val agreementAccepted: Boolean = false,
 ) {
     val activeSession: SessionSummary?
         get() = sessions.firstOrNull { it.id == activeSessionId }
