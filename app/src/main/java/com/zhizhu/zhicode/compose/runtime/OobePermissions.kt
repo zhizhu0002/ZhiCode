@@ -17,12 +17,10 @@ import java.io.File
 
 /** OOBE 向导步骤。 */
 enum class OobeStep(val index: Int, val title: String) {
-    /** 隐私政策与许可条款，必须最先同意。 */
-    AGREEMENT(0, "用户协议"),
-    PERMISSIONS(1, "系统权限"),
-    RUNTIME(2, "运行环境"),
-    APPEARANCE(3, "界面风格"),
-    MODEL(4, "模型配置"),
+    PERMISSIONS(0, "系统权限"),
+    RUNTIME(1, "运行环境"),
+    APPEARANCE(2, "界面风格"),
+    MODEL(3, "模型配置"),
 }
 
 /** 当前设备权限与可选增强能力快照。 */

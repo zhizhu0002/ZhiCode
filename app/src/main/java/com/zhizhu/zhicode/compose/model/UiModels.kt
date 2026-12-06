@@ -735,6 +735,8 @@ data class WorkspaceUiState(
     val ubuntuMirrorId: String = "",
     /** 是否已同意当前版本的协议。 */
     val agreementAccepted: Boolean = false,
+    /** 流光页点完之后、进入主界面前是否要弹协议。 */
+    val agreementPromptOpen: Boolean = false,
 ) {
     val activeSession: SessionSummary?
         get() = sessions.firstOrNull { it.id == activeSessionId }

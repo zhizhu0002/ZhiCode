@@ -80,10 +80,10 @@ class OobePermissionsTest {
     }
 
     @Test
-    fun oobeSteps_placeAppearanceBetweenRuntimeAndModel() {
+    fun oobeSteps_startAtPermissionsAndPlaceAppearanceBeforeModel() {
+        // 协议页已移出引导流程，改为引导完成后再弹，所以第一步是权限。
         assertEquals(
             listOf(
-                OobeStep.AGREEMENT,
                 OobeStep.PERMISSIONS,
                 OobeStep.RUNTIME,
                 OobeStep.APPEARANCE,
@@ -91,6 +91,6 @@ class OobePermissionsTest {
             ),
             OobeStep.entries,
         )
-        assertEquals(listOf(0, 1, 2, 3, 4), OobeStep.entries.map { it.index })
+        assertEquals(listOf(0, 1, 2, 3), OobeStep.entries.map { it.index })
     }
 }

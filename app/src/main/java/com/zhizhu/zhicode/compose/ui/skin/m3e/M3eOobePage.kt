@@ -175,13 +175,6 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     when (activeStep) {
-                        OobeStep.AGREEMENT -> {
-                            // 按钮即同意动作，始终可点。
-                            Button(
-                                onClick = viewModel::advanceOobeStep,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("同意并继续") }
-                        }
                         OobeStep.PERMISSIONS -> {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -279,25 +272,6 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (activeStep) {
-                OobeStep.AGREEMENT -> {
-                    M3eSectionHeader("ZhiCode 用户协议与隐私政策")
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        listOf(
-                            "本软件不主动收集你的个人信息，没有自己的服务器，不中转、不另存你的对话。",
-                            "你输入的对话内容只发送给你自己配置的模型服务商，由它按其隐私政策处理。",
-                            "配置项与会话保存在应用私有目录，卸载即全部删除。",
-                            "ZhiCode 以 Apache-2.0 许可开源；第三方组件继续适用各自的许可。",
-                            "本软件按「现状」提供，因使用本软件造成的损失作者不承担责任。",
-                        ).forEach { line ->
-                            Text(
-                                text = "· $line",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 6.dp),
-                            )
-                        }
-                    }
-                }
                 OobeStep.PERMISSIONS -> {
                     M3eSectionHeader("基础权限")
                     M3eSegmentedColumn {

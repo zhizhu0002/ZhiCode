@@ -531,12 +531,7 @@ class WorkspaceViewModel(
             _state.update {
                 it.copy(
                     oobeOpen = true,
-                    // 没同意过条款时从第一步开始；已同意则直接到权限页。
-                    oobeStep = if (com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication())) {
-                        OobeStep.PERMISSIONS
-                    } else {
-                        OobeStep.AGREEMENT
-                    },
+                    oobeStep = OobeStep.PERMISSIONS,
                     oobePermissions = permissions,
                     agreementAccepted = com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication()),
                     runtimeMessage = recoveryError?.message.orEmpty(),
@@ -7787,10 +7782,10 @@ class WorkspaceViewModel(
         refreshSharedStoragePermission()
     }
 
-    /** 同意当前版本协议并落盘。 */
+    /** 同意当前版本协议并落盘，关掉协议页。 */
     fun acceptAgreement() {
         com.zhizhu.zhicode.compose.data.AgreementStore.accept(getApplication())
-        _state.update { it.copy(agreementAccepted = true) }
+        _state.update { it.copy(agreementAccepted = true, agreementPromptOpen = false) }
     }
 
     fun reopenOobeFromSettings() {
@@ -7799,13 +7794,8 @@ class WorkspaceViewModel(
         _state.update {
             it.copy(
                 oobeOpen = true,
-                oobeStep = if (com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication())) {
-                    OobeStep.PERMISSIONS
-                } else {
-                    OobeStep.AGREEMENT
-                },
+                oobeStep = OobeStep.PERMISSIONS,
                 oobePermissions = snap,
-                agreementAccepted = com.zhizhu.zhicode.compose.data.AgreementStore.accepted(getApplication()),
             )
         }
     }
@@ -7817,10 +7807,6 @@ class WorkspaceViewModel(
     fun advanceOobeStep() {
         val current = _state.value
         when (current.oobeStep) {
-            OobeStep.AGREEMENT -> {
-                acceptAgreement()
-                _state.update { it.copy(oobeStep = OobeStep.PERMISSIONS) }
-            }
             OobeStep.PERMISSIONS -> {
                 val snap = OobePermissions.inspect(getApplication())
                 if (!oobeNextEnabled(snap.allRequiredGranted)) {
@@ -7865,8 +7851,7 @@ class WorkspaceViewModel(
         val current = _state.value
         when (current.oobeStep) {
             // 第一步没有「上一步」。
-            OobeStep.AGREEMENT -> Unit
-            OobeStep.PERMISSIONS -> _state.update { it.copy(oobeStep = OobeStep.AGREEMENT) }
+            OobeStep.PERMISSIONS -> Unit
             OobeStep.RUNTIME -> if (!current.runtimeInstalling) {
                 refreshOobePermissions()
                 _state.update { it.copy(oobeStep = OobeStep.PERMISSIONS) }
@@ -7909,6 +7894,17 @@ class WorkspaceViewModel(
 
     fun completeOobe() {
         if (!_state.value.oobeOpen) return
+        // 协议不放在引导流程里：先收起引导，再单独弹协议页，同意后才走流光特效。
+        if (!_state.value.agreementAccepted) {
+            _state.update { it.copy(agreementPromptOpen = true) }
+            return
+        }
+        _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
+    }
+
+    /** 协议页同意：落盘、关页，然后继续原本的流光特效。 */
+    fun acceptAgreementThenContinue() {
+        acceptAgreement()
         _startup.compareAndSet(StartupPhase.Idle, StartupPhase.OobeFade)
     }
 

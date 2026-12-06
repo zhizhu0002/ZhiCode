@@ -107,6 +107,14 @@ fun ZhiCodeApp(provideViewModel: (() -> WorkspaceViewModel)? = null) {
             }
         }
     }
+    // 协议页独立于引导与流光：引导点「完成」后先读协议，同意才继续流光特效。
+    if (vm != null && state != null && state.agreementPromptOpen) {
+        ZhiAppTheme(theme = state.themeSettings) {
+            com.zhizhu.zhicode.compose.ui.skin.miuix.AgreementPage(
+                onAccept = vm::acceptAgreementThenContinue,
+            )
+        }
+    }
 }
 
 @Composable
