@@ -111,7 +111,7 @@ fun AboutPage(
         }
     }
 
-    val enableBlur = LocalThemeSettings.current.blurEnabled
+    val enableBlur = LocalThemeSettings.current.blurEnabled && isRuntimeShaderSupported()
     val barBlurBackdrop = rememberPageBlurBackdrop()
 
     Scaffold(
@@ -186,9 +186,7 @@ private fun AboutContent(
     val brandInteraction = remember { MutableInteractionSource() }
 
     val isInDark = LocalZhiDark.current
-    val effectBackground = remember(enableBlur) {
-        isRuntimeShaderSupported() && enableBlur
-    }
+    val effectBackground = enableBlur
 
     val blendColors = remember(isInDark) {
         if (isInDark) ColorBlendToken.Overlay_Thin_Light

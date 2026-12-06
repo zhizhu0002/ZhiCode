@@ -34,7 +34,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -56,7 +55,6 @@ import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.compose.R
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import kotlinx.coroutines.delay
-import kotlin.math.sin
 
 private val revealEasing = CubicBezierEasing(0.30f, 0f, 0.20f, 1f)
 
@@ -102,7 +100,7 @@ internal fun StartupAnimation(
         minimumPlayed = true
     }
     LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
+        if (!active || shader == null) return@LaunchedEffect
         var lastFrame = 0L
         var direction = 1f
         while (true) {
@@ -155,6 +153,7 @@ internal fun StartupAnimation(
             BackHandler { }
             Box(
                 Modifier.fillMaxSize()
+                    .then(if (shader == null) Modifier.background(backdrop) else Modifier)
                     .pointerInput(Unit) {
                         detectTapGestures { point ->
                             if (!canConfirm) return@detectTapGestures
@@ -175,14 +174,10 @@ internal fun StartupAnimation(
                         }
                     },
             ) {
-                if (shader != null) {
-                    if (!blendPage) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawIntoCanvas { shader.drawGlow(it.nativeCanvas, size.width, size.height, time, dark) }
-                        }
+                if (shader != null && !blendPage) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawIntoCanvas { shader.drawGlow(it.nativeCanvas, size.width, size.height, time, dark) }
                     }
-                } else {
-                    FallbackGlow(dark, { time }) { entry.value * (1f - reveal.value) }
                 }
                 if (confirm || phase == StartupPhase.OobeReveal) {
                     val color = if (dark) Color.White else Color(0xff24184b)
@@ -250,20 +245,5 @@ private class FlowRevealShader(context: Context) {
         shader.setFloatUniform("uEntry", entry)
         shader.setFloatUniform("uReveal", reveal)
         shader.setFloatUniform("uCenter", center.x, center.y)
-    }
-}
-
-@Composable
-private fun FallbackGlow(dark: Boolean, time: () -> Float, opacity: () -> Float) {
-    val colors = remember(dark) {
-        if (dark) listOf(Color(0xff172f75), Color(0xff1c6190), Color(0xff332164))
-        else listOf(Color(0xffffb7bd), Color(0xffb3b9f5), Color(0xff766de1))
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        val shift = (0.5f + 0.5f * sin(time() * 0.6f)) * size.width
-        drawRect(
-            Brush.linearGradient(colors, Offset(shift, 0f), Offset(size.width - shift, size.height)),
-            alpha = opacity(),
-        )
     }
 }

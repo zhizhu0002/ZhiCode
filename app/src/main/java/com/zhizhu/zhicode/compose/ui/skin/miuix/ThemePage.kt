@@ -250,7 +250,8 @@ internal fun LazyListScope.miuixThemeSettingsItems(
             SettingsToggle(
                 title = "顶部与底部模糊", checked = theme.blurEnabled,
                 onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
-                summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "需要 Android 13 RuntimeShader 支持",
+                summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
+                warn = !shaderSupported,
                 enabled = shaderSupported, icon = ZhiIcons.layers, plate = SettingsPlateColors.blue,
             )
             /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
