@@ -265,7 +265,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 index = 1,
                 count = 3,
                 title = "忽略刘海屏",
-                summary = "横屏时不为挖孔让出安全区，内容铺到刘海下方",
+                summary = "横竖屏都不为挖孔让出安全区，内容铺到刘海下方",
                 checked = theme.ignoreDisplayCutout,
                 onCheckedChange = { on -> onChange { it.copy(ignoreDisplayCutout = on) } },
                 icon = ZhiIcons.runtime,

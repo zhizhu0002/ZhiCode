@@ -7986,7 +7986,9 @@ class WorkspaceViewModel(
     /** 安装（或重新初始化）Ubuntu 24.04 + 内置 Node.js + Pi 环境。 */
     fun installRuntime() {
         if (_state.value.runtimeInstalling) return
-        if (ContainerPaths.rootfsDir().isDirectory) {
+        // 用「能否运行」判断而不是目录是否存在：filesDir/usr 在初始化时就会建出来，
+        // 空目录或半成品会让重装确认框把真正的安装永久挡住。
+        if (runCatching { installer.isInstalled() }.getOrDefault(false)) {
             _state.update {
                 it.copy(
                     environmentOpen = false,

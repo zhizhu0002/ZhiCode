@@ -257,7 +257,7 @@ internal fun LazyListScope.miuixThemeSettingsItems(
             SettingsToggle(
                 title = "忽略刘海屏", checked = theme.ignoreDisplayCutout,
                 onCheckedChange = { on -> onChange { it.copy(ignoreDisplayCutout = on) } },
-                summary = "横屏时不为挖孔让出安全区，内容铺到刘海下方",
+                summary = "横竖屏都不为挖孔让出安全区，内容铺到刘海下方",
                 icon = ZhiIcons.runtime, plate = SettingsPlateColors.purple,
             )
             /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */

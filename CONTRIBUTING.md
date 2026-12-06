@@ -78,6 +78,25 @@ bash test-jvm-fast.sh                           # 改到纯逻辑时跑这个（
 弹窗上有一批**只有真机才看得出来**的坑（贴底、隐身、按钮被挤出屏幕、点一下窗口就关……），
 以及几个**刻意不用**的 Miuix 组件。
 
+### 4.1 横屏与宽屏
+
+3. **断点与方向只从 `AdaptiveWorkspace.kt` 取**：用 `rememberAdaptiveWorkspaceGeometry()` 的 `wide` / `splitSettings` /
+   `widthDp`，不要在调用点重新比较 `screenWidthDp` 与 `screenHeightDp`。
+4. **横屏双栏设置不经导航栈**：左栏固定渲染竖屏设置主页本体，右栏由 `currentSettingsSubPage(state)` 决定渲染哪一页。
+   二级页在 `WorkspaceUiState` 里是**并列字段**，所以切分类必须先 `dismissSettingsSubPages()` 再打开目标页，
+   否则右栏会一直停在最早打开的那页。
+5. **双栏时二级页不显示返回、不注册滑动返回**：`LocalSplitPaneSettings` 为真时左栏就是常驻目录，
+   返回箭头没有落点；滑动返回还会和页面内的垂直滚动抢手势。
+6. **滚动容器写在 `padding` 之前**：`Modifier.fillMaxSize().padding(p).verticalScroll(...)` 会把滚动容器钉死成父级高度，
+   表现为整页拖不动。双栏右栏改用 `Column + verticalScroll`，不要用只装一个 item 的 `LazyColumn`。
+
+### 4.2 设置版式
+
+7. **新版式不能复制一份控件**：iOS 式版式（`IosSettingsPage.kt`）只放跳转行，开关与滑杆留在各自二级页；
+   需要额外控件时用默认留空的插槽（如搜索服务页的 `footer`）按需加入，不要另写一套。
+8. **`settingsStyle` 默认必须是 `classic`**：老用户升级后界面不能变。取值一律过 `normalizeSettingsStyle()`，
+   未知值回落默认。
+
 ## 5. 改性能相关代码前
 
 下面每条取舍都写了「不这么做会发生什么」。最容易踩的几条：
@@ -103,8 +122,9 @@ R8 规则、Baseline Profile、签名配置都只有**在运行期或发布时**
 开源前对历史做过**一次**改写，用 [`tools/rewrite-history-index-filter.sh`](tools/rewrite-history-index-filter.sh)：
 
 1. **统一身份**：把作者与提交者统一为 `zhizhu0002 <zhizhu0002@users.noreply.github.com>`。
-2. **去掉 bootstrap 的重复版本**：`app/src/main/assets/bootstrap-aarch64.zip` 很大且是已压缩数据，
+2. **去掉 bootstrap 的重复版本**：早期 `app/src/main/assets/bootstrap-aarch64.zip` 很大且是已压缩数据，
    git 做不出有效 delta，历史里每留一版就实打实再占一份。
+   该文件**已不在当前树里**：运行时改为下载 Ubuntu 24.04 rootfs，仓库只保留 `node-pi-linux-arm64.tgz` 与 `pi/`。
 
 所以如果你看到「大部分提交都是同一个人」，那是**有意**的，不是伪造多人协作。想自己核对就跑一遍：
 
