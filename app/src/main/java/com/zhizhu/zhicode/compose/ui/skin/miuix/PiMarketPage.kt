@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,7 +145,7 @@ private fun PiMarketListBody(
                         if (state.loadingMore) {
                             ZhiLoadingIndicator(size = 18.dp)
                         } else {
-                            LaunchedEffect(state.entries.size) { onLoadMore() }
+                            TextButton(text = "加载更多", onClick = onLoadMore)
                         }
                     }
                 }

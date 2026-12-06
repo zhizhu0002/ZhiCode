@@ -5369,9 +5369,9 @@ class WorkspaceViewModel(
         val current = _state.value.piMarket ?: return
         val category = current.category
         val query = current.query
-        _state.update {
-            val m = it.piMarket ?: return@update it
-            it.copy(piMarket = m.copy(loading = !append, loadingMore = append, error = null))
+        _state.update { s ->
+            val m = s.piMarket ?: return@update s
+            s.copy(piMarket = m.copy(loading = !append, loadingMore = append, error = null))
         }
         viewModelScope.launch(Dispatchers.IO) {
             val outcome = runCatching { PiMarketClient.search(category, query, from) }
