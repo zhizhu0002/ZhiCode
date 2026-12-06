@@ -29,6 +29,7 @@ import com.zhizhu.zhicode.compose.runtime.AgentExecutionPermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.data.SessionReader
+import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.data.ThemeStore
 import com.zhizhu.zhicode.compose.data.RoleCardStore
 import com.zhizhu.zhicode.compose.data.MemoryStore
@@ -365,6 +366,8 @@ class WorkspaceViewModel(
             workingStatus = null,
             sidebarOpen = false,
             themeMode = ZhiThemeMode.stored(application),
+            // 主题设置同步读：异步读回之前界面会先按默认界面风格画一遍再切换
+            themeSettings = runCatching { ThemeStore.read(application) }.getOrDefault(ThemeSettings()),
             runtimeReady = false,
             ubuntuMirrorId = "",
         )
