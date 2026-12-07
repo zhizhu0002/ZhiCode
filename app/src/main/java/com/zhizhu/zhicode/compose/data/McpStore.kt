@@ -242,6 +242,8 @@ internal object McpStore {
                 rawType == "sse" -> invalid += "$name（Pi 不支持 sse 传输）"
                 rawType.isNotEmpty() && rawType !in setOf("stdio", "http", "streamable-http") -> invalid += "$name（未知 type：$rawType）"
                 url.isEmpty() && command.isEmpty() -> invalid += name
+                rawType in setOf("http", "streamable-http") && url.isEmpty() ->
+                    invalid += "$name（HTTP 服务器必须填写 URL）"
                 !seenExact.add(name.lowercase(Locale.US)) -> skipped += name
                 !seenNs.add(ns) -> invalid += "$name（与已有服务器命名空间冲突）"
                 else -> {
