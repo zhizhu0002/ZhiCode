@@ -26,37 +26,44 @@ import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.skin.miuix.rememberMiuixSkinTokens
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 
 @Composable
 fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
-    val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
+    val effectivePageSetId = LegacyVisualPolicy.effectivePageSetId(theme.pageSetId)
+    val effectiveTheme = remember(theme, effectivePageSetId) {
+        if (effectivePageSetId == theme.pageSetId) theme else theme.copy(pageSetId = effectivePageSetId)
+    }
+    val isDark = ZhiThemeMode.rememberCurrentDark(effectiveTheme.mode)
     // 应用内换主题时状态栏图标要跟着换：onResume 那条路径只在回到前台时补，
     // 期间图标会一直是相反的明暗。
     ZhiThemeMode.ApplySystemBars(isDark)
 
     val context = LocalContext.current
-    val fontFamily = remember(theme.appFontPath, ChatFontLoader.stamp(context, theme.appFontPath)) {
-        ChatFontLoader.appFontFamily(context, theme)
+    val fontFamily = remember(effectiveTheme.appFontPath, ChatFontLoader.stamp(context, effectiveTheme.appFontPath)) {
+        ChatFontLoader.appFontFamily(context, effectiveTheme)
     }
     // 桌面壁纸的种子色只给 Monet 用，不落盘。
-    val systemSeed = remember(theme.dynamicColor) { if (theme.dynamicColor) SystemWallpaperSeed.read(context) else null }
+    val systemSeed = remember(effectiveTheme.dynamicColor) {
+        if (effectiveTheme.dynamicColor) SystemWallpaperSeed.read(context) else null
+    }
 
     CompositionLocalProvider(
         LocalZhiDark provides isDark,
-        LocalThemeSettings provides theme,
+        LocalThemeSettings provides effectiveTheme,
         // 界面缩放：只改密度，不改布局代码。`fontScale` 必须原样带过去 ——
         // 否则用户系统的「字体大小」设置会在应用里失效。
         LocalDensity provides scaledDensity(theme.uiScale),
     ) {
         MiuixTheme(
-            colors = rememberZhiColors(theme, isDark, systemSeed),
+            colors = rememberZhiColors(effectiveTheme, isDark, systemSeed),
             textStyles = remember(fontFamily) { zhiTextStyles(fontFamily) },
         ) {
-            CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(theme.pageSetId)) {
+            CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(effectiveTheme.pageSetId)) {
                 CompositionLocalProvider(
                     LocalSkinTokens provides rememberMiuixSkinTokens(),
                 ) {
-                    ZhiMaterial3ExpressiveTheme(theme = theme, fontFamily = fontFamily, content = content)
+                    ZhiMaterial3ExpressiveTheme(theme = effectiveTheme, fontFamily = fontFamily, content = content)
                 }
             }
         }

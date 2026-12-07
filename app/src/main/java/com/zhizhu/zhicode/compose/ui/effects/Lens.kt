@@ -8,8 +8,8 @@ package com.zhizhu.zhicode.compose.ui.effects
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtMost
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 
 /** Rounded-rect refraction lens with optional chromatic dispersion. */
@@ -19,7 +19,7 @@ fun BackdropEffectScope.lens(
     depthEffect: Boolean = false,
     chromaticAberration: Float = 0f,
 ) {
-    if (!isRuntimeShaderSupported()) return
+    if (!LegacyVisualPolicy.shaderEffectsEnabled()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
 
     if (padding < refractionAmount) {

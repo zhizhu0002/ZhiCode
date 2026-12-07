@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
+import com.zhizhu.zhicode.compose.ui.LegacyFadeNavTransition
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.effects.PageBlurBar
@@ -87,8 +89,9 @@ internal fun SettingsPageStack(
     // 这样内层页之间的转场和外层整页转场看起来是同一件事。
     val navCornerRadius = rememberNavSystemCornerRadius()
     val navBackdrop = ZhiColors.backdrop()
-    val effects = remember(navCornerRadius, navBackdrop) {
-        NavDisplayEffects(
+    val reducedVisuals = LegacyVisualPolicy.usesReducedVisuals()
+    val effects = remember(navCornerRadius, navBackdrop, reducedVisuals) {
+        if (reducedVisuals) NavDisplayEffects.None else NavDisplayEffects(
             cornerClipRadius = navCornerRadius,
             dimAmount = 0.5f,
             backdropColor = navBackdrop,
@@ -98,7 +101,7 @@ internal fun SettingsPageStack(
     // 边缘滑动返回：方向随布局方向，写法与外层 AppScaffold 一致（见顶部注释）。
     // 双栏不注册滑动返回：它会与页面内垂直滚动抢手势。
     val splitPane = LocalSplitPaneSettings.current
-    val swipeBack = if (canSwipeBack && !splitPane) {
+    val swipeBack = if (canSwipeBack && !splitPane && !reducedVisuals) {
         when (LocalLayoutDirection.current) {
             LayoutDirection.Rtl -> NavSwipeDirection.RightToLeft
             else -> NavSwipeDirection.LeftToRight
@@ -110,7 +113,7 @@ internal fun SettingsPageStack(
     NavDisplay(
         navController = nav,
         modifier = Modifier.fillMaxSize(),
-        transition = NavTransitions.MiuixDefault,
+        transition = if (reducedVisuals) LegacyFadeNavTransition.transition else NavTransitions.MiuixDefault,
         effects = effects,
         onBack = {
             // 只有真的还有上一层时才拦；最外层那一页的返回交给外层 NavDisplay（关整页）。

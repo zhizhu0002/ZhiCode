@@ -58,11 +58,11 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
 import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
 import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ThemePreviewPhone
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import kotlin.math.roundToInt
@@ -75,9 +75,12 @@ fun M3eThemePage(
     onDismiss: () -> Unit,
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
 ) {
+    val effectiveTheme = theme.copy(
+        pageSetId = LegacyVisualPolicy.effectivePageSetId(theme.pageSetId),
+    )
     M3eSubPageScaffold(
         title = "主题设置",
-        subtitle = ZhiPageSets.byId(theme.pageSetId).name,
+        subtitle = ZhiPageSets.byId(effectiveTheme.pageSetId).name,
         onBack = onDismiss,
     ) { innerPadding, _ ->
         LazyColumn(
@@ -87,7 +90,7 @@ fun M3eThemePage(
                 bottom = innerPadding.calculateBottomPadding() + 24.dp,
             ),
         ) {
-            m3eThemeSettingsItems(theme, onChange)
+            m3eThemeSettingsItems(effectiveTheme, onChange)
         }
     }
 }
@@ -98,7 +101,8 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
     forOobe: Boolean = false,
 ) {
-    if (forOobe) pageSetItem(theme, onChange, showHeading = false)
+    val canChoosePageSet = !LegacyVisualPolicy.usesReducedVisuals()
+    if (forOobe && canChoosePageSet) pageSetItem(theme, onChange, showHeading = false)
     item(key = "preview") {
         Spacer(Modifier.height(16.dp))
         ThemePreviewPhone(
@@ -108,7 +112,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
         Spacer(Modifier.height(20.dp))
     }
 
-    if (!forOobe) pageSetItem(theme, onChange, showHeading = true)
+    if (!forOobe && canChoosePageSet) pageSetItem(theme, onChange, showHeading = true)
 
     item(key = "mode") {
         M3eSectionHeader("明暗外观")
@@ -249,7 +253,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
 
     item(key = "effects") {
         M3eSectionHeader("效果与缩放")
-        val shaderSupported = isRuntimeShaderSupported()
+        val shaderSupported = LegacyVisualPolicy.shaderEffectsEnabled()
         M3eSegmentedColumn {
             M3eSwitchRow(
                 index = 0,

@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.platform.LocalView
 import com.zhizhu.zhicode.compose.ui.skinMotion
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 
 @Composable
 fun Modifier.pressHighlight(

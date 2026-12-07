@@ -77,7 +77,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -111,7 +111,7 @@ fun AboutPage(
         }
     }
 
-    val enableBlur = LocalThemeSettings.current.blurEnabled && isRuntimeShaderSupported()
+    val enableBlur = LocalThemeSettings.current.blurEnabled && LegacyVisualPolicy.shaderEffectsEnabled()
     val barBlurBackdrop = rememberPageBlurBackdrop()
 
     Scaffold(

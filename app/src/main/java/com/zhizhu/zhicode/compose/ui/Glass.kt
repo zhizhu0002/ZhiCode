@@ -13,7 +13,6 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -24,7 +23,7 @@ fun rememberGlass(): Glass {
     val liquid = LocalThemeSettings.current.liquidGlassEffective
     // The blur setting is user-toggleable at runtime. Do not freeze its initial value in an
     // unkeyed remember: a false first composition would leave every Glass backdrop disabled.
-    val supported = remember(enabled) { isRuntimeShaderSupported() && enabled }
+    val supported = remember(enabled) { LegacyVisualPolicy.shaderEffectsEnabled() && enabled }
     // 关键：不支持时**连 layerBackdrop 都不创建**。
     return if (supported) {
         // 捕获前先画一层不透明背景色：文档指出 layerBackdrop 只捕获自己的内容，

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.LocalZhiDark
 import com.zhizhu.zhicode.compose.theme.ZhiGlass
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurColors
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -17,13 +18,12 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun rememberPageBlurBackdrop(): LayerBackdrop? {
     val enabled = LocalThemeSettings.current.blurEnabled
-    val supported = remember { isRenderEffectSupported() && isRuntimeShaderSupported() }
+    val supported = remember { LegacyVisualPolicy.shaderEffectsEnabled() && isRenderEffectSupported() }
     if (!enabled || !supported) return null
     val surfaceColor = MiuixTheme.colorScheme.surface
     return rememberLayerBackdrop {
