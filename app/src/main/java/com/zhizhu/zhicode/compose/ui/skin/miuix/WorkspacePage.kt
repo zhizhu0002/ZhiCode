@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.zhizhu.zhicode.compose.data.TabBarPosition
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import androidx.compose.ui.unit.dp
@@ -70,12 +71,14 @@ internal fun WorkspacePage(
     // `currentPage`，否则高亮只能等动画结束才更新。
     val compactTabs = remember { WorkspaceTab.entries.toList() }
     val compactPagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = state.tab.ordinal,
         pageCount = { compactTabs.size },
     )
     val showBottomNavigation = !wide && themeSettings.tabBarPositionValue == TabBarPosition.BOTTOM
     val fileSelectionActive = !wide &&
         (state.fileSelectionMode || state.fileSelection.isNotEmpty())
     val pageNavigationBackdrop = glassMain.backdrop
+    val landscapeState = rememberSaveableStateHolder()
 
     // Edge-to-edge makes the transparent system navigation area part of the app window.
     Box(modifier = Modifier.fillMaxSize().background(ZhiColors.backdrop())) {
@@ -204,8 +207,7 @@ internal fun WorkspacePage(
                         WorkspaceTab.entries
                     },
                     selectedTab = state.tab,
-                    // 让标签高亮跟随 Pager 的弹簧动画（与模型选择面板同一套逻辑）。
-                    // 业务状态仍然只在 Pager 停稳后写回，两条路各管一件事。
+                    // 标签高亮跟随 Pager，选中状态仍由 ViewModel 持有。
                     pagerPage = compactPagerState.currentPage,
                     onSelectTab = { tab ->
                         ZhiFrameTrace.begin("tab:${tab.name}")
@@ -223,14 +225,14 @@ internal fun WorkspacePage(
         ) {
             CompositionLocalProvider(LocalBottomBarInset provides bottomInset) {
                 if (wide) {
-                    // 宽屏的顶栏在右侧内容区内部（与常驻侧栏并列），见 WideWorkspace
-                    WideWorkspace(
-                        state = state,
-                        viewModel = viewModel,
-                        isDark = isDark,
-                        glass = glass,
-                        glassMain = glassMain,
-                    )
+                    landscapeState.SaveableStateProvider("landscape") {
+                        WideWorkspace(
+                            state = state,
+                            viewModel = viewModel,
+                            glass = glass,
+                            drawerOverlay = { ZhiOverlayHost(state, viewModel, glassMain) },
+                        )
+                    }
                 } else {
                     CompactWorkspace(
                         state = state,

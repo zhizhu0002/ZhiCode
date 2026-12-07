@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 
+import com.zhizhu.zhicode.compose.ui.rememberAppWindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -84,8 +86,9 @@ internal fun M3eWorkspacePage(
 ) {
     val scheme = MaterialTheme.colorScheme
     val themeSettings = LocalThemeSettings.current
+    val landscapeState = rememberSaveableStateHolder()
     val compactTabs = remember { WorkspaceTab.entries.toList() }
-    val compactPagerState = rememberPagerState(pageCount = { compactTabs.size })
+    val compactPagerState = rememberPagerState(initialPage = state.tab.ordinal, pageCount = { compactTabs.size })
     var highlightedTab by remember { mutableStateOf(state.tab) }
     LaunchedEffect(state.tab) { highlightedTab = state.tab }
 
@@ -120,7 +123,7 @@ internal fun M3eWorkspacePage(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = scheme.surface,
-                contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+                contentWindowInsets = rememberAppWindowInsets(),
                 topBar = {
                     if (!wide) {
                         Surface(
@@ -248,16 +251,16 @@ internal fun M3eWorkspacePage(
                             modifier = glassMain.capture(Modifier.fillMaxSize()).background(scheme.surface),
                         ) {
                             if (wide) {
-                                WideWorkspace(
-                                    state = state,
-                                    viewModel = viewModel,
-                                    isDark = isDark,
-                                    glass = glass,
-                                    glassMain = glassMain,
-                                    sidebarContent = { modifier ->
-                                        M3eSidebarHost(state = state, viewModel = viewModel, modifier = modifier)
-                                    },
-                                )
+                                landscapeState.SaveableStateProvider("landscape") {
+                                    WideWorkspace(
+                                        state = state,
+                                        viewModel = viewModel,
+                                        glass = glass,
+                                        sidebarContent = { modifier, launch, handled, header ->
+                                            M3eSidebarHost(state, viewModel, modifier, launch, handled, header)
+                                        },
+                                    )
+                                }
                             } else {
                                 CompactWorkspace(
                                     state = state,

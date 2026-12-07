@@ -69,6 +69,7 @@ import com.zhizhu.zhicode.compose.data.OobeStore
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.runtime.oobeNextEnabled
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
@@ -175,8 +176,22 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                 ) {
                     when (activeStep) {
                         OobeStep.PERMISSIONS -> {
-                            Text(if (perms.allRequiredGranted) "权限已就绪" else "请授予基础权限", modifier = Modifier.weight(1f).padding(top = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(onClick = viewModel::advanceOobeStep, enabled = perms.allRequiredGranted) { Text("下一步") }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            ) {
+                                OutlinedButton(
+                                    onClick = viewModel::goBackOobeStep,
+                                    modifier = Modifier.weight(1f),
+                                    shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                                ) { Text("上一步") }
+                                Button(
+                                    onClick = viewModel::advanceOobeStep,
+                                    enabled = oobeNextEnabled(perms.allRequiredGranted),
+                                    modifier = Modifier.weight(1f),
+                                    shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+                                ) { Text("下一步") }
+                            }
                         }
                         OobeStep.RUNTIME, OobeStep.APPEARANCE -> {
                             val installing = activeStep == OobeStep.RUNTIME && state.runtimeInstalling
@@ -193,7 +208,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                                 ) { Text("上一步") }
                                 Button(
                                     onClick = viewModel::advanceOobeStep,
-                                    enabled = activeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing),
+                                    enabled = oobeNextEnabled(activeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing)),
                                     modifier = Modifier.weight(1f),
                                     shape = ButtonGroupDefaults.connectedTrailingButtonShape,
                                 ) { Text("下一步") }

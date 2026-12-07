@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
+import com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_IOS
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
@@ -39,6 +40,9 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.PromptsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.RoleCardsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.SearchServicesPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.SettingsPage
+import com.zhizhu.zhicode.compose.ui.settings.IosSearchDefaults
+import com.zhizhu.zhicode.compose.ui.settings.IosSettingsPage
+import com.zhizhu.zhicode.compose.ui.settings.SettingsStyleCrossfade
 import com.zhizhu.zhicode.compose.ui.skin.miuix.SkillsPage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ThemePage
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ThirdPartyLicensesPage
@@ -101,20 +105,41 @@ interface ZhiPageSet {
         draft: SettingsDraft?,
         viewModel: WorkspaceViewModel,
         extensions: ExtensionSummary,
+        showBack: Boolean = true,
+        /** 条目跳转，默认直接走 ViewModel。 */
+        onNavigate: ((String) -> Unit)? = null,
+        /** 是否由横屏双栏外壳托管。 */
+        splitPane: Boolean = false,
     ) {
-        SettingsPage(
-            draft = draft,
-            onChange = viewModel::applySettingsDraft,
-            onToggleAgentRoot = viewModel::setAgentRootExecution,
-            onToggleAgentShizuku = viewModel::setAgentShizukuExecution,
-            onDismiss = viewModel::closeSettings,
-            onNavigate = viewModel::navigateFromSettings,
-            extensions = extensions,
-            brandSignature = LocalThemeSettings.current.topBrandSignature,
-            onBrandSignatureChange = { next ->
-                viewModel.updateThemeSettings { it.copy(topBrandSignature = next.trim()) }
-            },
-        )
+        val navigate = onNavigate ?: viewModel::navigateFromSettings
+        SettingsStyleCrossfade(LocalThemeSettings.current.settingsStyle) { which ->
+            if (which == SETTINGS_STYLE_IOS) {
+                IosSettingsPage(
+                    state = viewModel.state.value,
+                    viewModel = viewModel,
+                    draft = draft,
+                    extensions = extensions,
+                    showBack = showBack && !splitPane,
+                    onNavigate = navigate,
+                    onDismiss = viewModel::closeSettings,
+                )
+            } else {
+                SettingsPage(
+                    draft = draft,
+                    onChange = viewModel::applySettingsDraft,
+                    onToggleAgentRoot = viewModel::setAgentRootExecution,
+                    onToggleAgentShizuku = viewModel::setAgentShizukuExecution,
+                    onDismiss = viewModel::closeSettings,
+                    onNavigate = navigate,
+                    extensions = extensions,
+                    brandSignature = LocalThemeSettings.current.topBrandSignature,
+                    onBrandSignatureChange = { next ->
+                        viewModel.updateThemeSettings { it.copy(topBrandSignature = next.trim()) }
+                    },
+                    showBack = showBack && !splitPane,
+                )
+            }
+        }
     }
 
     @Composable
@@ -188,6 +213,7 @@ interface ZhiPageSet {
 
     @Composable
     fun SearchServices(state: SearchServicesState?, viewModel: WorkspaceViewModel) {
+        val ios = LocalThemeSettings.current.settingsStyle == SETTINGS_STYLE_IOS
         SearchServicesPage(
             state = state,
             onDismiss = viewModel::closeSearchServices,
@@ -198,6 +224,16 @@ interface ZhiPageSet {
             onDraftChange = viewModel::updateSearchServiceDraft,
             onSave = viewModel::saveSearchService,
             onCancelForm = viewModel::cancelSearchServiceForm,
+            footer = if (ios) {
+                {
+                    IosSearchDefaults(
+                        draft = viewModel.state.value.settingsDraft,
+                        onChange = viewModel::applySettingsDraft,
+                    )
+                }
+            } else {
+                null
+            },
         )
     }
 

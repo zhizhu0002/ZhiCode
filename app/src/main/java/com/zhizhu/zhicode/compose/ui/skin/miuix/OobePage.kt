@@ -64,6 +64,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobePermissionsSnapshot
 import com.zhizhu.zhicode.compose.runtime.OobeStep
+import com.zhizhu.zhicode.compose.runtime.oobeNextEnabled
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
@@ -656,8 +657,7 @@ private fun PermissionRow(
 }
 
 @Composable
-private fun OobeBottomBar(
-    state: WorkspaceUiState,
+private fun OobeBottomBar(    state: WorkspaceUiState,
     perms: OobePermissionsSnapshot,
     hasActiveApi: Boolean,
     onNextStep: () -> Unit,
@@ -670,20 +670,18 @@ private fun OobeBottomBar(
         OobeStep.PERMISSIONS -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = if (perms.allRequiredGranted) "基础权限已就绪" else "请先授予全部基础权限",
-                    color = if (perms.allRequiredGranted) scheme.primary else scheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                SecondaryButton(
+                    text = "上一步",
+                    onClick = onBackStep,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(12.dp))
                 PrimaryButton(
                     text = "下一步",
                     onClick = onNextStep,
-                    enabled = perms.allRequiredGranted,
+                    enabled = oobeNextEnabled(perms.allRequiredGranted),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -703,7 +701,7 @@ private fun OobeBottomBar(
                 PrimaryButton(
                     text = if (installing) "安装中…" else "下一步",
                     onClick = onNextStep,
-                    enabled = state.oobeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing),
+                    enabled = oobeNextEnabled(state.oobeStep == OobeStep.APPEARANCE || (state.runtimeReady && !installing)),
                     modifier = Modifier.weight(1f),
                 )
             }

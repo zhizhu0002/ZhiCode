@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -124,7 +125,7 @@ data class SidebarState(
 
 /** DeepSeek Harness 风格工作区与会话分组树侧栏。 */
 @Composable
-fun ZhiSidebar(
+internal fun ZhiSidebar(
     state: SidebarState,
     onNewSession: () -> Unit,
     onOpenSession: (SessionSummary) -> Unit,
@@ -142,6 +143,11 @@ fun ZhiSidebar(
     onSetSidebarOrderBy: (SidebarOrderBy) -> Unit = {},
     onNewSessionInWorkspace: (String) -> Unit = { _ -> onNewSession() },
     modifier: Modifier = Modifier,
+    launch: SidebarLaunch? = null,
+    onLaunchHandled: () -> Unit = {},
+    header: @Composable () -> Unit = {},
+    /** 「更多」里的插件入口。 */
+    onPiPlugins: () -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme
     val motion = skinMotion()
@@ -195,8 +201,24 @@ fun ZhiSidebar(
         }
     }
 
+    fun openAddWorkspace() {
+        val initialDir = state.projectPath.takeIf { File(it).isDirectory } ?: defaultPath
+        browseDir = initialDir
+        addPathDraft = initialDir
+        addDialogOpen = true
+    }
+    LaunchedEffect(launch) {
+        when (launch) {
+            SidebarLaunch.Search -> searchVisible = true
+            SidebarLaunch.AddWorkspace -> openAddWorkspace()
+            null -> return@LaunchedEffect
+        }
+        onLaunchHandled()
+    }
+
     Surface(modifier = modifier, color = ZhiColors.panelSurface()) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            header()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -257,12 +279,7 @@ fun ZhiSidebar(
                 ZhiIconButton(
                     icon = ZhiIcons.add,
                     description = "添加工作区",
-                    onClick = {
-                        val initialDir = state.projectPath.takeIf { File(it).isDirectory } ?: defaultPath
-                        browseDir = initialDir
-                        addPathDraft = initialDir
-                        addDialogOpen = true
-                    },
+                    onClick = ::openAddWorkspace,
                     iconSize = 19.dp,
                 )
             }
@@ -393,6 +410,8 @@ fun ZhiSidebar(
                     tint = if (state.runtimeReady) ZhiColors.green() else Color.Unspecified,
                     onClick = onRuntime,
                 )
+                // 插件入口归到「更多」，与横屏侧栏一致。
+                SidebarRow(label = "插件", icon = ZhiIcons.skill, onClick = onPiPlugins)
                 SidebarRow(label = "设置", icon = ZhiIcons.settings, onClick = onSettings)
             }
         }

@@ -1,4 +1,5 @@
 package com.zhizhu.zhicode.compose.ui.skin.m3e
+import com.zhizhu.zhicode.compose.ui.rememberAppWindowInsets
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInHorizontally
@@ -46,6 +47,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -56,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -85,6 +88,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import com.zhizhu.zhicode.compose.ui.rememberGlass
+import com.zhizhu.zhicode.compose.ui.settings.LocalSplitPaneSettings
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
@@ -147,18 +151,42 @@ internal fun M3eSubPageScaffold(
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    /** 锚定在双栏左侧时不显示返回。 */
+    showBack: Boolean = true,
     content: @Composable (PaddingValues, TopAppBarScrollBehavior) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val scheme = MaterialTheme.colorScheme
     val glass = rememberGlass()
+    // 双栏时左栏是常驻目录，这一层不显示返回。
+    val compactTopBar = LocalSplitPaneSettings.current
+    val showNavigation = showBack && !compactTopBar
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+            // 紧凑顶栏不会折叠，挂嵌套滚动会把子级垂直滚动事件吃掉。
+            .then(if (compactTopBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)),
         containerColor = scheme.surface,
-        contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = rememberAppWindowInsets(),
         topBar = {
+            if (compactTopBar) {
+                TopAppBar(
+                    modifier = glass.blur(Modifier, RectangleShape),
+                    title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        if (showNavigation) {
+                            IconButton(onClick = onBack) {
+                                Icon(painter = ZhiIcons.back, contentDescription = "返回")
+                            }
+                        }
+                    },
+                    actions = { actions() },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = glass.surfaceColor(scheme.surface),
+                        scrolledContainerColor = glass.surfaceColor(scheme.surfaceContainer),
+                    ),
+                )
+            } else {
             LargeFlexibleTopAppBar(
                 modifier = glass.blur(Modifier, RectangleShape),
                 title = {
@@ -178,14 +206,16 @@ internal fun M3eSubPageScaffold(
                     }
                 },
                 navigationIcon = {
-                    FilledTonalIconButton(
-                        onClick = onBack,
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Icon(
-                            painter = ZhiIcons.back,
-                            contentDescription = "返回",
-                        )
+                    if (showNavigation) {
+                        FilledTonalIconButton(
+                            onClick = onBack,
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) {
+                            Icon(
+                                painter = ZhiIcons.back,
+                                contentDescription = "返回",
+                            )
+                        }
                     }
                 },
                 actions = { actions() },
@@ -195,6 +225,7 @@ internal fun M3eSubPageScaffold(
                 ),
                 scrollBehavior = scrollBehavior,
             )
+            }
         },
         bottomBar = bottomBar,
     ) { innerPadding ->
@@ -395,10 +426,13 @@ internal fun M3eIconBadge(
     painter: Painter,
     tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    modifier: Modifier = Modifier,
+    size: Dp = M3eDimens.IconBadge,
+    glyphSize: Dp = M3eDimens.IconSmall,
 ) {
     Surface(
         // 视觉 40dp（ItemLeadingAvatarSize），字形 20dp（ItemLeadingIconSize）。
-        modifier = Modifier.size(M3eDimens.IconBadge),
+        modifier = modifier.size(size),
         shape = CircleShape,
         color = containerColor,
         contentColor = tint,
@@ -407,7 +441,7 @@ internal fun M3eIconBadge(
             Icon(
                 painter = painter,
                 contentDescription = null,
-                modifier = Modifier.size(M3eDimens.IconSmall),
+                modifier = Modifier.size(glyphSize),
             )
         }
     }

@@ -49,7 +49,7 @@ internal fun M3eUiDebugPage(
         actions = { TextButton(onClick = { viewModel.requestUiDebugReset(); log.clear() }) { Text("重置") } },
     ) { padding, _ ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             M3eSectionHeader("Expressive")

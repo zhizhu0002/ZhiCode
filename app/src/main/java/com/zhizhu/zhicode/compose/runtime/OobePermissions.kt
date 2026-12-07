@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
+import com.zhizhu.zhicode.compose.BuildConfig
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
 import java.io.File
 
@@ -39,6 +40,10 @@ data class OobePermissionsSnapshot(
     val allRequiredGranted: Boolean
         get() = storageGranted && notificationsGranted && batteryOptimizationIgnored
 }
+
+/** 引导「下一步」是否可点：debug 一律可点，release 按实际状态。 */
+internal fun oobeNextEnabled(requirement: Boolean, debug: Boolean = BuildConfig.DEBUG): Boolean =
+    debug || requirement
 
 /** 探测与拉起 OOBE 所需系统权限设置。 */
 internal object OobePermissions {

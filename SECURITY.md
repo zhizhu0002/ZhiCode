@@ -77,9 +77,9 @@ API Key 走 **Android Keystore** 的 AES-GCM，实现在
 
 ## 4. 权限与组件：**以合并后的清单为准**（当前实现的重要问题）
 
-### 4.1 `app` 模块自己声明的权限（10 条）
+### 4.1 `app` 模块自己声明的权限（11 条）
 
-`app/src/main/AndroidManifest.xml` 声明的正是这 10 条：
+`app/src/main/AndroidManifest.xml` 声明的正是这 11 条：
 
 | 权限 | 用途 |
 | --- | --- |
@@ -88,8 +88,14 @@ API Key 走 **Android Keystore** 的 AES-GCM，实现在
 | `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` / `MANAGE_EXTERNAL_STORAGE` | 读写你指定的项目目录（终端与文件面板） |
 | `WAKE_LOCK` | Agent 长任务期间的唤醒锁 |
 | `FOREGROUND_SERVICE` / `POST_NOTIFICATIONS` | 前台保活与它的通知（Android 13+） |
+| `POST_PROMOTED_NOTIFICATIONS` | 让「后台任务实况」通知升为系统强调通知（Android 16+） |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 保活引导 |
 | `REQUEST_INSTALL_PACKAGES` | 把你构建出的 APK 交给系统安装器（由系统弹窗确认，不是静默安装） |
+
+首次启动引导按步骤索取权限：**用户协议与隐私政策** → **系统权限** → 运行环境 → 界面风格 → 模型配置。
+权限页把存储、通知、电池优化三项列为必需项，只有全部授予才能继续；release 版本保持这一门槛，
+debug 版本允许跳过（仅用于测试）。协议同意状态带版本号存储在应用私有目录，
+协议内容有实质变更时递增版本号，老用户会被要求重新同意。
 
 ### 4.2 合并之后的实际结果是另一回事 ⚠️
 
@@ -100,8 +106,8 @@ API Key 走 **Android Keystore** 的 AES-GCM，实现在
 # 合并后的清单
 app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
 
-grep -c '<uses-permission' "$MERGE"                                   # → 315
-grep -o 'android:name="android.permission[^"]*"' "$MERGE" | sort -u | wc -l   # → 139
+grep -c '<uses-permission' "$MERGE"                                   # → 317
+grep -o 'android:name="android.permission[^"]*"' "$MERGE" | sort -u | wc -l   # → 140
 grep -c '<uses-permission' Bcore/src/main/AndroidManifest.xml         # → 323
 ```
 
@@ -132,13 +138,13 @@ grep -c '<uses-permission' Bcore/src/main/AndroidManifest.xml         # → 323
 `ZhiFileProvider`、`KeepAliveService`。AndroidX Startup 的 `InitializationProvider` 与
 `ProfileInstallReceiver` 已用 `tools:node="remove"` 摘掉。
 
-**但合并后的清单远不止这些**：Bcore 合并进来约 200 个导出的 `Proxy*` 组件（3×50 个 `ProxyActivity` /
-`TransparentProxyActivity` / `ProxyPendingActivity`、2×50 个 `ProxyService` / `ProxyJobService`、
-50 个 `ProxyContentProvider`，以及 `ProxyBroadcastReceiver`）。
+**但合并后的清单远不止这些**：Bcore 合并进来 **302 个** `Proxy*` 组件（6×50 个分段代理
+`ProxyActivity` / `TransparentProxyActivity` / `ProxyPendingActivity` / `ProxyService` /
+`ProxyJobService` / `ProxyContentProvider`，加上 `ProxyBroadcastReceiver` 与 `ProxyVpnService`）。
 
 ```bash
 # 统计合并清单里导出的组件（用 node 或任意脚本过滤 exported="true" 的节点）
-grep -c 'exported="true"' "$MERGE"
+grep -c 'exported="true"' "$MERGE"     # → 305
 ```
 
 这些是 guest 启动机制的一部分（免安装运行 APK 需要一组可被框架实例化的代理组件），
@@ -151,7 +157,8 @@ grep -c 'exported="true"' "$MERGE"
 
 - 只与你**自己配置的** API 端点通信（`Base URL` + `API Key`）。
 - 清单里 `android:usesCleartextTraffic="true"` 是打开的（`targetSdk 28` 下发版），
-  加上设置页的明文 HTTP 开关：**打开后 API Key 会以明文发给你填的那个地址**。只在对本地 / 内网服务时才用。
+  所以填 `http://` 的 Base URL 不会被系统拦截：**此时 API Key 会以明文发给你填的那个地址**。只在对本地 / 内网服务时才用。
+  代码里**没有**额外的明文开关，行为完全由这条清单属性决定。
 - 工程内没有内置第三方统计 / 上报端点。**这条现在没有自动化断言守着**（曾经的
   `app/tests/NoBundledThirdPartyEndpointTest.java` 已随整套源码文本级断言删除），
   只能靠 grep 复核：`grep -rnE 'https?://[^"'"'"' ]+' app/src/main/java | grep -viE 'github|apache|android|schema|localhost'`。

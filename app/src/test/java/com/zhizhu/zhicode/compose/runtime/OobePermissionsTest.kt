@@ -56,6 +56,22 @@ class OobePermissionsTest {
     }
 
     @Test
+    fun nextButtonIsAlwaysEnabledInDebugButStrictInRelease() {
+        val missingEverything = OobePermissionsSnapshot()
+        assertFalse(missingEverything.allRequiredGranted)
+        assertTrue(oobeNextEnabled(missingEverything.allRequiredGranted, debug = true))
+        assertFalse(oobeNextEnabled(missingEverything.allRequiredGranted, debug = false))
+
+        val releaseReady = OobePermissionsSnapshot(
+            legacyStorageGranted = true,
+            allFilesGranted = true,
+            notificationsGranted = true,
+            batteryOptimizationIgnored = true,
+        )
+        assertTrue(oobeNextEnabled(releaseReady.allRequiredGranted, debug = false))
+    }
+
+    @Test
     fun sharedStorageUsesOnlyThePermissionAvailableOnThatSdk() {
         assertTrue(OobePermissions.canAccessSharedStorage(29, { error("API unavailable") }, { true }))
         assertFalse(OobePermissions.canAccessSharedStorage(24, { error("API unavailable") }, { false }))
@@ -64,9 +80,15 @@ class OobePermissionsTest {
     }
 
     @Test
-    fun oobeSteps_placeAppearanceBetweenRuntimeAndModel() {
+    fun oobeSteps_startAtPermissionsAndPlaceAppearanceBeforeModel() {
+        // 协议页已移出引导流程，改为引导完成后再弹，所以第一步是权限。
         assertEquals(
-            listOf(OobeStep.PERMISSIONS, OobeStep.RUNTIME, OobeStep.APPEARANCE, OobeStep.MODEL),
+            listOf(
+                OobeStep.PERMISSIONS,
+                OobeStep.RUNTIME,
+                OobeStep.APPEARANCE,
+                OobeStep.MODEL,
+            ),
             OobeStep.entries,
         )
         assertEquals(listOf(0, 1, 2, 3), OobeStep.entries.map { it.index })
