@@ -122,6 +122,12 @@ final class SessionArchive {
      * @return 目标文件
      */
     static File export(String sessionId, File target) throws Exception {
+        synchronized (SessionDatabase.lock()) {
+            return exportLocked(sessionId, target);
+        }
+    }
+
+    private static File exportLocked(String sessionId, File target) throws Exception {
         JSONObject header = SessionStore.readSessionHeader(sessionId);
         if (header == null) throw new IOException("会话不存在：" + sessionId);
 

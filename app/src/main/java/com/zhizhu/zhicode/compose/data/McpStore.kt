@@ -81,23 +81,21 @@ internal object McpStore {
                 ?: draft.envError ?: draft.headersError ?: "配置有误"
         }
 
-        val current = read(projectPath, rootfsDir, legacyFile = null).servers
-        val targetNs = mcpNamespace(name)
-        val conflict = current.firstOrNull { existing ->
-            val isSameOriginal = existing.name.equals(draft.originalName, ignoreCase = false) &&
-                existing.scope == (draft.originalScope ?: draft.scope)
-            if (isSameOriginal) return@firstOrNull false
-            // 同作用域内不允许重名或 -/_ 命名空间冲突
-            existing.scope == draft.scope &&
-                (existing.name.equals(name, ignoreCase = false) || mcpNamespace(existing.name) == targetNs)
-        }
-        if (conflict != null) {
-            throw IllegalArgumentException("同范围已存在同名或命名空间冲突的服务器：${conflict.name}")
-        }
-
         val targetFile = targetFileFor(projectPath, draft.scope, rootfsDir)
         val oldScope = draft.originalScope ?: draft.scope
         val oldName = draft.originalName
+        val current = PiConfigSync.readSettingsJson(targetFile).optJSONObject("mcpServers")
+        val targetNs = mcpNamespace(name)
+        val conflict = current?.keys()?.asSequence()?.firstOrNull { existing ->
+            val isSameOriginal = existing == oldName && oldScope == draft.scope
+            if (isSameOriginal) return@firstOrNull false
+            // 同作用域内不允许重名或 -/_ 命名空间冲突
+            mcpNamespace(existing) == targetNs
+        }
+        if (conflict != null) {
+            throw IllegalArgumentException("同范围已存在同名或命名空间冲突的服务器：$conflict")
+        }
+
         val oldFile = oldName?.let { targetFileFor(projectPath, oldScope, rootfsDir) }
         val entry = buildServerJson(draft, oldFile?.let { readServerRawObject(it, checkNotNull(oldName)) })
         val sameFile = oldFile != null && oldFile.canonicalFile == targetFile.canonicalFile

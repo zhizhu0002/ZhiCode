@@ -58,6 +58,7 @@ class EditorViewModel : ViewModel {
 
     /** 读盘并建立文本模型。切文件、或换一个编码重读都走它。 */
     fun load(path: String, forceCharset: String? = null) {
+        if (forceCharset == null && loadVersion > 0L && _state.value.path == path) return
         val version = ++loadVersion
         loadedContentHash = null
         loadedTarget = null

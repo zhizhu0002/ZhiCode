@@ -21,6 +21,27 @@ class EditorCharsetReloadTest {
     val tmp = TemporaryFolder()
 
     @Test
+    fun reopeningSameFileKeepsUnsavedContent() = runBlocking {
+        val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+        val editor = EditorViewModel(scope)
+        val file = tmp.newFile("recreated.txt").apply { writeText("original") }
+        try {
+            editor.load(file.path)
+            val initial = withTimeout(5000) { editor.state.first { !it.loading } }
+            initial.content!!.insert(0, 0, "unsaved ")
+            editor.markDirty()
+            editor.load(file.path)
+            val reopened = withTimeout(5000) { editor.state.first { !it.loading } }
+            assertSame(initial.content, reopened.content)
+            assertEquals("unsaved original", reopened.content.toString())
+            assertTrue(reopened.dirty)
+            assertEquals("original", file.readText())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun changingEncodingKeepsEditsUntilTheUserConfirms() = runBlocking {
         val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
         val editor = EditorViewModel(scope)
