@@ -109,6 +109,19 @@ class McpStoreImportTest {
     }
 
     @Test
+    fun `HTTP 类型缺少地址时拒绝且继续导入有效条目`() {
+        for (type in listOf("http", "streamable-http")) {
+            for (url in listOf("", "   ")) {
+                val parsed = parse(
+                    """{"mcpServers":{"broken":{"type":"$type","command":"npx","url":"$url"},"ok":{"command":"node"}}}""",
+                )
+                assertEquals(listOf("ok"), parsed.added.map { it.first })
+                assertEquals(listOf("broken（HTTP 服务器必须填写 URL）"), parsed.invalid)
+            }
+        }
+    }
+
+    @Test
     fun `坏 JSON 给出可读原因`() {
         try {
             parse("{这不是 JSON")
