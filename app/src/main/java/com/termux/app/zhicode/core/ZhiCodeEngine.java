@@ -119,6 +119,10 @@ public final class ZhiCodeEngine {
 
         void onTurnComplete(String stopReason);
 
+        default void onTurnComplete(String stopReason, long elapsedMs, long inputTokens, long outputTokens) {
+            onTurnComplete(stopReason);
+        }
+
         void onError(String message, Throwable error);
     }
 
@@ -1119,12 +1123,16 @@ public final class ZhiCodeEngine {
     private static final class TurnState {
         final SessionConfig turnConfig;
         final String systemPrompt;
+        final long startedAtElapsedMs;
+        long inputTokens;
+        long outputTokens;
         int turn;
         int emptyResponses;
 
-        TurnState(SessionConfig turnConfig, String systemPrompt) {
+        TurnState(SessionConfig turnConfig, String systemPrompt, long startedAtElapsedMs) {
             this.turnConfig = turnConfig;
             this.systemPrompt = systemPrompt;
+            this.startedAtElapsedMs = startedAtElapsedMs;
         }
     }
 
@@ -1139,6 +1147,8 @@ public final class ZhiCodeEngine {
     private void runAgent(String prompt, JSONArray extraContent, SessionConfig turnConfig, String turnId,
                           String rootMessageId) {
         long startedAt = System.currentTimeMillis();
+        long startedAtElapsedMs = android.os.SystemClock.elapsedRealtime();
+        TurnState turnState = null;
         agentThread = Thread.currentThread();
         acquireTaskWakeLock();
         try {
@@ -1154,7 +1164,8 @@ public final class ZhiCodeEngine {
 
             maybeAutoCompact();
             drainSteeringPrompts("before-first-model");
-            boolean finished = runTurnLoop(turnConfig);
+            turnState = new TurnState(turnConfig, buildSystemPrompt(turnConfig), startedAtElapsedMs);
+            boolean finished = runTurnLoop(turnState);
             appendEventSafely("turn_started", new JSONObject().put("turn_id", turnId)
                     .put("prompt_chars", prompt == null ? 0 : prompt.length()));
             if (!finished) {
@@ -1163,10 +1174,10 @@ public final class ZhiCodeEngine {
             }
         } catch (InterruptedException cancelled) {
             Thread.currentThread().interrupt();
-            reportCancelledTurn();
+            reportCancelledTurn(turnState);
         } catch (Throwable failure) {
             if (isInterruptedFailure(failure)) {
-                reportCancelledTurn();
+                reportCancelledTurn(turnState);
                 return;
             }
             repairToolHistory(FAILED_TOOL_REASON, true);
@@ -1222,7 +1233,7 @@ public final class ZhiCodeEngine {
         }
     }
 
-    private void reportCancelledTurn() {
+    private void reportCancelledTurn(TurnState state) {
         repairToolHistory(CANCEL_TOOL_REASON, true);
         try {
             appendEventSafely("turn_cancelled", new JSONObject().put("turn_id", activeTurnId)
@@ -1231,9 +1242,22 @@ public final class ZhiCodeEngine {
             // 取消本身不能因诊断事件失败而失败。
         }
         Listener current = listener;
-        if (current == null) return;
-        current.onStatus("Cancelled");
-        current.onTurnComplete("cancelled");
+        if (current != null) current.onStatus("Cancelled");
+        reportTurnComplete("cancelled", state);
+    }
+
+    private void reportTurnComplete(String stopReason, TurnState state) {
+        long elapsedMs = state == null ? -1L
+                : Math.max(1L, android.os.SystemClock.elapsedRealtime() - state.startedAtElapsedMs);
+        long inputTokens = state == null ? 0L : state.inputTokens;
+        long outputTokens = state == null ? 0L : state.outputTokens;
+        SessionStore store = sessionStore;
+        if (store != null && state != null) {
+            store.appendTurnElapsed(elapsedMs, inputTokens, outputTokens);
+            store.flush();
+        }
+        Listener current = listener;
+        if (current != null) current.onTurnComplete(stopReason, elapsedMs, inputTokens, outputTokens);
     }
 
     /** 一轮结束后的收尾。任何残留状态都必须在这里清掉：取消后再开一次会话要一切如初。 */
@@ -1263,9 +1287,8 @@ public final class ZhiCodeEngine {
      *
      * @return true 表示模型正常收尾；false 表示用满了 {@code maxAgentTurns}
      */
-    private boolean runTurnLoop(SessionConfig turnConfig) throws Exception {
-        TurnState state = new TurnState(turnConfig, buildSystemPrompt(turnConfig));
-        while (state.turn < turnConfig.maxAgentTurns) {
+    private boolean runTurnLoop(TurnState state) throws Exception {
+        while (state.turn < state.turnConfig.maxAgentTurns) {
             if (runOneTurn(state)) return true;
             state.turn++;
         }
@@ -1319,6 +1342,8 @@ public final class ZhiCodeEngine {
 
         if (steering.takeModelInterrupt()) Thread.interrupted();
         appendMessage("assistant", assistant.content);
+        state.inputTokens += Math.max(0L, assistant.inputTokens);
+        state.outputTokens += Math.max(0L, assistant.outputTokens);
         recordMeasuredUsage(assistant.inputTokens, assistant.outputTokens);
 
         if (assistant.toolCalls.isEmpty()) return finishAssistantTurn(state, assistant);
@@ -1359,10 +1384,7 @@ public final class ZhiCodeEngine {
             return false;
         }
         finishPlanExecutionIfNeeded();
-        Listener current = listener;
-        if (current != null) {
-            current.onTurnComplete(assistant.stopReason == null ? "end_turn" : assistant.stopReason);
-        }
+        reportTurnComplete(assistant.stopReason == null ? "end_turn" : assistant.stopReason, state);
         return true;
     }
 

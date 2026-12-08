@@ -576,6 +576,20 @@ public final class SessionStore {
         appendEvent(type, payload, System.currentTimeMillis());
     }
 
+    public void appendTurnElapsed(long elapsedMs, long inputTokens, long outputTokens) {
+        if (elapsedMs <= 0 && inputTokens == 0 && outputTokens == 0) return;
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("elapsed_ms", elapsedMs);
+            if (inputTokens > 0 || outputTokens > 0) {
+                payload.put("input_tokens", inputTokens).put("output_tokens", outputTokens);
+            }
+        } catch (Exception ignored) {
+            return;
+        }
+        appendEvent("turn_elapsed", payload);
+    }
+
     synchronized void appendEvent(String type, JSONObject payload, long timestamp) {
         PendingRow row = new PendingRow(false, type == null ? "" : type, timestamp,
                 "", "", "", "", null, payload == null ? new JSONObject() : payload);

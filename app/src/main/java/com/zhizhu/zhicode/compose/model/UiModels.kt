@@ -99,6 +99,8 @@ data class ChatItem(
     val editedFiles: List<String> = emptyList(),
     /** 本轮从提问到完成的耗时（毫秒，< 0 表示未知）。 */
     val elapsedMs: Long = -1L,
+    val turnInputTokens: Long = 0L,
+    val turnOutputTokens: Long = 0L,
     val quietContext: Boolean = false,
     /** Pi 原生有序内容块；非空时优先按真实事件流顺序渲染。 */
     val blocks: List<ChatBlock> = emptyList(),

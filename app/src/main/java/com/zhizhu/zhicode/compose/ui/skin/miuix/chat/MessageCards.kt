@@ -5,7 +5,7 @@ import com.zhizhu.zhicode.compose.ui.core.OutputLines
 import com.zhizhu.zhicode.compose.ui.core.MaxInitialMarkdownChars
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
-import com.zhizhu.zhicode.compose.ui.core.formatElapsed
+import com.zhizhu.zhicode.compose.ui.core.formatTurnMetrics
 import com.zhizhu.zhicode.compose.ui.core.hasDetails
 import com.zhizhu.zhicode.compose.ui.core.toolOutputSections
 import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
@@ -341,16 +341,16 @@ fun AssistantCard(
                         .graphicsLayer { alpha = cursorAlpha.value },
                 )
             }
-            /* 元信息行：耗时 · 改动文件。 */
-            val hasMeta = !item.streaming && (item.elapsedMs >= 0 || item.editedFiles.isNotEmpty())
+            val metrics = remember(item) { formatTurnMetrics(item) }
+            val hasMeta = !item.streaming && (metrics.isNotEmpty() || item.editedFiles.isNotEmpty())
             if (hasMeta) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (item.elapsedMs >= 0) {
+                    if (metrics.isNotEmpty()) {
                         Text(
-                            text = formatElapsed(item.elapsedMs),
+                            text = metrics,
                             color = scheme.onSurfaceVariantSummary,
                             fontSize = MiuixTheme.textStyles.footnote2.fontSize,
                             fontFamily = FontFamily.Monospace,
@@ -358,7 +358,7 @@ fun AssistantCard(
                     }
                     if (item.editedFiles.isNotEmpty()) {
                         Text(
-                            text = if (item.elapsedMs >= 0) " · " else "",
+                            text = if (metrics.isNotEmpty()) " · " else "",
                             color = scheme.onSurfaceVariantSummary,
                             fontSize = MiuixTheme.textStyles.footnote2.fontSize,
                         )

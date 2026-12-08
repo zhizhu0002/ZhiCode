@@ -361,13 +361,20 @@ internal object SessionReader {
                     }
                 }
                 "turn_elapsed" -> {
-                    val elapsed = row.optJSONObject("payload")?.optLong("elapsed_ms", -1L) ?: -1L
-                    if (elapsed > 0L) {
+                    val payload = row.optJSONObject("payload") ?: continue
+                    val elapsed = payload.optLong("elapsed_ms", -1L)
+                    val inputTokens = payload.optLong("input_tokens", 0L).coerceAtLeast(0L)
+                    val outputTokens = payload.optLong("output_tokens", 0L).coerceAtLeast(0L)
+                    if (elapsed > 0L || inputTokens > 0L || outputTokens > 0L) {
                         for (i in items.lastIndex downTo 0) {
                             val item = items[i]
                             if (item.kind == ChatKind.USER) break
                             if (item.kind == ChatKind.ASSISTANT) {
-                                items[i] = item.copy(elapsedMs = elapsed)
+                                items[i] = item.copy(
+                                    elapsedMs = elapsed,
+                                    turnInputTokens = inputTokens,
+                                    turnOutputTokens = outputTokens,
+                                )
                                 break
                             }
                         }

@@ -3489,7 +3489,7 @@ class WorkspaceViewModel(
         if (text != null) appendProcessStep(text)
     }
 
-    override fun onEngineTurnComplete(stopReason: String) {
+    override fun onEngineTurnComplete(stopReason: String, elapsedMs: Long, inputTokens: Long, outputTokens: Long) {
         activeComposerMessage = null
         val stopped = _state.value.stopping || stopReason.equals("cancelled", ignoreCase = true) ||
             stopReason.equals("aborted", ignoreCase = true)
@@ -3499,11 +3499,15 @@ class WorkspaceViewModel(
         resetStopTracking()
         val cancelled = "cancelled".equals(stopReason, ignoreCase = true)
         // 这一轮的耗时：只在**确有起点**时算，否则不写（保持 -1 = 未知）。
-        val elapsed = turnStartedAtElapsedMs.takeIf { it > 0L }
-            ?.let { android.os.SystemClock.elapsedRealtime() - it }
+        val elapsed = elapsedMs.takeIf { it > 0L }
+            ?: turnStartedAtElapsedMs.takeIf { it > 0L }?.let { android.os.SystemClock.elapsedRealtime() - it }
             ?: -1L
         turnStartedAtElapsedMs = 0L
         _state.update { s ->
+            val turnEndIndex = if (elapsed > 0L || inputTokens > 0L || outputTokens > 0L) {
+                s.transcript.indexOfLast { it.kind == ChatKind.ASSISTANT || it.kind == ChatKind.USER }
+                    .takeIf { s.transcript.getOrNull(it)?.kind == ChatKind.ASSISTANT } ?: -1
+            } else -1
             s.copy(
                 // 只有"我们确实在等停止"且引擎报的是取消，才可以说已停止。
                 // 正常跑完的回合也走这个回调，那时候说"已停止"就是假话。
@@ -3519,16 +3523,18 @@ class WorkspaceViewModel(
                 },
                 message = if (cancelled && s.stopping) "已停止当前任务" else s.message,
                 messageIsError = if (cancelled && s.stopping) false else s.messageIsError,
-                transcript = if (elapsed > 0) {
-                    val index = s.transcript.indexOfLast { it.kind == ChatKind.ASSISTANT }
-                    if (index < 0) s.transcript
-                    else s.transcript.toMutableList().also { list ->
-                        list[index] = list[index].copy(elapsedMs = elapsed)
+                transcript = if (turnEndIndex >= 0) {
+                    s.transcript.toMutableList().also { list ->
+                        list[turnEndIndex] = list[turnEndIndex].copy(
+                            elapsedMs = elapsed,
+                            turnInputTokens = inputTokens,
+                            turnOutputTokens = outputTokens,
+                        )
                     }
                 } else {
                     s.transcript
                 },
-                transcriptRevision = if (elapsed > 0) s.transcriptRevision + 1 else s.transcriptRevision,
+                transcriptRevision = if (turnEndIndex >= 0) s.transcriptRevision + 1 else s.transcriptRevision,
             )
         }
         // 第一轮结束后会话才真正落库（引擎在 sendPrompt 里创建 SessionStore），
