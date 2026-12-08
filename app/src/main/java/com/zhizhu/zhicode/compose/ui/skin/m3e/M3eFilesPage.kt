@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -169,7 +168,7 @@ private fun M3eFileBrowser(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .heightIn(min = 64.dp)
                 .padding(horizontal = M3eFileSidePadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -221,9 +220,7 @@ private fun M3eFileBrowser(
                                     modifier = Modifier.size(M3eDimens.IconSmall),
                                 )
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp, max = 56.dp),
+                            modifier = Modifier.weight(1f),
                         )
                         if (state.fileClipboard.size > 0) {
                             TextButton(onClick = viewModel::pasteFilesIntoCurrentDirectory) {
