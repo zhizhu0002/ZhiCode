@@ -4,7 +4,7 @@
 
 **面向 Android 的编码 Agent 工作区**
 
-在手机上打开项目、与 Agent 协作、编辑代码，并在同一工作区运行终端。
+在 Android 手机上打开项目，与 Pi 编码 Agent 协作，直接编辑文件并在 Ubuntu 终端运行命令。
 
 ![Android 7.0+ · arm64-v8a][android-badge]
 ![Kotlin][kotlin-badge]
@@ -24,11 +24,12 @@
 
 | 功能 | 能力 |
 | --- | --- |
-| **编码 Agent** | 在项目目录中读取和编辑文件、运行命令、跟踪任务。支持流式对话、会话恢复和执行权限审批 |
-| **模型接入** | 配置自己的模型服务与 Base URL，支持 OpenAI Responses、OpenAI Chat Completions 和 Anthropic Messages 等协议 |
-| **终端与编辑器** | 应用内置 Ubuntu 24.04 与带 TextMate 语法高亮的代码编辑器。由 PRoot 运行，内置 Node.js 与 Pi |
-| **工作区管理** | 可快速按项目组织和切换会话，添加 MCP 服务、技能、角色卡与记忆 |
-| **横屏与宽屏** | 平板与横屏手机上工作区、设置页自动切为双栏 |
+| **编码 Agent** | 在项目目录中读写文件、运行命令和跟踪任务。支持流式对话、执行审批、委派子 Agent 并查看其会话 |
+| **对话与附件** | 支持恢复会话和管理待发送消息，可选择文件或相册图片，也可拍照添加附件。每轮回复末尾显示耗时，有用量数据时还会显示平均输出速度（tok/s）和本轮输入与输出的 Token 合计 |
+| **模型接入** | 支持供应商预设与自定义 Base URL，可连接兼容 OpenAI Responses、OpenAI Chat Completions 和 Anthropic Messages 的模型服务 |
+| **终端与编辑器** | 通过 PRoot 运行 Ubuntu 24.04，运行环境包含 Node.js 与 Pi。代码编辑器支持 TextMate 语法高亮 |
+| **工作区管理** | 按项目组织和切换会话，支持 MCP 服务、技能、角色卡与记忆 |
+| **横屏与宽屏** | 横屏且空间足够时，工作区和设置页采用双栏布局 |
 | **界面风格** | 内置 Miuix 与 Material 3 Expressive 两套界面，设置页另有分组卡片与 iOS 式紧凑列表两种版式 |
 | **Android 开发** | 在虚拟化运行时中免安装运行和调试 APK，按需通过 Shizuku 使用 Android shell 权限 |
 
@@ -36,22 +37,21 @@
 
 ZhiCode 仅构建 `arm64-v8a` APK，要求 Android 7.0（API 24）或更高版本。
 
-**下载安装包：** 
+- [GitHub Releases][releases] 提供正式发布的 APK。
+- [GitHub Actions][build] 提供 `main` 分支的构建。打开最近一次成功的 `main` 构建，在 Artifacts 中下载并解压 APK。
 
-Releases 版通道 [GitHub Releases][releases]
+以下步骤适用于 `main` 分支的构建。正式发行版的功能和引导流程以对应版本为准。
 
-CI 构建通道 [GitHub Actions][build]
-
-以下步骤适用于最新 CI 构建。Releases 暂时未跟进 Ubuntu ( Releases 1.0 支持 Termux )
-
-1. **阅读并同意协议。** 首次启动先显示用户协议与隐私政策，同意后进入权限页。
-2. **初始化运行环境。** 按引导授予存储等权限，选择镜像源，下载并安装 Ubuntu 24.04。此步骤需要网络和足够的解压空间。
-3. **配置模型。** 在引导页点「前往 API 配置」，选择供应商，填写对应的凭据和模型。选择协议、填写 Base URL 与模型 ID。
-4. **打开工作区。** 在侧栏点「新建工作区」或「添加工作区」，选择项目目录并新建会话。可以先请 Agent 阅读项目并说明目录结构和构建方式。
+1. **设置系统权限。** 首次启动时按引导授予所需权限，Shizuku 等可选能力按需开启。
+2. **初始化运行环境。** 选择镜像源，下载并安装 Ubuntu 24.04、Node.js 和 Pi。安装需要网络和足够的解压空间。
+3. **选择界面风格。** 按引导设置外观，之后也可以在主题设置中调整。
+4. **配置模型。** 点「前往 API 配置」，为所选供应商授权或填写 API 凭据，再选择模型。接入自定义服务时填写协议、Base URL 和模型 ID。
+5. **完成引导。** 阅读用户协议与隐私政策，同意后进入工作区。
+6. **打开项目。** 从侧栏新建或添加工作区，选定项目目录后新建会话。
 
 ## 界面与版式
 
-- **两套界面**：在「主题设置 → 界面风格」里切换 Miuix（默认）与 Material 3 Expressive。
+- **两套界面**：在「主题设置 → 界面风格」里切换 Miuix（默认）与 Material 3 Expressive。Android 7.0 至 10 自动使用精简的 Material 3 Expressive 界面，关闭模糊、弹簧转场与应用内侧滑返回，保留基础动画。流光效果要求 Android 13 或更高版本。
 - **两种设置版式**：分组卡片（默认）与 iOS 式紧凑列表。iOS 版式的设置主页只放跳转，开关与滑杆都在各自二级页。
 - **横屏双栏**：横屏且可用宽度 ≥ 560dp 时（平板或大屏横向），设置页左侧为分组目录、右侧只渲染当前页；工作区侧栏可收起为图标栏。
 - **忽略刘海屏**：主题设置里可开启，横竖屏同时生效。
@@ -59,7 +59,7 @@ CI 构建通道 [GitHub Actions][build]
 
 ## 从源码构建
 
-使用 JDK 21 和 Android SDK，Gradle 由仓库内提供。
+使用 JDK 21、Android SDK Platform 37 和 Build Tools 36.0.0。Gradle Wrapper 随仓库提供。
 
 ```bash
 git clone https://github.com/zhizhu0002/ZhiCode.git
@@ -67,7 +67,9 @@ cd ZhiCode
 ./gradlew :app:assembleDebug
 ```
 
-JVM 测试： `./gradlew :app:testDebugUnitTest`
+Debug APK 位于 `app/build/outputs/apk/debug/ZhiCode-debug.apk`。在 Windows PowerShell 中用 `.\gradlew.bat :app:assembleDebug` 构建。
+
+JVM 测试命令为 `./gradlew :app:testDebugUnitTest`。Pi 会话回归测试还需要 Node.js，CI 使用 Node.js 24。
 
 ## 项目结构
 
