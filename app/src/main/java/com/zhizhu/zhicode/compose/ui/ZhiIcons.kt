@@ -172,6 +172,7 @@ object ZhiIcons {
 
     /** 图片附件：照片。曾经借过 [floatingBall]，那是"悬浮球"，与图片无关。 */
     val image: Painter @Composable get() = vector(ZhiMaterialIcons.Image)
+    val camera: Painter @Composable get() = vector(ZhiMaterialIcons.Camera)
 
     // ── 设置行（彩色圆角块里的白字形） ────────────────────────────────────────
 

@@ -150,6 +150,10 @@ internal object ZhiMaterialIcons {
     /** 上游 `Image`（materialsymbolsrounded / fill1）。 */
     val Image: ImageVector by lazy { material("Image", "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm80-160h400q12 0 18-11t-2-21L586-459q-6-8-16-8t-16 8L450-320l-74-99q-6-8-16-8t-16 8l-80 107q-8 10-2 21t18 11Z") }
 
+    val Camera: ImageVector by lazy {
+        material("Camera", "M160-160q-33 0-56.5-23.5T80-240v-440q0-33 23.5-56.5T160-760h146l60-80h228l60 80h146q33 0 56.5 23.5T880-680v440q0 33-23.5 56.5T800-160H160Zm320-120q75 0 127.5-52.5T660-460q0-75-52.5-127.5T480-640q-75 0-127.5 52.5T300-460q0 75 52.5 127.5T480-280Zm0-70q-46 0-78-32t-32-78q0-46 32-78t78-32q46 0 78 32t32 78q0 46-32 78t-78 32Z")
+    }
+
     /** 上游 `Cloud`（materialsymbolsrounded / fill1）。 */
     val Cloud: ImageVector by lazy { material("Cloud", "M260-160q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H260Z") }
 

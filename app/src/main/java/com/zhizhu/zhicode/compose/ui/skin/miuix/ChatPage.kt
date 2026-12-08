@@ -1,5 +1,7 @@
 package com.zhizhu.zhicode.compose.ui.skin.miuix
 
+import com.zhizhu.zhicode.compose.ui.LocalComposerCamera
+
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -389,8 +391,9 @@ private fun ComposerHost(
         onStop = viewModel::stop,
         onCancelEdit = viewModel::cancelEditMessage,
         onRemoveAttachment = { viewModel.removeAttachment(it.id) },
-        // `+` 菜单的四个动作
+        // `+` 菜单的附件入口
         onAttachFile = viewModel::openAttachPicker,
+        onTakePhoto = LocalComposerCamera.current,
         // `GetMultipleContents` 收 `String`（一个 MIME），`OpenMultipleDocuments`
         // 收 `Array<String>` —— 所以一个取单个元素、一个传整份数组，不是笔误。
         onPickImage = {

@@ -5,6 +5,8 @@
 
 package com.zhizhu.zhicode.compose.ui.skin.m3e
 
+import com.zhizhu.zhicode.compose.ui.LocalComposerCamera
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -340,6 +342,7 @@ private fun M3eComposerHost(
         onCancelEdit = viewModel::cancelEditMessage,
         onRemoveAttachment = { viewModel.removeAttachment(it.id) },
         onAttachFile = viewModel::openAttachPicker,
+        onTakePhoto = LocalComposerCamera.current,
         onPickImage = {
             imageTarget = viewModel.attachmentPickerTarget()
             pickImage.launch(M3eImageMimeTypes.single())

@@ -287,6 +287,7 @@ private fun ZhiCodeScreen(
     CompositionLocalProvider(
         LocalPageFeedback provides pageFeedback,
         LocalActionBusy provides state.inFlight,
+        LocalComposerCamera provides rememberComposerCamera(viewModel),
     ) {
     val navHost: @Composable () -> Unit = {
     NavDisplay(

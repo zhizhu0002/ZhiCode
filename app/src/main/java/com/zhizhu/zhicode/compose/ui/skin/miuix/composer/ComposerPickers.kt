@@ -95,16 +95,18 @@ internal fun AttachMenuPicker(
     onAttachFile: () -> Unit,
     onPickSystemFiles: () -> Unit,
     onPickImage: () -> Unit,
+    onTakePhoto: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val attachFileIcon = ZhiIcons.file
     val photoIcon = ZhiIcons.image
+    val cameraIcon = ZhiIcons.camera
     val systemFileIcon = ZhiIcons.directory
     val items = remember(
-        attachFileIcon, photoIcon, systemFileIcon,
-        onAttachFile, onPickImage, onPickSystemFiles,
+        attachFileIcon, photoIcon, systemFileIcon, cameraIcon,
+        onAttachFile, onPickImage, onPickSystemFiles, onTakePhoto,
     ) {
-        listOf(
+        listOfNotNull(
             ZhiMenuItem(
                 text = "附加项目文件",
                 summary = "浏览项目目录",
@@ -132,6 +134,16 @@ internal fun AttachMenuPicker(
                     onPickImage()
                 },
             ),
+            onTakePhoto?.let { takePhoto ->
+                ZhiMenuItem(
+                    text = "拍照",
+                    icon = cameraIcon,
+                    onClick = {
+                        expanded = false
+                        takePhoto()
+                    },
+                )
+            },
         )
     }
     if (!LocalZhiPageSet.current.isM3e) {

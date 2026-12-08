@@ -793,9 +793,32 @@ class WorkspaceViewModel(
 
     internal fun attachmentPickerTarget() = currentAttachmentDraft()
 
-    internal fun attachImages(uris: List<android.net.Uri>, draft: ComposerAttachmentDrafts.Draft = currentAttachmentDraft()) {
-        if (uris.isEmpty() || draft.discarded) return
-        viewModelScope.launch {
+    private var cameraAttachmentDraft: ComposerAttachmentDrafts.Draft? = null
+
+    internal fun beginCameraAttachment(): String = _state.value.activeSessionId.also { sessionId ->
+        cameraAttachmentDraft = attachmentDrafts.forSession(sessionId)
+    }
+
+    internal fun finishCameraAttachment(file: File, uri: Uri?, sessionId: String) {
+        val draft = cameraAttachmentDraft
+        cameraAttachmentDraft = null
+        if (uri == null) {
+            file.delete()
+            return
+        }
+        attachImages(listOf(uri), draft ?: attachmentDrafts.forSession(sessionId), temporaryPhoto = file)
+    }
+
+    internal fun attachImages(
+        uris: List<Uri>,
+        draft: ComposerAttachmentDrafts.Draft = currentAttachmentDraft(),
+        temporaryPhoto: File? = null,
+    ) {
+        if (uris.isEmpty() || draft.discarded) {
+            temporaryPhoto?.delete()
+            return
+        }
+        val loadJob = viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 uris.map { uri -> AttachmentReader.readImage(getApplication(), uri) }
             }
@@ -851,6 +874,7 @@ class WorkspaceViewModel(
                 }
             }
         }
+        if (temporaryPhoto != null) loadJob.invokeOnCompletion { temporaryPhoto.delete() }
     }
 
     /** 把待发图片编成引擎要的内容块。 */
