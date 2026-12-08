@@ -1,37 +1,75 @@
 ﻿<div align="center">
 
-# ZhiCode
+<img src="docs/readme/hero.svg" alt="ZhiCode · Android 编码工作区" width="100%">
 
-**面向 Android 的编码 Agent 工作区**
+<h1>在 Android 手机上写代码</h1>
 
-在 Android 手机上打开项目，与 Pi 编码 Agent 协作，直接编辑文件并在 Ubuntu 终端运行命令。
+打开项目，让 Pi Agent 读代码、改文件，再进 Ubuntu 终端跑起来。
 
-![Android 7.0+ · arm64-v8a][android-badge]
-![Kotlin][kotlin-badge]
+[![下载 APK][download-badge]][releases]
 [![Android Build][build-badge]][build]
 [![Apache-2.0 License][license-badge]](LICENSE)
-![快速迭代中][status-badge]
 
-[下载 APK][releases] · [快速开始](#快速开始) · [从源码构建](#从源码构建) · [贡献指南](CONTRIBUTING.md)
+Android 7.0+ · `arm64-v8a`
+
+[实机预览](#实机预览) · [工作区](#从项目目录到运行结果) · [平板布局](#平板布局与界面风格) · [快速开始](#快速开始)
 
 </div>
 
-> [!WARNING]
-> **ZhiCode 仍处于快速迭代和实验阶段。** 大部分代码、界面改造和文档由 AI Agent 协作完成，尚未经过充分的人工审查与长期稳定性验证。请在试用前备份重要数据，暂勿用于生产环境。
+## 实机预览
 
+<table>
+  <tr>
+    <th width="33%">附件与拍照</th>
+    <th width="33%">代码编辑</th>
+    <th width="33%">Ubuntu 终端</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="docs/readme/chat.png"><img src="docs/readme/chat.png" width="100%" alt="新会话中的附件菜单，支持项目文件、相册和拍照"></a></td>
+    <td valign="top"><a href="docs/readme/editor.png"><img src="docs/readme/editor.png" width="100%" alt="在 ZhiCode 编辑器中打开演示项目的 Python 文件"></a></td>
+    <td valign="top"><a href="docs/readme/terminal.png"><img src="docs/readme/terminal.png" width="100%" alt="实机 Ubuntu 24.04 终端，运行 Node.js 版本与架构检查"></a></td>
+  </tr>
+</table>
 
-## 核心功能
+可以把项目文件、相册图片或刚拍的照片发给 Agent，也可以直接编辑代码，在 Ubuntu 终端里验证改动。点击图片可看大图。
 
-| 功能 | 能力 |
-| --- | --- |
-| **编码 Agent** | 在项目目录中读写文件、运行命令和跟踪任务。支持流式对话、执行审批、委派子 Agent 并查看其会话 |
-| **对话与附件** | 支持恢复会话和管理待发送消息，可选择文件或相册图片，也可拍照添加附件。每轮回复末尾显示耗时，有用量数据时还会显示平均输出速度（tok/s）和本轮输入与输出的 Token 合计 |
-| **模型接入** | 支持供应商预设与自定义 Base URL，可连接兼容 OpenAI Responses、OpenAI Chat Completions 和 Anthropic Messages 的模型服务 |
-| **终端与编辑器** | 通过 PRoot 运行 Ubuntu 24.04，运行环境包含 Node.js 与 Pi。代码编辑器支持 TextMate 语法高亮 |
-| **工作区管理** | 按项目组织和切换会话，支持 MCP 服务、技能、角色卡与记忆 |
-| **横屏与宽屏** | 横屏且空间足够时，工作区和设置页采用双栏布局 |
-| **界面风格** | 内置 Miuix 与 Material 3 Expressive 两套界面，设置页另有分组卡片与 iOS 式紧凑列表两种版式 |
-| **Android 开发** | 在虚拟化运行时中免安装运行和调试 APK，按需通过 Shizuku 使用 Android shell 权限 |
+## 从项目目录到运行结果
+
+1. **打开项目。** 选定目录，在文件页查看源码，按工作区保存会话。
+2. **交给 Agent。** 让 Pi 定位文件、解释代码或修改实现，按需审批工具操作。
+3. **验证结果。** 在编辑器里检查改动，用 Ubuntu 终端执行构建或测试。
+
+回复过程中可以排队发送后续消息，也能编辑待发内容。回合末尾会显示耗时，有用量数据时还能看到平均输出速度和本轮 Token 消耗。
+
+<p align="center"><a href="docs/readme/project-files.png"><img src="docs/readme/project-files.png" alt="演示工作区的 src、tests、package.json 和 README.md" width="490"></a></p>
+
+## 平板布局与界面风格
+
+### 平板宽屏里，对话和项目文件同屏
+
+在足够宽的横屏上，可以一边和 Agent 对话，一边在右侧翻项目目录，也可以把文件面板换成终端。左侧导航能收起为图标栏，给对话腾出空间。
+
+<a href="docs/readme/tablet-workspace.png"><img src="docs/readme/tablet-workspace.png" alt="平板宽度的 ZhiCode 工作区。左侧是图标栏，中间是新会话，右侧是演示项目文件" width="100%"></a>
+
+*使用 Android 手机实拍，显示尺寸与密度临时调整为约 1200 × 800 dp 的横屏布局。*
+
+### 横过来，目录和详情同时显示
+
+横屏且可用宽度达到 560 dp 时，设置页左侧保留目录，右侧显示当前设置。宽屏工作区也能收起侧栏，给当前内容留出更多空间。
+
+<a href="docs/readme/landscape.png"><img src="docs/readme/landscape.png" alt="横屏实机。左侧是设置目录，右侧是主题设置" width="100%"></a>
+
+### 两套界面，两种设置版式
+
+在主题设置切换 **Miuix** 和 **Material 3 Expressive**，设置主页可选分组卡片或 iOS 式紧凑列表，也可以按需开启「忽略刘海屏」。Android 7.0 至 10 会自动启用精简的 Material 3 Expressive，保留基础动画。流光效果需要 Android 13 或更新版本。
+
+<p align="center"><a href="docs/readme/styles.png"><img src="docs/readme/styles.png" alt="实机界面风格与设置版式选项" width="490"></a></p>
+
+## 模型、工具与 Android 调试
+
+- **接入自定义模型。** 可填写 Base URL，连接兼容 OpenAI Responses、OpenAI Chat Completions 或 Anthropic Messages 的模型服务。
+- **给 Agent 添加工具。** 支持 MCP 服务、技能、角色卡和记忆，也可委派子 Agent 并查看它的会话。
+- **在 Android 上开发。** 代码编辑器支持 TextMate 语法高亮。Ubuntu 终端通过 PRoot 运行，包含 Node.js 与 Pi。可在应用的虚拟化运行时里免安装运行和调试 APK，也可以按需通过 Shizuku 使用 Android shell 权限。
 
 ## 快速开始
 
@@ -42,20 +80,24 @@ ZhiCode 仅构建 `arm64-v8a` APK，要求 Android 7.0（API 24）或更高版�
 
 以下步骤适用于 `main` 分支的构建。正式发行版的功能和引导流程以对应版本为准。
 
-1. **设置系统权限。** 首次启动时按引导授予所需权限，Shizuku 等可选能力按需开启。
-2. **初始化运行环境。** 选择镜像源，下载并安装 Ubuntu 24.04、Node.js 和 Pi。安装需要网络和足够的解压空间。
-3. **选择界面风格。** 按引导设置外观，之后也可以在主题设置中调整。
-4. **配置模型。** 点「前往 API 配置」，为所选供应商授权或填写 API 凭据，再选择模型。接入自定义服务时填写协议、Base URL 和模型 ID。
-5. **完成引导。** 阅读用户协议与隐私政策，同意后进入工作区。
-6. **打开项目。** 从侧栏新建或添加工作区，选定项目目录后新建会话。
+> [!WARNING]
+> **ZhiCode 仍处于快速迭代和实验阶段。** 大部分代码、界面改造和文档由 AI Agent 协作完成，尚未经过充分的人工审查与长期稳定性验证。请在试用前备份重要数据，暂勿用于生产环境。
 
-## 界面与版式
+### 首次启动
 
-- **两套界面**：在「主题设置 → 界面风格」里切换 Miuix（默认）与 Material 3 Expressive。Android 7.0 至 10 自动使用精简的 Material 3 Expressive 界面，关闭模糊、弹簧转场与应用内侧滑返回，保留基础动画。流光效果要求 Android 13 或更高版本。
-- **两种设置版式**：分组卡片（默认）与 iOS 式紧凑列表。iOS 版式的设置主页只放跳转，开关与滑杆都在各自二级页。
-- **横屏双栏**：横屏且可用宽度 ≥ 560dp 时（平板或大屏横向），设置页左侧为分组目录、右侧只渲染当前页；工作区侧栏可收起为图标栏。
-- **忽略刘海屏**：主题设置里可开启，横竖屏同时生效。
+1. **准备运行环境。** 按引导授予所需权限，选择镜像源，安装 Ubuntu 24.04、Node.js 和 Pi。安装需要网络和足够的解压空间，Shizuku 等可选能力按需开启。
+2. **选择界面和模型。** 确定界面风格，再点「前往 API 配置」，为所选供应商授权或填写凭据，选择可用模型。接入自定义服务时填写协议、Base URL 和模型 ID。
+3. **打开项目。** 完成引导后阅读用户协议与隐私政策，同意后从侧栏新建或添加工作区，选定项目目录并新建会话。
 
+<p align="center"><a href="docs/readme/setup.png"><img src="docs/readme/setup.png" alt="首次引导的运行环境步骤。Ubuntu 24.04、Node.js 与 Pi 已就绪" width="620"></a></p>
+
+### 试一条任务
+
+打开项目后，可以用下面这条消息让 Agent 先熟悉目录和构建方式。
+
+```text
+先读项目的 README 和目录结构，告诉我入口和运行测试的命令。这次只查看文件。
+```
 
 ## 从源码构建
 
@@ -103,11 +145,9 @@ ZhiCode 自有代码采用 [Apache-2.0 许可](LICENSE)。分发时请随附 [LI
 - **@lobehub/icons** 提供 GitHub Copilot、GitHub 与 Trae 的供应商矢量品牌图标路径数据。[源码](https://github.com/lobehub/lobe-icons) · [MIT 许可](THIRD-PARTY-LICENSES/lobe-icons-MIT.txt)
 - **dsh-our-free-model** 为 Kilo 公共免费模型目录筛选、强制思考端点兼容及风险警告提供参考（未复制源码）。[源码及 MIT 许可](https://github.com/Ebony-Vinyl/dsh-our-free-model)
 
-[android-badge]: https://img.shields.io/badge/Android-7.0%2B%20%7C%20arm64--v8a-3DDC84?logo=android&logoColor=white
-[kotlin-badge]: https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white
+[download-badge]: https://img.shields.io/badge/下载_APK-3956BB?style=flat-square&logo=android&logoColor=white
 [build-badge]: https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml/badge.svg?branch=main
 [license-badge]: https://img.shields.io/badge/License-Apache--2.0-blue
-[status-badge]: https://img.shields.io/badge/Status-Development-blue
 [build]: https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml
 [releases]: https://github.com/zhizhu0002/ZhiCode/releases
 [issues]: https://github.com/zhizhu0002/ZhiCode/issues/new
