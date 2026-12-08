@@ -57,8 +57,9 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_MAX
 import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
 import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.formatUiScale
-import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
+import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
 import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
@@ -75,12 +76,9 @@ fun M3eThemePage(
     onDismiss: () -> Unit,
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
 ) {
-    val effectiveTheme = theme.copy(
-        pageSetId = LegacyVisualPolicy.effectivePageSetId(theme.pageSetId),
-    )
     M3eSubPageScaffold(
         title = "主题设置",
-        subtitle = ZhiPageSets.byId(effectiveTheme.pageSetId).name,
+        subtitle = LocalZhiPageSet.current.name,
         onBack = onDismiss,
     ) { innerPadding, _ ->
         LazyColumn(
@@ -90,7 +88,7 @@ fun M3eThemePage(
                 bottom = innerPadding.calculateBottomPadding() + 24.dp,
             ),
         ) {
-            m3eThemeSettingsItems(effectiveTheme, onChange)
+            m3eThemeSettingsItems(theme, onChange)
         }
     }
 }
@@ -261,7 +259,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 title = "顶部与底部模糊",
                 summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
                 warn = !shaderSupported,
-                checked = theme.blurEnabled,
+                checked = shaderSupported && theme.blurEnabled,
                 onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
                 enabled = shaderSupported,
                 icon = ZhiIcons.layers,

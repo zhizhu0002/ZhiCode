@@ -90,7 +90,7 @@ private fun WorkspacePager(
     var pagerInitialized by remember { mutableStateOf(false) }
     LaunchedEffect(pagerState, selectedTab) {
         val target = tabs.indexOf(selectedTab).coerceIn(0, tabs.lastIndex)
-        if (!pagerInitialized) {
+        if (!pagerInitialized || LegacyVisualPolicy.usesReducedVisuals()) {
             if (pagerState.currentPage != target) pagerState.scrollToPage(target)
             pagerInitialized = true
         } else if (pagerState.currentPage != target) {

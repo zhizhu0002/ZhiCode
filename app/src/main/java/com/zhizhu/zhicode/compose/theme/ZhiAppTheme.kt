@@ -13,6 +13,7 @@ import com.zhizhu.zhicode.compose.data.ChatFontLoader
 import com.zhizhu.zhicode.compose.data.SystemWallpaperSeed
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ThemeMode
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -26,27 +27,21 @@ import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.skin.miuix.rememberMiuixSkinTokens
-import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 
 @Composable
 fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
-    val effectivePageSetId = LegacyVisualPolicy.effectivePageSetId(theme.pageSetId)
-    val effectiveTheme = remember(theme, effectivePageSetId) {
-        if (effectivePageSetId == theme.pageSetId) theme else theme.copy(pageSetId = effectivePageSetId)
-    }
-    val isDark = ZhiThemeMode.rememberCurrentDark(effectiveTheme.mode)
+    val effectiveTheme = remember(theme) { LegacyVisualPolicy.themeForDisplay(theme) }
+    val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
     // 应用内换主题时状态栏图标要跟着换：onResume 那条路径只在回到前台时补，
     // 期间图标会一直是相反的明暗。
     ZhiThemeMode.ApplySystemBars(isDark)
 
     val context = LocalContext.current
-    val fontFamily = remember(effectiveTheme.appFontPath, ChatFontLoader.stamp(context, effectiveTheme.appFontPath)) {
-        ChatFontLoader.appFontFamily(context, effectiveTheme)
+    val fontFamily = remember(theme.appFontPath, ChatFontLoader.stamp(context, theme.appFontPath)) {
+        ChatFontLoader.appFontFamily(context, theme)
     }
     // 桌面壁纸的种子色只给 Monet 用，不落盘。
-    val systemSeed = remember(effectiveTheme.dynamicColor) {
-        if (effectiveTheme.dynamicColor) SystemWallpaperSeed.read(context) else null
-    }
+    val systemSeed = remember(theme.dynamicColor) { if (theme.dynamicColor) SystemWallpaperSeed.read(context) else null }
 
     CompositionLocalProvider(
         LocalZhiDark provides isDark,

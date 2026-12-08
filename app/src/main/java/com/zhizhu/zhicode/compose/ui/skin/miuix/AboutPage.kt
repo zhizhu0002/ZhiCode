@@ -180,7 +180,7 @@ private fun AboutContent(
 ) {
     val density = LocalDensity.current
 
-    val backdrop = rememberLayerBackdrop()
+    val backdrop = if (enableBlur) rememberLayerBackdrop() else null
 
     /** Hero 那块透明点击层的交互源。 */
     val brandInteraction = remember { MutableInteractionSource() }
@@ -281,7 +281,7 @@ private fun AboutContent(
         dynamicBackground = effectBackground,
         modifier = Modifier.fillMaxSize(),
         // 🔴 背板只登记背景层。挂到包住文字的父节点上会让背板包含自己 → 原生爆栈。
-        bgModifier = Modifier.layerBackdrop(backdrop),
+        bgModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
         isFullSize = true,
         effectBackground = effectBackground,
         alpha = { 1f - scrollProgress() },
@@ -310,7 +310,7 @@ private fun AboutContent(
                         scaleY = 1 - (projectNameProgress * 0.05f)
                     }
                     .then(
-                        if (enableBlur) {
+                        if (backdrop != null) {
                             Modifier.textureBlur(
                                 backdrop = backdrop,
                                 shape = RoundedCornerShape(0.dp),
@@ -390,7 +390,7 @@ private fun AboutContent(
                             bottom = innerPadding.calculateBottomPadding() + 12.dp,
                         ),
                 ) {
-                    AboutGlassCard(enableBlur, backdrop, blendColors) {
+                    AboutGlassCard(backdrop, blendColors) {
                         SettingsReadOnly(title = "版本", valueText = BuildConfig.VERSION_NAME)
                         /* 「有新版本 x.y.z」只在**真检测到**新版本时出现。 */
                         val newer = update.release
@@ -418,7 +418,7 @@ private fun AboutContent(
 
                     Spacer(Modifier.height(12.dp))
 
-                    AboutGlassCard(enableBlur, backdrop, blendColors) {
+                    AboutGlassCard(backdrop, blendColors) {
                         SettingsEntry(
                             title = "开发者",
                             valueText = "zhizhu0002 · xc3",
@@ -441,7 +441,7 @@ private fun AboutContent(
 
                     Spacer(Modifier.height(12.dp))
 
-                    AboutGlassCard(enableBlur, backdrop, blendColors) {
+                    AboutGlassCard(backdrop, blendColors) {
                         SettingsEntry(
                             title = "许可证全文",
                             valueText = "",
@@ -469,8 +469,7 @@ private fun AboutContent(
 /** 磨砂玻璃卡片 —— 照 KSU 的写法 */
 @Composable
 private fun AboutGlassCard(
-    enableBlur: Boolean,
-    backdrop: LayerBackdrop,
+    backdrop: LayerBackdrop?,
     blendColors: List<BlendColorEntry>,
     content: @Composable () -> Unit,
 ) {
@@ -478,7 +477,7 @@ private fun AboutGlassCard(
         modifier = Modifier
             .padding(horizontal = 12.dp)
             .then(
-                if (enableBlur) {
+                if (backdrop != null) {
                     Modifier.textureBlur(
                         backdrop = backdrop,
                         // 与卡体**同源**：`Card` 不传 `cornerRadius` 时用的就是
@@ -495,7 +494,7 @@ private fun AboutGlassCard(
         // 别的页面（第三方开源项目 / 隐私政策）都对齐它。
         cornerRadius = CardDefaults.CornerRadius,
         colors = CardDefaults.defaultColors(
-            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
+            if (backdrop != null) Color.Transparent else colorScheme.surfaceContainer,
             Color.Transparent,
         ),
     ) {

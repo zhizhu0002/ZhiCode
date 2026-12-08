@@ -92,7 +92,9 @@ import com.zhizhu.zhicode.compose.ui.settings.LocalSplitPaneSettings
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.legacyPageFade
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -120,23 +122,28 @@ internal fun M3ePageStack(
     content: @Composable (M3ePage) -> Unit,
 ) {
     val motion = MaterialTheme.motionScheme
+    val reducedVisuals = LegacyVisualPolicy.usesReducedVisuals()
     AnimatedContent(
         targetState = page,
         transitionSpec = {
-            val advancing = targetState.depth >= initialState.depth
-            val inSpec = motion.defaultSpatialSpec<IntOffset>()
-            val outSpec = motion.defaultSpatialSpec<IntOffset>()
-            val enter = if (advancing) {
-                slideInHorizontally(inSpec) { width -> width }
+            if (reducedVisuals) {
+                legacyPageFade()
             } else {
-                slideInHorizontally(inSpec) { width -> -width / 2 }
+                val advancing = targetState.depth >= initialState.depth
+                val inSpec = motion.defaultSpatialSpec<IntOffset>()
+                val outSpec = motion.defaultSpatialSpec<IntOffset>()
+                val enter = if (advancing) {
+                    slideInHorizontally(inSpec) { width -> width }
+                } else {
+                    slideInHorizontally(inSpec) { width -> -width / 2 }
+                }
+                val exit = if (advancing) {
+                    slideOutHorizontally(outSpec) { width -> -width / 2 }
+                } else {
+                    slideOutHorizontally(outSpec) { width -> width }
+                }
+                enter togetherWith exit
             }
-            val exit = if (advancing) {
-                slideOutHorizontally(outSpec) { width -> -width / 2 }
-            } else {
-                slideOutHorizontally(outSpec) { width -> width }
-            }
-            enter togetherWith exit
         },
         label = "m3ePageStack",
     ) { shown -> content(shown) }

@@ -67,9 +67,9 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
 import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.theme.presetById
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
-import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.expandIn
 import com.zhizhu.zhicode.compose.ui.expandOut
 import com.zhizhu.zhicode.compose.ui.skinMotion
@@ -249,7 +249,7 @@ internal fun LazyListScope.miuixThemeSettingsItems(
         SettingsGroup("效果") {
             val shaderSupported = LegacyVisualPolicy.shaderEffectsEnabled()
             SettingsToggle(
-                title = "顶部与底部模糊", checked = theme.blurEnabled,
+                title = "顶部与底部模糊", checked = shaderSupported && theme.blurEnabled,
                 onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
                 summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
                 warn = !shaderSupported,

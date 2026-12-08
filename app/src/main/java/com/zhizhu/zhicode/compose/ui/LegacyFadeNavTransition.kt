@@ -1,33 +1,31 @@
 package com.zhizhu.zhicode.compose.ui
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.nav.transition.NavTransition
-import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
-import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 
+private const val LEGACY_PAGE_FADE_MILLIS = 180
+
 internal object LegacyFadeNavTransition {
-    private val motion = NavMotion(
-        NavSettleSpec.Tween(180, FastOutSlowInEasing),
-        NavSettleSpec.Tween(150, FastOutSlowInEasing),
-        NavSettleSpec.Tween(180, FastOutSlowInEasing),
-    )
+    private val fade = NavSettleSpec.Tween(LEGACY_PAGE_FADE_MILLIS, FastOutSlowInEasing)
 
-    private fun applyFade(scope: GraphicsLayerScope, transition: NavTransitionScope) {
-        scope.alpha = 1f - (-transition.relativeDepth).coerceIn(0f, 1f)
+    val transition = navGraphicsTransition(
+        dismissDirection = NavSwipeDirection.None,
+        motion = NavMotion(commit = fade, cancel = fade, programmatic = fade),
+        scrim = { 0f },
+    ) { scope ->
+        alpha = 1f + scope.relativeDepth.coerceIn(-1f, 0f)
     }
-
-    private fun branch(): NavTransition = navGraphicsTransition(
-        1f,
-        NavSwipeDirection.None,
-        motion,
-        { 0f },
-        ::applyFade,
-    )
-
-    val transition: NavTransition = navDirectionalTransition(branch(), branch(), branch())
 }
+
+internal fun legacyPageFade(): ContentTransform = ContentTransform(
+    targetContentEnter = fadeIn(tween(LEGACY_PAGE_FADE_MILLIS)),
+    initialContentExit = fadeOut(tween(LEGACY_PAGE_FADE_MILLIS)),
+    sizeTransform = null,
+)

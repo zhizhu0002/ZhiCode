@@ -1,23 +1,24 @@
 package com.zhizhu.zhicode.compose.ui
 
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
+import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 
 internal object LegacyVisualPolicy {
-    const val FALLBACK_MAX_API = Build.VERSION_CODES.Q
-
     fun usesReducedVisuals(apiLevel: Int = Build.VERSION.SDK_INT): Boolean =
-        apiLevel <= FALLBACK_MAX_API
+        apiLevel <= Build.VERSION_CODES.Q
 
-    fun effectivePageSetId(
-        preferredPageSetId: String,
-        apiLevel: Int = Build.VERSION.SDK_INT,
-    ): String = if (usesReducedVisuals(apiLevel)) M3E_PAGE_SET_ID else preferredPageSetId
+    fun themeForDisplay(theme: ThemeSettings, apiLevel: Int = Build.VERSION.SDK_INT): ThemeSettings =
+        if (usesReducedVisuals(apiLevel) && theme.pageSetId != M3E_PAGE_SET_ID) {
+            theme.copy(pageSetId = M3E_PAGE_SET_ID)
+        } else {
+            theme
+        }
 
-    fun shaderEffectsEnabled(apiLevel: Int = Build.VERSION.SDK_INT): Boolean =
-        !usesReducedVisuals(apiLevel) && isRuntimeShaderSupported()
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    fun shaderEffectsEnabled(): Boolean = shaderEffectsEnabled(Build.VERSION.SDK_INT)
 
-    fun canUseShaderEffects(apiLevel: Int, runtimeShaderSupported: Boolean): Boolean =
-        !usesReducedVisuals(apiLevel) && runtimeShaderSupported
+    fun shaderEffectsEnabled(apiLevel: Int): Boolean =
+        apiLevel >= Build.VERSION_CODES.TIRAMISU && !usesReducedVisuals(apiLevel)
 }
