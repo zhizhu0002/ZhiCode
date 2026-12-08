@@ -246,15 +246,16 @@ private fun ZhiCodeScreen(
     // ---- 正交效果层（圆角裁剪 + 调暗）与手势返回方向 
     val navCornerRadius = rememberNavSystemCornerRadius()
     val navBackdrop = ZhiColors.backdrop()
-    val navEffects = remember(navCornerRadius, navBackdrop) {
-        NavDisplayEffects(
+    val reducedVisuals = LegacyVisualPolicy.usesReducedVisuals()
+    val navEffects = remember(navCornerRadius, navBackdrop, reducedVisuals) {
+        if (reducedVisuals) NavDisplayEffects.None else NavDisplayEffects(
             cornerClipRadius = navCornerRadius,
             dimAmount = 0.5f,
             backdropColor = navBackdrop,
         )
     }
     // 滑动关闭是 **opt-in**（Miuix 默认全关）。
-    val swipeBack: NavSwipeDirection? = if (state.themeSettings.edgeSwipeBack) {
+    val swipeBack: NavSwipeDirection? = if (!reducedVisuals && state.themeSettings.edgeSwipeBack) {
         when (LocalLayoutDirection.current) {
             LayoutDirection.Rtl -> NavSwipeDirection.RightToLeft
             else -> NavSwipeDirection.LeftToRight
@@ -291,10 +292,10 @@ private fun ZhiCodeScreen(
     NavDisplay(
         backStack = displayStack,
         modifier = Modifier.fillMaxSize(),
-        transition = if (LocalZhiPageSet.current.id == com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID) {
-            M3eNavTransition.transition
-        } else {
-            NavTransitions.MiuixDefault
+        transition = when {
+            reducedVisuals -> LegacyFadeNavTransition.transition
+            LocalZhiPageSet.current.isM3e -> M3eNavTransition.transition
+            else -> NavTransitions.MiuixDefault
         },
         effects = navEffects,
         onBack = {

@@ -57,12 +57,13 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_MAX
 import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
 import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.formatUiScale
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
 import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ThemePreviewPhone
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import kotlin.math.roundToInt
@@ -77,7 +78,7 @@ fun M3eThemePage(
 ) {
     M3eSubPageScaffold(
         title = "主题设置",
-        subtitle = ZhiPageSets.byId(theme.pageSetId).name,
+        subtitle = LocalZhiPageSet.current.name,
         onBack = onDismiss,
     ) { innerPadding, _ ->
         LazyColumn(
@@ -98,7 +99,8 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
     forOobe: Boolean = false,
 ) {
-    if (forOobe) pageSetItem(theme, onChange, showHeading = false)
+    val canChoosePageSet = !LegacyVisualPolicy.usesReducedVisuals()
+    if (forOobe && canChoosePageSet) pageSetItem(theme, onChange, showHeading = false)
     item(key = "preview") {
         Spacer(Modifier.height(16.dp))
         ThemePreviewPhone(
@@ -108,7 +110,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
         Spacer(Modifier.height(20.dp))
     }
 
-    if (!forOobe) pageSetItem(theme, onChange, showHeading = true)
+    if (!forOobe && canChoosePageSet) pageSetItem(theme, onChange, showHeading = true)
 
     item(key = "mode") {
         M3eSectionHeader("明暗外观")
@@ -249,7 +251,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
 
     item(key = "effects") {
         M3eSectionHeader("效果与缩放")
-        val shaderSupported = isRuntimeShaderSupported()
+        val shaderSupported = LegacyVisualPolicy.shaderEffectsEnabled()
         M3eSegmentedColumn {
             M3eSwitchRow(
                 index = 0,
@@ -257,7 +259,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 title = "顶部与底部模糊",
                 summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
                 warn = !shaderSupported,
-                checked = theme.blurEnabled,
+                checked = shaderSupported && theme.blurEnabled,
                 onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
                 enabled = shaderSupported,
                 icon = ZhiIcons.layers,

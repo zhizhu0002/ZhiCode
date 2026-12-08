@@ -73,7 +73,7 @@ internal fun StartupAnimation(
     val failed = phase == StartupPhase.Failed || phase == StartupPhase.OobeFailed
     val context = LocalContext.current
     val shader = remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (LegacyVisualPolicy.shaderEffectsEnabled()) {
             runCatching { FlowRevealShader(context) }
                 .onFailure { Log.w("ZhiStartup", "FlowReveal shader unavailable", it) }
                 .getOrNull()

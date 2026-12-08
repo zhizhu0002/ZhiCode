@@ -19,9 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import top.yukonga.miuix.kmp.shader.asBrush
 import top.yukonga.miuix.kmp.shader.RuntimeShader
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 
 internal class InteractiveHighlight(
     private val animationScope: CoroutineScope,
@@ -38,7 +38,7 @@ internal class InteractiveHighlight(
     // Smoothstep press spot; without runtime shader support, falls back to a radialGradient
     // approximation (linear instead of S-curve falloff — barely distinguishable).
     private val spotShader: RuntimeShader? =
-        if (isRuntimeShaderSupported()) RuntimeShader(SPOT_SHADER) else null
+        if (LegacyVisualPolicy.shaderEffectsEnabled()) RuntimeShader(SPOT_SHADER) else null
 
     val modifier: Modifier = Modifier.drawWithContent {
         val progress = pressProgressAnimation.value

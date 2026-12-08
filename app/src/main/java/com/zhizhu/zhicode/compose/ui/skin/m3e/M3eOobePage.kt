@@ -71,7 +71,9 @@ import com.zhizhu.zhicode.compose.runtime.OobePermissions
 import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.runtime.oobeNextEnabled
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
+import com.zhizhu.zhicode.compose.ui.legacyPageFade
 import com.zhizhu.zhicode.shizuku.ShizukuBridge
 import rikka.shizuku.Shizuku
 
@@ -86,6 +88,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
     var mirrorDialogOpen by remember { mutableStateOf(false) }
     val perms = state.oobePermissions
     val step = state.oobeStep
+    val reducedVisuals = LegacyVisualPolicy.usesReducedVisuals()
     val hasApi = state.profileName != "未配置" && state.modelLabel != "未设置"
     LaunchedEffect(state.runtimeInstalling) {
         if (state.runtimeInstalling) mirrorDialogOpen = false
@@ -166,7 +169,11 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
             AnimatedContent(
                 targetState = step,
                 transitionSpec = {
-                    fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
+                    if (reducedVisuals) {
+                        legacyPageFade()
+                    } else {
+                        fadeIn().togetherWith(fadeOut()).using(SizeTransform(clip = false))
+                    }
                 },
                 label = "m3eOobeBottomBar",
             ) { activeStep ->
@@ -236,6 +243,14 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
             }
         },
     ) { padding ->
+        val stepColors = if (reducedVisuals) {
+            SegmentedButtonDefaults.colors(
+                inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                disabledInactiveContainerColor = MaterialTheme.colorScheme.surface,
+            )
+        } else {
+            SegmentedButtonDefaults.colors()
+        }
         Column(Modifier.fillMaxSize().padding(padding)) {
             SingleChoiceSegmentedButtonRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -246,6 +261,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                         onClick = { viewModel.selectPreviousOobeStep(item) },
                         enabled = item.index <= step.index && !state.runtimeInstalling,
                         shape = SegmentedButtonDefaults.itemShape(index, OobeStep.entries.size),
+                        colors = stepColors,
                         icon = {},
                         label = { Text(item.title, maxLines = 1) },
                     )
@@ -255,10 +271,14 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                 targetState = step,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    val forward = targetState.index >= initialState.index
-                    (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn())
-                        .togetherWith(slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
-                        .using(SizeTransform(clip = false))
+                    if (reducedVisuals) {
+                        legacyPageFade()
+                    } else {
+                        val forward = targetState.index >= initialState.index
+                        (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn())
+                            .togetherWith(slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+                            .using(SizeTransform(clip = false))
+                    }
                 },
                 label = "m3eOobeStep",
             ) { activeStep ->

@@ -67,6 +67,7 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_MIN
 import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.theme.presetById
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.expandIn
@@ -91,7 +92,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -151,7 +151,7 @@ internal fun LazyListScope.miuixThemeSettingsItems(
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
     forOobe: Boolean = false,
 ) {
-    if (forOobe) pageSetItem(theme, onChange, showHeading = false)
+    if (forOobe && !LegacyVisualPolicy.usesReducedVisuals()) pageSetItem(theme, onChange, showHeading = false)
     item(key = "preview") {
         Spacer(Modifier.height(32.dp))
         ThemePreviewPhone(theme = theme, modifier = Modifier.padding(horizontal = 12.dp))
@@ -247,9 +247,9 @@ internal fun LazyListScope.miuixThemeSettingsItems(
     }
     item(key = "effects") {
         SettingsGroup("效果") {
-            val shaderSupported = isRuntimeShaderSupported()
+            val shaderSupported = LegacyVisualPolicy.shaderEffectsEnabled()
             SettingsToggle(
-                title = "顶部与底部模糊", checked = theme.blurEnabled,
+                title = "顶部与底部模糊", checked = shaderSupported && theme.blurEnabled,
                 onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
                 summary = if (shaderSupported) "为导航栏和悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
                 warn = !shaderSupported,
@@ -264,7 +264,7 @@ internal fun LazyListScope.miuixThemeSettingsItems(
             /* 「预测性返回手势」开关已删除，理由见 ThemeStore 类头注释。 */
         }
     }
-    if (!forOobe) pageSetItem(theme, onChange, showHeading = true)
+    if (!forOobe && !LegacyVisualPolicy.usesReducedVisuals()) pageSetItem(theme, onChange, showHeading = true)
     item(key = "scale") {
         SettingsGroup("界面缩放") {
             SettingsSliderRow(

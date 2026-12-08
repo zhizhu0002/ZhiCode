@@ -13,6 +13,7 @@ import com.zhizhu.zhicode.compose.data.ChatFontLoader
 import com.zhizhu.zhicode.compose.data.SystemWallpaperSeed
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.model.ThemeMode
+import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -29,6 +30,7 @@ import com.zhizhu.zhicode.compose.ui.skin.miuix.rememberMiuixSkinTokens
 
 @Composable
 fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
+    val effectiveTheme = remember(theme) { LegacyVisualPolicy.themeForDisplay(theme) }
     val isDark = ZhiThemeMode.rememberCurrentDark(theme.mode)
     // 应用内换主题时状态栏图标要跟着换：onResume 那条路径只在回到前台时补，
     // 期间图标会一直是相反的明暗。
@@ -43,20 +45,20 @@ fun ZhiAppTheme(theme: ThemeSettings, content: @Composable () -> Unit) {
 
     CompositionLocalProvider(
         LocalZhiDark provides isDark,
-        LocalThemeSettings provides theme,
+        LocalThemeSettings provides effectiveTheme,
         // 界面缩放：只改密度，不改布局代码。`fontScale` 必须原样带过去 ——
         // 否则用户系统的「字体大小」设置会在应用里失效。
         LocalDensity provides scaledDensity(theme.uiScale),
     ) {
         MiuixTheme(
-            colors = rememberZhiColors(theme, isDark, systemSeed),
+            colors = rememberZhiColors(effectiveTheme, isDark, systemSeed),
             textStyles = remember(fontFamily) { zhiTextStyles(fontFamily) },
         ) {
-            CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(theme.pageSetId)) {
+            CompositionLocalProvider(LocalZhiPageSet provides ZhiPageSets.byId(effectiveTheme.pageSetId)) {
                 CompositionLocalProvider(
                     LocalSkinTokens provides rememberMiuixSkinTokens(),
                 ) {
-                    ZhiMaterial3ExpressiveTheme(theme = theme, fontFamily = fontFamily, content = content)
+                    ZhiMaterial3ExpressiveTheme(theme = effectiveTheme, fontFamily = fontFamily, content = content)
                 }
             }
         }
