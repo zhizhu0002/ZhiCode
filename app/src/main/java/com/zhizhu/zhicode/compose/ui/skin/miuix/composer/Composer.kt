@@ -135,6 +135,7 @@ fun Composer(
     onPickImage: () -> Unit,
     /** 走**系统文件管理器**（SAF）挑文件附加，可多选。 */
     onPickSystemFiles: () -> Unit,
+    onTakePhoto: (() -> Unit)? = null,
     /** 取某个待发附件的图片（输入器里的缩略图）。 */
     onAttachmentImage: (String) -> ChatImage?,
     // ---- 页脚三个下拉 ----
@@ -464,6 +465,7 @@ fun Composer(
                     onAttachFile = onAttachFile,
                     onPickSystemFiles = onPickSystemFiles,
                     onPickImage = onPickImage,
+                    onTakePhoto = onTakePhoto,
                 )
 
                 PermissionModePicker(mode = state.permissionMode, onSelect = onPermissionSelected)

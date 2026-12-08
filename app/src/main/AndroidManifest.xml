@@ -208,6 +208,16 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <provider
+            android:name="com.zhizhu.zhicode.compose.ui.ComposerCameraFileProvider"
+            android:authorities="${applicationId}.composer-camera"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/composer_camera_paths" />
+        </provider>
+
         <!--
           Shizuku（https://github.com/RikkaApps/Shizuku）的授权通道。
 

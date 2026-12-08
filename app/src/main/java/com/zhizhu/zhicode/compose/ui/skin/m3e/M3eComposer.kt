@@ -147,6 +147,7 @@ internal fun M3eComposer(
     onAttachFile: () -> Unit,
     onPickImage: () -> Unit,
     onPickSystemFiles: () -> Unit,
+    onTakePhoto: (() -> Unit)?,
     onAttachmentImage: (String) -> ChatImage?,
     onPermissionSelected: (PermissionMode) -> Unit,
     onModelThinkingChip: () -> Unit,
@@ -426,14 +427,15 @@ internal fun M3eComposer(
                 ) {
                     val attachFileIcon = ZhiIcons.file
                     val photoIcon = ZhiIcons.image
+                    val cameraIcon = ZhiIcons.camera
                     // 「从系统文件管理器选」用**打开的文件夹**（`directory`）
                     val systemFileIcon = ZhiIcons.directory
                     M3eAttachMenu(
                         items = remember(
-                            attachFileIcon, photoIcon, systemFileIcon,
-                            onAttachFile, onPickImage, onPickSystemFiles,
+                            attachFileIcon, photoIcon, systemFileIcon, cameraIcon,
+                            onAttachFile, onPickImage, onPickSystemFiles, onTakePhoto,
                         ) {
-                            listOf(
+                            listOfNotNull(
                                 ZhiMenuItem(
                                     text = "附加项目文件",
                                     summary = "浏览项目目录",
@@ -452,6 +454,7 @@ internal fun M3eComposer(
                                     icon = photoIcon,
                                     onClick = onPickImage,
                                 ),
+                                onTakePhoto?.let { ZhiMenuItem(text = "拍照", icon = cameraIcon, onClick = it) },
                             )
                         },
                     )
