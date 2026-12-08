@@ -4,6 +4,7 @@ import com.zhizhu.zhicode.compose.engine.ToolText
 import com.zhizhu.zhicode.compose.model.ChatBlock
 import com.zhizhu.zhicode.compose.model.ChatKind
 import com.zhizhu.zhicode.compose.model.ToolKind
+import com.zhizhu.zhicode.compose.ui.core.formatTurnMetrics
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -12,6 +13,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PiSessionAndToolTextTest {
+    @Test
+    fun `restores each turn footer and leaves old timing intact`() {
+        val rows = listOf(
+            """{"type":"message","seq":1,"role":"assistant","content":[{"type":"text","text":"历史回复"}]}""",
+            """{"type":"turn_elapsed","seq":2,"payload":{"elapsed_ms":1000}}""",
+            """{"type":"message","seq":3,"role":"user","content":[{"type":"text","text":"继续"}]}""",
+            """{"type":"message","seq":4,"role":"assistant","content":[{"type":"text","text":"新回复"}]}""",
+            """{"type":"turn_elapsed","seq":5,"payload":{"elapsed_ms":2000,"input_tokens":1200,"output_tokens":50}}""",
+            """{"type":"message","seq":6,"role":"user","content":[{"type":"text","text":"再试一次"}]}""",
+            """{"type":"turn_elapsed","seq":7,"payload":{"elapsed_ms":3000,"input_tokens":2000}}""",
+        ).map(::JSONObject)
+
+        val footers = SessionReader.transcriptOf("session", rows)
+            .filter { it.kind == ChatKind.ASSISTANT }
+            .map(::formatTurnMetrics)
+
+        assertEquals(listOf("1.0s", "2.0s · 平均 25.0 tok/s · 1,250 tokens"), footers)
+    }
+
     @Test
     fun `restores confirmed changes and drops predictions from finished tools`() {
         val use = JSONObject(

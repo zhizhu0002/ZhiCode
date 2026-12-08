@@ -110,7 +110,7 @@ internal class PiRpcBackend(
         fun onUsage(inputTokens: Long, outputTokens: Long)
         fun onContextStats(stats: ContextStats) {}
         fun onStatus(status: String)
-        fun onTurnComplete(stopReason: String)
+        fun onTurnComplete(stopReason: String, elapsedMs: Long = -1L, inputTokens: Long = 0L, outputTokens: Long = 0L)
         fun onError(message: String, error: Throwable?)
         fun onCommandsChanged(commands: List<PiSlashCommandMeta>) {}
         fun onSubagentUpdate(sessionId: String, activity: SubagentActivity) {}
@@ -200,6 +200,8 @@ internal class PiRpcBackend(
 
     @Volatile
     private var turnStartedAtElapsedMs: Long = 0L
+    private var turnInputTokens = 0L
+    private var turnOutputTokens = 0L
 
     @Volatile
     private var lastAssistantDurationMs: Long = -1L
@@ -323,6 +325,8 @@ internal class PiRpcBackend(
 
         modelOutcome.reset()
         lastAssistantDurationMs = -1L
+        turnInputTokens = 0L
+        turnOutputTokens = 0L
         turnStartedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
         clearPendingAssistant()
         val turn = synchronized(hostToolCalls) { ++hostTurn }
@@ -403,9 +407,11 @@ internal class PiRpcBackend(
         val awaitingSettlement = waitForTurnEnd && synchronized(hostToolCalls) {
             process?.isAlive == true && hostToolCalls.cancelledProcess === process
         }
-        if (!awaitingSettlement) busyFlag.set(false)
-        turnStartedAtElapsedMs = 0L
-        lastAssistantDurationMs = -1L
+        if (!awaitingSettlement) {
+            turnStartedAtElapsedMs = 0L
+            lastAssistantDurationMs = -1L
+            busyFlag.set(false)
+        }
         activeToolStartMs.clear()
         thinkingStartMsByIndex.clear()
         finishedThinkingElapsedByIndex.clear()
@@ -1226,6 +1232,8 @@ internal class PiRpcBackend(
                 usage.optLong("cacheRead", 0L) +
                 usage.optLong("cacheWrite", 0L)
             val output = usage.optLong("output", 0L)
+            turnInputTokens += totalInput.coerceAtLeast(0L)
+            turnOutputTokens += output.coerceAtLeast(0L)
             val totalTokens = resolveContextUsageTokens(usage, totalInput, output)
             if (totalTokens > 0L) {
                 lastMeasuredContextTokens = totalTokens
@@ -1567,7 +1575,6 @@ internal class PiRpcBackend(
         val failure = modelOutcome.settled(aborted)
         hostToolCalls.settleTurn(source)
         cancelPendingUiInputs()
-        busyFlag.set(false)
         val elapsed = when {
             turnStartedAtElapsedMs > 0L -> maxOf(1L, android.os.SystemClock.elapsedRealtime() - turnStartedAtElapsedMs)
             lastAssistantDurationMs > 0L -> lastAssistantDurationMs
@@ -1575,13 +1582,15 @@ internal class PiRpcBackend(
         }
         turnStartedAtElapsedMs = 0L
         lastAssistantDurationMs = -1L
-        val settledStore = sessionStore
+        val inputTokens = turnInputTokens
+        val outputTokens = turnOutputTokens
+        turnInputTokens = 0L
+        turnOutputTokens = 0L
         persistOnStore { store ->
-            if (elapsed > 0L) {
-                store.appendEvent("turn_elapsed", JSONObject().put("elapsed_ms", elapsed))
-            }
+            store.appendTurnElapsed(elapsed, inputTokens, outputTokens)
             store.flush()
         }
+        busyFlag.set(false)
         runCatching {
             sendCommandAsync(JSONObject().put("type", "get_state")).thenAccept { resp ->
                 val sf = resp.optJSONObject("data")?.optString("sessionFile", "") ?: ""
@@ -1591,7 +1600,7 @@ internal class PiRpcBackend(
         if (failure != null) {
             sink.onError(failure, null)
         } else {
-            sink.onTurnComplete(if (aborted) "aborted" else "end_turn")
+            sink.onTurnComplete(if (aborted) "aborted" else "end_turn", elapsed, inputTokens, outputTokens)
         }
     }
 

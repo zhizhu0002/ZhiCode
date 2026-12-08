@@ -152,7 +152,7 @@ interface EngineEvents {
     fun onEngineContextStats(stats: ContextStats) {}
     fun onEngineAutoCompactionCompleted(summary: String, tokensBefore: Int, tokensAfter: Int) {}
     fun onEngineStatus(status: String)
-    fun onEngineTurnComplete(stopReason: String)
+    fun onEngineTurnComplete(stopReason: String, elapsedMs: Long, inputTokens: Long, outputTokens: Long)
     fun onEngineError(message: String, error: Throwable?)
     fun onEnginePiCommandsChanged(commands: List<SlashCommand>) {}
 }
@@ -441,8 +441,8 @@ internal class ZhiEngineController(
             this@ZhiEngineController.onStatus(status)
         }
 
-        override fun onTurnComplete(stopReason: String) {
-            this@ZhiEngineController.onTurnComplete(stopReason)
+        override fun onTurnComplete(stopReason: String, elapsedMs: Long, inputTokens: Long, outputTokens: Long) {
+            this@ZhiEngineController.onTurnComplete(stopReason, elapsedMs, inputTokens, outputTokens)
         }
 
         override fun onError(message: String, error: Throwable?) {
@@ -1217,12 +1217,14 @@ internal class ZhiEngineController(
         onMainForGeneration(gen) { events.onEngineStatus(status ?: "") }
     }
 
-    override fun onTurnComplete(stopReason: String?) {
+    override fun onTurnComplete(stopReason: String?) = onTurnComplete(stopReason, -1L, 0L, 0L)
+
+    override fun onTurnComplete(stopReason: String?, elapsedMs: Long, inputTokens: Long, outputTokens: Long) {
         val gen = generation
         onMainForGeneration(gen) {
             flushDeltasNow()
             flushToolProgressNow()
-            events.onEngineTurnComplete(stopReason ?: "end_turn")
+            events.onEngineTurnComplete(stopReason ?: "end_turn", elapsedMs, inputTokens, outputTokens)
         }
     }
 

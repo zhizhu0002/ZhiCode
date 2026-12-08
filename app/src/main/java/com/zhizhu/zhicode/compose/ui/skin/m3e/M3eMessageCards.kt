@@ -79,7 +79,7 @@ import com.zhizhu.zhicode.compose.ui.ZhiMarkdown
 import com.zhizhu.zhicode.compose.ui.core.MaxInitialMarkdownChars
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
-import com.zhizhu.zhicode.compose.ui.core.formatElapsed
+import com.zhizhu.zhicode.compose.ui.core.formatTurnMetrics
 import com.zhizhu.zhicode.compose.ui.core.hasDetails
 import com.zhizhu.zhicode.compose.ui.core.toolOutputSections
 import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
@@ -407,16 +407,16 @@ internal fun M3eAssistantCard(
                         .graphicsLayer { alpha = cursorAlpha.value },
                 )
             }
-            // 元信息行：耗时 · 改动文件。
-            val hasMeta = !item.streaming && (item.elapsedMs >= 0 || item.editedFiles.isNotEmpty())
+            val metrics = remember(item) { formatTurnMetrics(item) }
+            val hasMeta = !item.streaming && (metrics.isNotEmpty() || item.editedFiles.isNotEmpty())
             if (hasMeta) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (item.elapsedMs >= 0) {
+                    if (metrics.isNotEmpty()) {
                         Text(
-                            text = formatElapsed(item.elapsedMs),
+                            text = metrics,
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
@@ -424,7 +424,7 @@ internal fun M3eAssistantCard(
                     }
                     if (item.editedFiles.isNotEmpty()) {
                         Text(
-                            text = if (item.elapsedMs >= 0) " · " else "",
+                            text = if (metrics.isNotEmpty()) " · " else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant,
                         )

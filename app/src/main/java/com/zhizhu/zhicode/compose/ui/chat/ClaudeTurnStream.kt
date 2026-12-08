@@ -85,6 +85,7 @@ import com.zhizhu.zhicode.compose.ui.core.OutputLines
 import com.zhizhu.zhicode.compose.ui.core.ToolStatusRegion
 import com.zhizhu.zhicode.compose.ui.core.compactToolSummary
 import com.zhizhu.zhicode.compose.ui.core.formatElapsed
+import com.zhizhu.zhicode.compose.ui.core.formatTurnMetrics
 import com.zhizhu.zhicode.compose.ui.core.hasDetails
 import com.zhizhu.zhicode.compose.ui.core.toolOutputSections
 import com.zhizhu.zhicode.compose.ui.core.liveOutputPreview
@@ -724,16 +725,17 @@ private fun ClaudeToolGroupRow(
 @Composable
 private fun ClaudeTurnFooter(members: List<ChatItem>) {
     val tokens = LocalSkinTokens.current
-    val elapsedMs = remember(members) {
-        members.lastOrNull { it.elapsedMs >= 0L }?.elapsedMs ?: -1L
+    val metrics = remember(members) {
+        members.lastOrNull { it.elapsedMs >= 0L || it.turnInputTokens > 0L || it.turnOutputTokens > 0L }
+            ?.let(::formatTurnMetrics).orEmpty()
     }
     val editedFiles = remember(members) {
         members.flatMap { it.editedFiles }.distinct()
     }
-    if (elapsedMs < 0L && editedFiles.isEmpty()) return
+    if (metrics.isEmpty() && editedFiles.isEmpty()) return
 
     val text = buildString {
-        if (elapsedMs >= 0L) append(formatElapsed(elapsedMs))
+        append(metrics)
         if (editedFiles.isNotEmpty()) {
             if (isNotEmpty()) append(" · ")
             append("已修改 ").append(editedFiles.joinToString(", "))

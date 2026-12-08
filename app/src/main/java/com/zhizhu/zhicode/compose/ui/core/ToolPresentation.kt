@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.zhizhu.zhicode.compose.engine.ToolText
+import com.zhizhu.zhicode.compose.model.ChatItem
 import com.zhizhu.zhicode.compose.model.ErrorSummary
 import com.zhizhu.zhicode.compose.model.LiveOutput
 import com.zhizhu.zhicode.compose.model.TaskState
@@ -161,5 +162,18 @@ internal fun formatElapsed(ms: Long): String = when {
         val m = totalSeconds / 60
         val s = totalSeconds % 60
         "${m}m ${s}s"
+    }
+}
+
+internal fun formatTurnMetrics(item: ChatItem): String = buildString {
+    if (item.elapsedMs >= 0L) append(formatElapsed(item.elapsedMs))
+    val totalTokens = item.turnInputTokens + item.turnOutputTokens
+    if (totalTokens > 0L) {
+        if (item.elapsedMs > 0L) {
+            val speed = item.turnOutputTokens * 1000.0 / item.elapsedMs
+            append(String.format(java.util.Locale.US, " · 平均 %.1f tok/s", speed))
+        }
+        if (isNotEmpty()) append(" · ")
+        append(String.format(java.util.Locale.US, "%,d tokens", totalTokens))
     }
 }
