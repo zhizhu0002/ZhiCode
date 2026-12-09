@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.snapshotFlow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -51,10 +46,12 @@ import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.PermissionMode
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
+import com.zhizhu.zhicode.compose.ui.chat.ChatDockVisibility
 import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitor
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitorInset
+import com.zhizhu.zhicode.compose.ui.chat.rememberChatDockAlignment
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.AgentProgressCard
 import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.ChatList
 import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.Composer
@@ -67,7 +64,6 @@ import com.zhizhu.zhicode.compose.ui.centerLandscapeComposer
 import com.zhizhu.zhicode.compose.ui.MessageBar
 import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
-import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
@@ -186,7 +182,7 @@ internal fun ChatPage(
 
         Column(
             modifier = Modifier
-                .align(if (centered) Alignment.Center else Alignment.BottomCenter)
+                .align(rememberChatDockAlignment(centered))
                 .then(if (wide) Modifier.widthIn(max = 880.dp) else Modifier)
                 .fillMaxWidth()
                 .offset {
@@ -199,7 +195,7 @@ internal fun ChatPage(
                     floatingContentHeightPx = it.height
                 },
         ) {
-            if (centered) LandscapeChatWelcome(state, viewModel)
+            ChatDockVisibility(centered) { LandscapeChatWelcome(state, viewModel) }
             if (mascotEnabled) {
                 SpiderMascotSlot(
                     state = state,
@@ -214,13 +210,7 @@ internal fun ChatPage(
                 )
             }
 
-            AnimatedVisibility(
-                visible = floating,
-                enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } +
-                    fadeIn(ZhiMotion.fadeInSpec),
-                exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } +
-                    fadeOut(ZhiMotion.fadeOutSpec),
-            ) {
+            ChatDockVisibility(floating) {
                 FloatingAgentStatus(
                     status = state.workingStatus.orEmpty(),
                     tasks = state.tasks,
@@ -231,13 +221,7 @@ internal fun ChatPage(
                 )
             }
 
-            AnimatedVisibility(
-                visible = state.planApproval != null,
-                enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } +
-                    fadeIn(ZhiMotion.fadeInSpec),
-                exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } +
-                    fadeOut(ZhiMotion.fadeOutSpec),
-            ) {
+            ChatDockVisibility(state.planApproval != null) {
                 rememberLastNonNull(state.planApproval)?.let { plan ->
                     PlanApprovalDock(
                         plan = plan,
@@ -249,13 +233,7 @@ internal fun ChatPage(
                 }
             }
 
-            AnimatedVisibility(
-                visible = state.dockQuestion != null,
-                enter = slideInVertically(ZhiMotion.enterSpec) { it / 2 } +
-                    fadeIn(ZhiMotion.fadeInSpec),
-                exit = slideOutVertically(ZhiMotion.exitSpec) { it / 2 } +
-                    fadeOut(ZhiMotion.fadeOutSpec),
-            ) {
+            ChatDockVisibility(state.dockQuestion != null) {
                 rememberLastNonNull(state.dockQuestion)?.let { question ->
                     QuestionDock(
                         picker = question,
