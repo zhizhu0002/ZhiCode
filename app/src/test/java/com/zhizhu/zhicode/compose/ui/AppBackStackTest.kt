@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui
 
+import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.ChoiceIntent
 import com.zhizhu.zhicode.compose.model.ChoicePickerState
 import com.zhizhu.zhicode.compose.model.PermissionRequest
@@ -7,8 +8,11 @@ import com.zhizhu.zhicode.compose.model.PiPluginsState
 import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.model.revealAgentConversation
+import com.zhizhu.zhicode.compose.runtime.OobeStep
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppBackStackTest {
@@ -48,6 +52,51 @@ class AppBackStackTest {
 
         reconcileBackStack(nav, baseStack)
         assertEquals(baseStack, nav)
+    }
+
+    @Test
+    fun innerOobeStepsHandleBackWithoutReturningToSettings() {
+        val reopened = WorkspaceUiState(settingsOpen = true, oobeOpen = true)
+        val runtime = reopened.copy(oobeStep = OobeStep.RUNTIME)
+        val top = buildAppBackStack(runtime, oobeRequired = false).last()
+
+        assertTrue(handlesOobeStepBack(runtime, top))
+        assertTrue(handlesOobeStepBack(runtime.copy(runtimeInstalling = true), top))
+        assertTrue(handlesOobeStepBack(runtime.copy(oobeStep = OobeStep.APPEARANCE), top))
+        assertTrue(handlesOobeStepBack(runtime.copy(oobeStep = OobeStep.MODEL), top))
+        assertFalse(handlesOobeStepBack(reopened, top))
+        assertFalse(handlesOobeStepBack(runtime.copy(oobeOpen = false), top))
+        assertFalse(handlesOobeStepBack(runtime, SettingsKey.Api))
+        val apiConfig = ApiConfigState(profiles = emptyList(), activeId = "")
+        assertFalse(handlesOobeStepBack(runtime.copy(apiConfig = apiConfig), top))
+    }
+
+    @Test
+    fun reopenedOobeBackPopsBeforeTheViewModelClosesThePage() {
+        val reopened = WorkspaceUiState(settingsOpen = true, oobeOpen = true)
+        val destination = buildAppBackStack(reopened.copy(oobeOpen = false), oobeRequired = false)
+        val stack = buildAppBackStack(reopened, oobeRequired = false).toMutableList()
+        var dismissals = 0
+
+        repeat(2) {
+            commitReopenedOobeBack(stack) {
+                assertEquals(destination, stack)
+                dismissals++
+            }
+        }
+
+        reconcileBackStack(stack, destination)
+        assertEquals(destination, stack)
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun landscapeSettingsWaitsForTheLeavingOobeEntry() {
+        val settings = WorkspaceUiState(settingsOpen = true, oobeOpen = false)
+        assertFalse(shouldAnchorLandscapeSettings(settings.copy(oobeOpen = true), splitSettings = true, oobeEntryVisible = false))
+        assertFalse(shouldAnchorLandscapeSettings(settings, splitSettings = true, oobeEntryVisible = true))
+        assertTrue(shouldAnchorLandscapeSettings(settings, splitSettings = true, oobeEntryVisible = false))
+        assertFalse(shouldAnchorLandscapeSettings(settings, splitSettings = false, oobeEntryVisible = false))
     }
 
     @Test
