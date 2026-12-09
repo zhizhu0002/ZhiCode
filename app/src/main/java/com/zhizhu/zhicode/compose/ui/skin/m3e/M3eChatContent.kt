@@ -9,11 +9,6 @@ import com.zhizhu.zhicode.compose.ui.LocalComposerCamera
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,11 +49,13 @@ import com.zhizhu.zhicode.compose.ui.TopBarInsetCompact
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import androidx.compose.ui.unit.DpOffset
 import com.zhizhu.zhicode.compose.ui.ZhiAnchoredActionMenu
+import com.zhizhu.zhicode.compose.ui.chat.ChatDockVisibility
 import com.zhizhu.zhicode.compose.ui.chat.ConversationList
 import com.zhizhu.zhicode.compose.ui.chat.PlanApprovalDock
 import com.zhizhu.zhicode.compose.ui.chat.QuestionDock
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitor
 import com.zhizhu.zhicode.compose.ui.chat.SubagentMonitorInset
+import com.zhizhu.zhicode.compose.ui.chat.rememberChatDockAlignment
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.mascot.SpiderMascotSlot
@@ -157,7 +154,7 @@ internal fun M3eChatContent(
 
         Column(
             modifier = Modifier
-                .align(if (centered) Alignment.Center else Alignment.BottomCenter)
+                .align(rememberChatDockAlignment(centered))
                 .then(if (wide) Modifier.widthIn(max = 880.dp) else Modifier)
                 .fillMaxWidth()
                 .offset {
@@ -167,7 +164,7 @@ internal fun M3eChatContent(
                 .padding(bottom = bottomBarInset)
                 .onSizeChanged { floatingContentHeightPx = it.height },
         ) {
-            if (centered) LandscapeChatWelcome(state, viewModel)
+            ChatDockVisibility(centered) { LandscapeChatWelcome(state, viewModel) }
             if (mascotEnabled) {
                 SpiderMascotSlot(
                     state = state,
@@ -181,14 +178,7 @@ internal fun M3eChatContent(
                     wide = wide,
                 )
             }
-            val shellMotion = MaterialTheme.motionScheme
-            AnimatedVisibility(
-                visible = floating,
-                enter = slideInVertically(shellMotion.defaultSpatialSpec()) { it / 2 } +
-                    fadeIn(shellMotion.defaultEffectsSpec()),
-                exit = slideOutVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
-                    fadeOut(shellMotion.fastEffectsSpec()),
-            ) {
+            ChatDockVisibility(floating) {
                 M3eAgentStatusCard(
                     status = state.workingStatus.orEmpty(),
                     tasks = state.tasks,
@@ -199,13 +189,7 @@ internal fun M3eChatContent(
                 )
             }
 
-            AnimatedVisibility(
-                visible = state.planApproval != null,
-                enter = slideInVertically(shellMotion.defaultSpatialSpec()) { it / 2 } +
-                    fadeIn(shellMotion.defaultEffectsSpec()),
-                exit = slideOutVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
-                    fadeOut(shellMotion.fastEffectsSpec()),
-            ) {
+            ChatDockVisibility(state.planApproval != null) {
                 rememberLastNonNull(state.planApproval)?.let { plan ->
                     PlanApprovalDock(
                         plan = plan,
@@ -217,13 +201,7 @@ internal fun M3eChatContent(
                 }
             }
 
-            AnimatedVisibility(
-                visible = state.dockQuestion != null,
-                enter = slideInVertically(shellMotion.defaultSpatialSpec()) { it / 2 } +
-                    fadeIn(shellMotion.defaultEffectsSpec()),
-                exit = slideOutVertically(shellMotion.fastSpatialSpec()) { it / 2 } +
-                    fadeOut(shellMotion.fastEffectsSpec()),
-            ) {
+            ChatDockVisibility(state.dockQuestion != null) {
                 rememberLastNonNull(state.dockQuestion)?.let { question ->
                     QuestionDock(
                         picker = question,

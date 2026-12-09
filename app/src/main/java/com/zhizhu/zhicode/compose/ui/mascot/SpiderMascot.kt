@@ -7,6 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
 import android.view.Surface
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -332,7 +333,8 @@ internal fun SpiderMascotSlot(
         ((SpiderSpriteData.GRID_HEIGHT - SpiderSpriteData.GROUND_ROW_BOTTOM) * cellPx).toDp()
     }
     // 让站立脚底精准踩在上方卡片的顶边平面。
-    val canvasOffsetY = topDockCardTopMargin(state) + emptyBelowGroundDp
+    val cardTopMargin by animateDpAsState(topDockCardTopMargin(state), label = "spiderCardTopMargin")
+    val canvasOffsetY = cardTopMargin + emptyBelowGroundDp
     controller.dockCanvasOffsetYPx = with(density) { canvasOffsetY.toPx() }
 
     val cardFlatSpanPx = if (slotWidthPx > 0f) {

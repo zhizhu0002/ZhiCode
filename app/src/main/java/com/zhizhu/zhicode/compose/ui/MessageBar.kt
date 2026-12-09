@@ -1,10 +1,5 @@
 package com.zhizhu.zhicode.compose.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
+import com.zhizhu.zhicode.compose.ui.chat.ChatDockVisibility
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Text
@@ -52,13 +48,8 @@ fun MessageBar(
         }
     }
 
-    val motion = skinMotion()
-    AnimatedVisibility(
-        visible = message != null,
-        enter = slideInVertically(motion.enterSpec) { it / 2 } + fadeIn(motion.fadeInSpec),
-        exit = slideOutVertically(motion.exitSpec) { it / 2 } + fadeOut(motion.fadeOutSpec),
-    ) {
-        val text = shown ?: return@AnimatedVisibility
+    ChatDockVisibility(message != null) {
+        val text = shown ?: return@ChatDockVisibility
         // 与输入器、任务卡共用同一个内缩值（见 Common.kt 的 floatingHorizontalInset）。
         val inset = PaddingValues(
             horizontal = floatingHorizontalInset(wide),
