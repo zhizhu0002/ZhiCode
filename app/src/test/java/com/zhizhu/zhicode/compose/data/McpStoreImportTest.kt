@@ -1,15 +1,54 @@
 package com.zhizhu.zhicode.compose.data
 
+import com.zhizhu.zhicode.compose.model.McpScope
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** `McpStore.parseImport` 的行为：导入 JSON 配置时的两条判定 */
 class McpStoreImportTest {
+    @get:Rule val tmp = TemporaryFolder()
 
     private fun parse(json: String, existing: List<String> = emptyList()) =
         McpStore.parseImport(json, existing)
+
+    @Test
+    fun projectImportPreservesOverridesAndAddsOnlyNewNames() {
+        val root = tmp.newFolder("rootfs")
+        val project = root.resolve("project").apply { mkdir() }
+        val globalFile = McpStore.userFile(root)
+        globalFile.parentFile.mkdirs()
+        val global = """{"mcpServers":{"demo-tool":{"command":"global"}}}"""
+        globalFile.writeText(global)
+        val projectFile = checkNotNull(McpStore.projectFile(project.path))
+        projectFile.parentFile.mkdirs()
+        val original = """{"mcpServers":{"demo-tool":{"exposure":"deferred"}}}"""
+        projectFile.writeText(original)
+
+        fun importEntries(entries: String) = McpStore.importJson(
+            project.path, """{"mcpServers":{$entries}}""", McpScope.PROJECT, root,
+        ).getOrThrow()
+
+        val duplicate = """"demo-tool":{"command":"replacement"}"""
+        val skipped = importEntries(duplicate)
+        assertEquals(listOf("demo-tool"), skipped.skipped)
+        assertTrue(skipped.added.isEmpty())
+        assertEquals(original, projectFile.readText())
+
+        val mixed = importEntries(""""DEMO-tool":{"command":"dup"},"demo_tool":{"command":"alias"},"new":{"command":"ok"}""")
+        assertEquals(listOf("new"), mixed.added)
+        assertEquals(listOf("DEMO-tool"), mixed.skipped)
+        assertTrue(mixed.invalid.single().contains("demo_tool"))
+        val servers = JSONObject(projectFile.readText()).getJSONObject("mcpServers")
+        assertEquals(2, servers.length())
+        assertEquals("deferred", servers.getJSONObject("demo-tool").getString("exposure"))
+        assertEquals("ok", servers.getJSONObject("new").getString("command"))
+        assertEquals(global, globalFile.readText())
+    }
 
     @Test
     fun `基本导入_url 型保留配置`() {

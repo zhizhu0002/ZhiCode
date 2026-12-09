@@ -184,16 +184,15 @@ internal object McpStore {
         scope: McpScope = McpScope.USER,
         rootfsDir: File = defaultRootfs(),
     ): Result<McpImportResult> = runCatching {
-        val existingInScope = readFileServers(targetFileFor(projectPath, scope, rootfsDir), scope).map { it.name }
-        val parsed = parseImport(text, existingInScope)
+        val targetFile = targetFileFor(projectPath, scope, rootfsDir)
+        val parsed = PiConfigSync.mutateSettingsJson(targetFile, writeIf = { it.added.isNotEmpty() }) { root ->
+            val servers = if (root.has("mcpServers")) root.getJSONObject("mcpServers") else JSONObject()
+            val batch = parseImport(text, servers.keys().asSequence().toList())
+            for ((name, entry) in batch.added) servers.put(name, entry)
+            root.put("mcpServers", servers)
+            batch
+        }
         if (parsed.added.isNotEmpty()) {
-            val targetFile = targetFileFor(projectPath, scope, rootfsDir)
-            PiConfigSync.mutateSettingsJson(targetFile) { root ->
-                val servers = root.optJSONObject("mcpServers") ?: JSONObject().also { root.put("mcpServers", it) }
-                for ((name, jsonObj) in parsed.added) {
-                    servers.put(name, jsonObj)
-                }
-            }
             if (scope == McpScope.PROJECT && projectPath.isNotBlank()) {
                 PiPluginStore.setProjectTrusted(rootfsDir, guestPathFor(projectPath, rootfsDir), true)
             }
@@ -446,12 +445,6 @@ internal object McpStore {
                 sourcePath = file.absolutePath,
             )
         }
-    }
-
-    private fun readFileServers(file: File, scope: McpScope): List<McpServer> {
-        val out = linkedMapOf<String, McpServer>()
-        readFileInto(file, scope, out, mutableListOf())
-        return out.values.toList()
     }
 
     private fun targetFileFor(projectPath: String, scope: McpScope, rootfsDir: File): File = when (scope) {

@@ -73,6 +73,12 @@ internal object PiConfigSync {
     private var subagentWatchRun: String = ""
 
     internal fun mutateSettingsJson(settingsFile: File, mutator: (JSONObject) -> Unit): JSONObject =
+        mutateSettingsJson(settingsFile, writeIf = { true }) { root ->
+            mutator(root)
+            root
+        }
+
+    internal fun <T> mutateSettingsJson(settingsFile: File, writeIf: (T) -> Boolean, mutator: (JSONObject) -> T): T =
         synchronized(settingsFileLock) {
             awaitProperLockReleased(settingsFile)
             val root = runCatching {
@@ -80,9 +86,9 @@ internal object PiConfigSync {
             }.getOrElse { failure ->
                 throw IOException("无法读取配置 ${settingsFile.name}，原文件已保留", failure)
             }
-            mutator(root)
-            writeAtomic(settingsFile, root.toString(2) + "\n")
-            root
+            val result = mutator(root)
+            if (writeIf(result)) writeAtomic(settingsFile, root.toString(2) + "\n")
+            result
         }
 
     internal fun readSettingsJson(settingsFile: File): JSONObject =
