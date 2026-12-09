@@ -100,6 +100,21 @@ public final class AndroidSecretStore {
         return readSlot(slotValueKey(slot), slotIvKey(slot));
     }
 
+    /** 将旧配置的密文与 IV 一并迁入新槽。 */
+    public synchronized void copyApiKey(String sourceProfile, String targetProfile) {
+        SharedPreferences preferences = prefs();
+        String source = slotOf(sourceProfile, 0);
+        String ciphertext = preferences.getString(slotValueKey(source), null);
+        String iv = preferences.getString(slotIvKey(source), null);
+        if (ciphertext == null && iv == null) return;
+        if (ciphertext == null || iv == null) throw new IllegalStateException("旧搜索密钥不完整");
+        String target = slotOf(targetProfile, 0);
+        if (!preferences.edit().putString(slotValueKey(target), ciphertext)
+                .putString(slotIvKey(target), iv).commit()) {
+            throw new IllegalStateException("搜索密钥迁移失败");
+        }
+    }
+
     public synchronized void removeApiKey(String profileId, int credentialRevision) {
         String slot = slotOf(profileId, credentialRevision);
         // commit()：密钥是"填完就大退"最典型的一类改动，apply() 的异步写会丢。
