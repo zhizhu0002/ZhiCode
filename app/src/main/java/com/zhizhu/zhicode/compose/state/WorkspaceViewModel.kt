@@ -4904,17 +4904,6 @@ class WorkspaceViewModel(
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
-            // 先把老版「单个 provider」迁成一条服务，否则老用户的配置会在这次打开时
-            // 看起来"全都消失了"（列表空、而搜索也回落到免费后端）。
-            runCatching {
-                SearchServiceStore.migrateLegacyIfNeeded(
-                    getApplication(),
-                    _state.value.settings.webSearchProvider,
-                    _state.value.settings.webSearchSearxngUrl,
-                    _state.value.settings.webSearchKeys[_state.value.settings.webSearchProvider]
-                        .orEmpty(),
-                )
-            }
             val loaded = runCatching { SearchServiceStore.read(getApplication()) }.getOrNull()
             _state.update { s ->
                 // 读盘期间用户可能已经返回：载荷已置空，结果丢弃。

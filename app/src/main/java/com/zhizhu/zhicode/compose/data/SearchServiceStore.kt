@@ -7,21 +7,24 @@ import com.zhizhu.zhicode.compose.model.SearchServiceDraft
 import com.zhizhu.zhicode.compose.model.SearchFieldName
 import com.zhizhu.zhicode.compose.model.SearchServiceType
 import com.zhizhu.zhicode.compose.model.SearchServicesState
-import com.zhizhu.zhicode.compose.model.WebSearchProvider
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object SearchServiceStore {
 
+    @Synchronized
     fun read(context: Context): SearchServicesState {
         val stored = ApiSettingsStore.readSearchServices(context)
-        var services = parseServices(stored[0])
-        var activeId = stored[1]
-        if (services.isEmpty() && !ApiSettingsStore.isSearchSeedDone(context)) {
-            services = SEED_SERVICES
-            activeId = SEED_ACTIVE_ID
-            write(context, services, activeId)
-            ApiSettingsStore.markSearchSeedDone(context)
+        val services = parseServices(stored[0])
+        val activeId = stored[1]
+        if (!ApiSettingsStore.isSearchMigrationDone(context)) {
+            val seeded = services == SEED_SERVICES && activeId == SEED_ACTIVE_ID
+            if (stored[0].isEmpty() || seeded) {
+                val initial = initialServices(context)
+                write(context, initial.services, initial.activeId)
+                return initial
+            }
+            ApiSettingsStore.markSearchMigrationDone(context)
         }
         return SearchServicesState(
             services = services,
@@ -48,6 +51,23 @@ internal object SearchServiceStore {
     )
 
     private const val SEED_ACTIVE_ID = "search-duckduckgo"
+
+    private fun initialServices(context: Context): SearchServicesState {
+        val (provider, url) = ApiSettingsStore.readLegacySearchSettings(context)
+        val type = SearchServiceType.entries.firstOrNull { it.name.equals(provider, ignoreCase = true) }
+            ?: return SearchServicesState(services = SEED_SERVICES, activeId = SEED_ACTIVE_ID)
+        val preset = SEED_SERVICES.firstOrNull { it.type == type }
+        if (preset != null) return SearchServicesState(
+            services = SEED_SERVICES.map { if (it == preset) it.copy(enabled = true) else it },
+            activeId = preset.id,
+        )
+        val config = if (type == SearchServiceType.SEARXNG && url.isNotBlank()) {
+            mapOf(SearchFieldName.BASE_URL to url)
+        } else emptyMap()
+        val legacy = SearchService(id = "search-legacy", name = type.label, type = type, config = config)
+        if (type.needsKey) ApiSettingsStore.copyLegacySearchKey(context, provider, legacy.id)
+        return SearchServicesState(services = SEED_SERVICES + legacy, activeId = legacy.id)
+    }
 
     /** 保存（新增或按 [SearchServiceDraft.id] 覆盖）。 */
     fun save(context: Context, draft: SearchServiceDraft): Result<String> = runCatching {
@@ -104,41 +124,6 @@ internal object SearchServiceStore {
         return state.services.firstOrNull { it.id == state.activeId && it.enabled }
     }
 
-    /** 首次启动时把老版「单个 provider + 单个 Key」迁成一条服务。 */
-    fun migrateLegacyIfNeeded(
-        context: Context,
-        provider: WebSearchProvider,
-        searxngUrl: String,
-        apiKey: String,
-    ): Result<Unit> = runCatching {
-        if (ApiSettingsStore.isSearchMigrationDone(context)) return@runCatching
-        if (read(context).services.isNotEmpty()) {
-            ApiSettingsStore.markSearchMigrationDone(context)
-            return@runCatching
-        }
-        // 「自动（免费）」就是现在的默认行为，不必造一条记录出来。
-        val type = provider.toSearchServiceType()
-        if (type == null) {
-            ApiSettingsStore.markSearchMigrationDone(context)
-            return@runCatching
-        }
-        val id = "search-legacy"
-        val config = buildMap<String, String> {
-            if (type == SearchServiceType.SEARXNG && searxngUrl.isNotBlank()) {
-                put(SearchFieldName.BASE_URL, searxngUrl)
-            }
-        }
-        write(
-            context,
-            listOf(SearchService(id = id, name = type.label, type = type, config = config)),
-            id,
-        )
-        if (type.needsKey && apiKey.isNotBlank()) {
-            ApiSettingsStore.setSearchServiceKey(context, id, apiKey)
-        }
-        ApiSettingsStore.markSearchMigrationDone(context)
-    }
-
     /** 这条服务是否已配好密钥（编辑页显示「已配置」与否）。 */
     fun hasKey(context: Context, serviceId: String): Boolean =
         runCatching { ApiSettingsStore.getSearchServiceKey(context, serviceId).isNotBlank() }
@@ -150,16 +135,6 @@ internal object SearchServiceStore {
             JSONArray().apply { services.forEach { put(it.toJson()) } }.toString(),
             activeId,
         )
-    }
-
-    private fun WebSearchProvider.toSearchServiceType(): SearchServiceType? = when (this) {
-        WebSearchProvider.AUTO -> null
-        WebSearchProvider.DUCKDUCKGO -> SearchServiceType.DUCKDUCKGO
-        WebSearchProvider.BING -> SearchServiceType.BING
-        WebSearchProvider.TAVILY -> SearchServiceType.TAVILY
-        WebSearchProvider.EXA -> SearchServiceType.EXA
-        WebSearchProvider.BRAVE -> SearchServiceType.BRAVE
-        WebSearchProvider.SEARXNG -> SearchServiceType.SEARXNG
     }
 }
 
