@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.zhizhu.zhicode.compose.editor.EditorActivity
 import com.zhizhu.zhicode.compose.theme.ZhiAppTheme
 import com.zhizhu.zhicode.compose.theme.ZhiColors
@@ -50,6 +54,7 @@ import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.SettingsDraft
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
+import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModelFactory
@@ -278,9 +283,8 @@ private fun ZhiCodeScreen(
         LandscapeSettings(geometry.splitSettings, geometry.widthDp, route, state, viewModel, content)
     }
 
-    // 只跟随设置开关，不跟随二级页，否则侧栏会整块消失。
-    val anchorSidebar = geometry.splitSettings && state.settingsOpen && !state.oobeOpen &&
-        state.apiConfig?.standalone != true
+    var oobeEntryVisible by remember { mutableStateOf(false) }
+    val anchorSidebar = shouldAnchorLandscapeSettings(state, geometry.splitSettings, oobeEntryVisible)
 
     val displayStack = nav.backStack
 
@@ -305,8 +309,9 @@ private fun ZhiCodeScreen(
             when {
                 live.oobeOpen -> when {
                     live.apiConfig != null -> viewModel.closeApiConfig()
-                    live.oobeStep != com.zhizhu.zhicode.compose.runtime.OobeStep.PERMISSIONS -> viewModel.goBackOobeStep()
-                    !com.zhizhu.zhicode.compose.data.OobeStore.isRequired(context) -> viewModel.dismissReopenedOobe()
+                    live.oobeStep != OobeStep.PERMISSIONS -> viewModel.goBackOobeStep()
+                    !com.zhizhu.zhicode.compose.data.OobeStore.isRequired(context) ->
+                        commitReopenedOobeBack(displayStack, viewModel::dismissReopenedOobe)
                 }
                 live.uiDebugOpen -> viewModel.closeUiDebug()
                 live.updatePageOpen -> viewModel.closeUpdate()
@@ -330,12 +335,25 @@ private fun ZhiCodeScreen(
             }
         },
     ) {
-        val oobeSwipeDismiss = if (!oobeRequired && state.oobeStep == com.zhizhu.zhicode.compose.runtime.OobeStep.PERMISSIONS) {
+        val oobeSwipeDismiss = if (!oobeRequired && state.oobeStep == OobeStep.PERMISSIONS) {
             swipeBack
         } else {
             null
         }
         entry<AppKey.Oobe>(swipeDismiss = oobeSwipeDismiss) {
+            DisposableEffect(Unit) {
+                oobeEntryVisible = true
+                onDispose { oobeEntryVisible = false }
+            }
+            NavigationBackHandler(
+                state = rememberNavigationEventState(NavigationEventInfo.None),
+                isBackEnabled = handlesOobeStepBack(state, displayStack.lastOrNull()),
+                onBackCompleted = {
+                    if (handlesOobeStepBack(viewModel.state.value, displayStack.lastOrNull())) {
+                        viewModel.goBackOobeStep()
+                    }
+                },
+            )
             LocalZhiPageSet.current.Oobe(state = state, viewModel = viewModel)
         }
         entry<AppKey.Workspace> {
@@ -595,6 +613,22 @@ internal fun <T> reconcileBackStack(stack: MutableList<T>, desired: List<T>) {
         stack.add(desired[i])
     }
 }
+
+internal fun commitReopenedOobeBack(stack: MutableList<NavKey>, onDismiss: () -> Unit) {
+    if (stack.size < 2 || stack.last() != AppKey.Oobe) return
+    stack.removeAt(stack.lastIndex)
+    onDismiss()
+}
+
+internal fun handlesOobeStepBack(state: WorkspaceUiState, top: NavKey?): Boolean =
+    top == AppKey.Oobe && state.oobeOpen && state.apiConfig == null && state.oobeStep != OobeStep.PERMISSIONS
+
+internal fun shouldAnchorLandscapeSettings(
+    state: WorkspaceUiState,
+    splitSettings: Boolean,
+    oobeEntryVisible: Boolean,
+): Boolean = splitSettings && state.settingsOpen && !state.oobeOpen && !oobeEntryVisible &&
+    state.apiConfig?.standalone != true
 
 // ------------------------------------------------------------------ 页面栈 key
 
