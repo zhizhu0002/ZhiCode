@@ -39,3 +39,4 @@ release.properties
 
 # 编译/运行期临时日志（内容为空也不进仓库）
 errs.txt
+/AGENTS.md
