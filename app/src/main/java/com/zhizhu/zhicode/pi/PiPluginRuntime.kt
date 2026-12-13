@@ -226,7 +226,10 @@ internal class PiPluginRuntime(context: Context) {
             pb.redirectErrorStream(true)
             ProotCommand.applyHostEnv(context, pb.environment())
 
-            val proc = pb.start()
+            // 容器二进制可能因权限或执行限制起不来，这里必须兜住，否则整个界面会崩。
+            val proc = runCatching { pb.start() }.getOrElse { e ->
+                return ExecOutput(126, "无法在运行环境中执行命令：${e.message.orEmpty().ifBlank { "启动失败" }}")
+            }
             val lines = ArrayDeque<String>(maxLines.coerceAtLeast(16))
             val readerThread = Thread({
                 runCatching {

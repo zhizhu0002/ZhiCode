@@ -238,6 +238,22 @@ object Material3ExpressivePageSet : ZhiPageSet {
             onInstallGit = viewModel::installGitForPiPlugins,
             onDismissGitPrompt = viewModel::dismissPiGitPrompt,
             onSetProjectTrusted = viewModel::setPiProjectTrusted,
+            onOpenMarket = viewModel::openPiMarket,
+        )
+    }
+
+    @Composable
+    override fun PiMarket(state: com.zhizhu.zhicode.compose.model.PiMarketState?, viewModel: WorkspaceViewModel) {
+        M3ePiMarketPage(
+            state = state,
+            onDismiss = viewModel::closePiMarket,
+            onQueryChange = viewModel::setPiMarketQuery,
+            onSelectCategory = viewModel::selectPiMarketCategory,
+            onOpenDetail = { viewModel.openPiMarketDetail(it.name) },
+            onCloseDetail = viewModel::closePiMarketDetail,
+            onLoadMore = viewModel::loadMorePiMarket,
+            onInstall = viewModel::installFromPiMarket,
+            onOpenUrl = { url -> viewModel.openPiMarketUrl(url) },
         )
     }
 

@@ -1241,6 +1241,48 @@ data class PiPluginsState(
 
 val PiPluginEntry.key: String get() = "${scope.name}:$source"
 
+/** 市场分类：按 npm keyword 归集，避免自建索引。 */
+enum class PiMarketCategory(val label: String, val keyword: String) {
+    ALL("全部", ""),
+    EXTENSION("扩展", "extension"),
+    SKILL("技能", "skill"),
+    THEME("主题", "theme"),
+    MCP("MCP", "mcp"),
+    SEARCH("搜索", "search"),
+}
+
+/** npm 上的一个 Pi 插件条目，字段全部来自 registry 搜索接口。 */
+data class PiMarketEntry(
+    val name: String,
+    val version: String = "",
+    val description: String = "",
+    val publisher: String = "",
+    val weeklyDownloads: Long = 0L,
+    val license: String = "",
+    val repository: String = "",
+    val homepage: String = "",
+    val updatedAt: String = "",
+    val keywords: List<String> = emptyList(),
+) {
+    /** 安装时交给 `pi install` 的 spec，钉版本以免装到更新的版本。 */
+    val installSpec: String get() = if (version.isBlank()) "npm:$name" else "npm:$name@$version"
+
+    val projectUrl: String get() = repository.ifBlank { homepage }
+}
+
+data class PiMarketState(
+    val entries: List<PiMarketEntry> = emptyList(),
+    val query: String = "",
+    val category: PiMarketCategory = PiMarketCategory.ALL,
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val hasMore: Boolean = false,
+    val error: String? = null,
+    val detailName: String? = null,
+) {
+    val detail: PiMarketEntry? get() = detailName?.let { n -> entries.firstOrNull { it.name == n } }
+}
+
 internal fun SearchServicesState.applyResult(
     page: SearchServicesState,
     loaded: SearchServicesState,

@@ -95,6 +95,7 @@ fun PiPluginsPage(
     onInstallGit: () -> Unit,
     onDismissGitPrompt: () -> Unit,
     onSetProjectTrusted: (Boolean) -> Unit,
+    onOpenMarket: () -> Unit,
 ) {
     if (state == null) return
 
@@ -151,6 +152,8 @@ fun PiPluginsPage(
                 SettingsSubPage(
                     title = "Pi 插件",
                     onBack = onDismiss,
+                    action = "市场" to onOpenMarket,
+                    actionEnabled = !opBusy,
                     floatingActionButton = {
                         ZhiFloatingActionButton(
                             onClick = { if (!opBusy) showAddSheet = true },
