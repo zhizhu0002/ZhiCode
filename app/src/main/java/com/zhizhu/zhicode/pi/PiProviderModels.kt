@@ -15,6 +15,7 @@ enum class PiApiFormat(
     OPENAI_RESPONSES("openai-responses", "OpenAI Responses"),
     ANTHROPIC_MESSAGES("anthropic-messages", "Anthropic Messages"),
     GOOGLE_GENERATIVE_AI("google-generative-ai", "Google Generative AI"),
+    GOOGLE_INTERACTIONS("google-interactions", "Google Interactions"),
     BEDROCK_CONVERSE_STREAM("bedrock-converse-stream", "Amazon Bedrock"),
     MISTRAL_CONVERSATIONS("mistral-conversations", "Mistral"),
     OPENAI_CODEX_RESPONSES("openai-codex-responses", "Codex Responses"),
@@ -34,6 +35,7 @@ enum class PiApiFormat(
             "openai-responses" -> OPENAI_RESPONSES
             "anthropic-messages", "anthropic" -> ANTHROPIC_MESSAGES
             "google-generative-ai", "gemini" -> GOOGLE_GENERATIVE_AI
+            "google-interactions" -> GOOGLE_INTERACTIONS
             "bedrock-converse-stream", "bedrock" -> BEDROCK_CONVERSE_STREAM
             "mistral-conversations", "mistral" -> MISTRAL_CONVERSATIONS
             "openai-codex-responses", "codex-responses" -> OPENAI_CODEX_RESPONSES

@@ -13,6 +13,8 @@
 | `WorkBuddy-Hub-Android-MIT.txt` | WorkBuddy Hub Android 的 MIT 原文（`Copyright (c) 2026 WB Hub contributors`） | ❌ **逐字保留，不得改写** |
 | `opencode-trae-auth-MIT.txt` | `@magpie-community/opencode-trae-auth` 的 MIT 原文（`Copyright (c) 2026 magpie-community contributors`） | ❌ **逐字保留，不得改写** |
 | `lobe-icons-MIT.txt` | `@lobehub/icons`（`@lobehub/icons-static-svg`）的 MIT 原文（`Copyright (c) 2023 LobeHub`） | ❌ **逐字保留，不得改写** |
+| `talloc-LGPL-3.0.txt` | Samba talloc（PRoot 使用的 `libtalloc.so`） | 保留原文 |
+| `libandroid-shmem-BSD-3-Clause.txt` | Termux 的 Android 共享内存兼容库 | 保留原文 |
 
 不在本目录里的许可
 --------------------------------------------------------------------------------

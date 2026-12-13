@@ -255,6 +255,7 @@ enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
     OPENAI_CHAT("OpenAI Chat Completions"),
     ANTHROPIC("Anthropic Messages"),
     GOOGLE_GENERATIVE_AI("Google Generative AI"),
+    GOOGLE_INTERACTIONS("Google Interactions", userSelectable = false),
     BEDROCK_CONVERSE_STREAM("Amazon Bedrock"),
     MISTRAL_CONVERSATIONS("Mistral"),
     CODEX_RESPONSES("Codex Responses"),
@@ -273,6 +274,7 @@ enum class ApiProtocol(val label: String, val userSelectable: Boolean = true) {
         OPENAI_CHAT -> PiApiFormat.OPENAI_COMPLETIONS
         ANTHROPIC -> PiApiFormat.ANTHROPIC_MESSAGES
         GOOGLE_GENERATIVE_AI -> PiApiFormat.GOOGLE_GENERATIVE_AI
+        GOOGLE_INTERACTIONS -> PiApiFormat.GOOGLE_INTERACTIONS
         BEDROCK_CONVERSE_STREAM -> PiApiFormat.BEDROCK_CONVERSE_STREAM
         MISTRAL_CONVERSATIONS -> PiApiFormat.MISTRAL_CONVERSATIONS
         CODEX_RESPONSES -> PiApiFormat.OPENAI_CODEX_RESPONSES
@@ -397,6 +399,7 @@ data class ApiProfileDraft(
                 PiApiFormat.OPENAI_COMPLETIONS -> ApiProtocol.OPENAI_CHAT
                 PiApiFormat.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC
                 PiApiFormat.GOOGLE_GENERATIVE_AI -> ApiProtocol.GOOGLE_GENERATIVE_AI
+                PiApiFormat.GOOGLE_INTERACTIONS -> ApiProtocol.GOOGLE_INTERACTIONS
                 PiApiFormat.BEDROCK_CONVERSE_STREAM -> ApiProtocol.BEDROCK_CONVERSE_STREAM
                 PiApiFormat.MISTRAL_CONVERSATIONS -> ApiProtocol.MISTRAL_CONVERSATIONS
                 PiApiFormat.OPENAI_CODEX_RESPONSES -> ApiProtocol.CODEX_RESPONSES

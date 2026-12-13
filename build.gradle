@@ -1,5 +1,5 @@
 plugins {
-    id 'com.android.application' version '9.1.1' apply false
+    id 'com.android.application' version '9.5.0' apply false
     /*
      * `com.android.library` 是 Bcore 模块需要的。
      *
@@ -9,9 +9,9 @@ plugins {
      * Bcore/build.gradle 仍然沿用 `apply plugin:` 的写法（它的来源是第三方代码，
      * 尽量不去动它的形状），两者并存没有问题。
      */
-    id 'com.android.library' version '9.1.1' apply false
-    id 'org.jetbrains.kotlin.android' version '2.4.0' apply false
-    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.0' apply false
+    id 'com.android.library' version '9.5.0' apply false
+    id 'org.jetbrains.kotlin.android' version '2.4.21' apply false
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21' apply false
 }
 
 /*

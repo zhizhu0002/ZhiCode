@@ -518,13 +518,19 @@
             android:name="top.niunaijun.blackbox.core.system.DaemonService"
             android:exported="false"
             android:process="@string/black_box_service_name"
-            android:foregroundServiceType="specialUse" />
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Maintains the virtual Android environment while a virtual app is active" />
+        </service>
 
         <service
             android:name="top.niunaijun.blackbox.core.system.DaemonService$DaemonInnerService"
             android:exported="false"
             android:process="@string/black_box_service_name"
-            android:foregroundServiceType="specialUse" />
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Maintains the virtual Android service process while a virtual app is active" />
+        </service>
 
         <activity
             android:name=".app.LauncherActivity"
@@ -539,6 +545,8 @@
             android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Reports the VPN session used by the virtual Android environment" />
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>

@@ -20,12 +20,12 @@ class RuntimeInstaller(private val context: Context) {
     }
 
     companion object {
-        const val PI_VERSION = "1.8.0"
+        const val PI_VERSION = "1.9.1"
         const val BOOTSTRAP_VERSION = "ubuntu-24.04-arm64+node22+pi-$PI_VERSION+v1"
         const val BOOTSTRAP_ASSET = "node-pi-linux-arm64.tgz"
-        const val BOOTSTRAP_SIZE = 74_617_064L
+        const val BOOTSTRAP_SIZE = 74_750_502L
         const val BOOTSTRAP_SHA256 =
-            "aa149d6a1a5568e70462e54ba40c64feb46e4c0be5065ae4c4534f0da1f241dd"
+            "a7cdf79f72f39b7ec96cd14db551c834757ef510681a6b28c1a346a0a45ef5af"
         const val BOOTSTRAP_SOURCE = "Ubuntu 24.04 LTS (arm64 云端 rootfs) + 内置 Node.js v22.23.5 + Pi $PI_VERSION"
 
         private const val PI_PACKAGE = "usr/local/lib/node_modules/@earendil-works/pi-coding-agent"
@@ -96,7 +96,7 @@ class RuntimeInstaller(private val context: Context) {
         val filesDir = context.filesDir
         recoverInterruptedInstall()
         clearStaging(File(filesDir, "ubuntu-staging"))
-        if (!isInstalled()) return
+        if (!isInstalled()) return@synchronized
 
         val rootfs = ContainerPaths.rootfsDir()
         ensureContainerEssentials(rootfs, selectedMirror())
@@ -107,7 +107,7 @@ class RuntimeInstaller(private val context: Context) {
     @Throws(Exception::class)
     fun upgradeNodePiIfInstalled(progress: Progress? = null) = synchronized(installLock) {
         recoverInterruptedInstall()
-        if (!isInstalled()) return
+        if (!isInstalled()) return@synchronized
         val rootfs = ContainerPaths.rootfsDir()
         report(progress, "正在校验内置 Node.js 与 Pi 归档…", 10)
         verifyBundledNodePiArchive()

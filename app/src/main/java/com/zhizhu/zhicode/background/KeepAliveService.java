@@ -199,11 +199,11 @@ public final class KeepAliveService extends Service {
     private Notification buildNotification(String text) {
         Intent openApp = new Intent(this, HostRefs.mainActivity());
         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, openApp,
-                PendingIntent.FLAG_UPDATE_CURRENT);
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Intent stopIntent = new Intent(this, KeepAliveService.class).setAction(ACTION_STOP);
         PendingIntent stopPendingIntent = PendingIntent.getService(this, 1, stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT);
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= API_CHANNELS
                 ? new Notification.Builder(this, CHANNEL_ID)

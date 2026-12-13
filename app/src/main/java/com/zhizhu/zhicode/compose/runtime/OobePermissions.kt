@@ -25,8 +25,7 @@ enum class OobeStep(val index: Int, val title: String) {
 
 /** 当前设备权限与可选增强能力快照。 */
 data class OobePermissionsSnapshot(
-    val legacyStorageGranted: Boolean = false,
-    val allFilesGranted: Boolean = false,
+    val storageGranted: Boolean = false,
     val notificationsGranted: Boolean = false,
     val batteryOptimizationIgnored: Boolean = false,
     val installPackagesGranted: Boolean = false,
@@ -34,9 +33,6 @@ data class OobePermissionsSnapshot(
     val shizukuLabel: String = "未安装",
     val rootBinaryPresent: Boolean = false,
 ) {
-    val storageGranted: Boolean
-        get() = legacyStorageGranted && allFilesGranted
-
     val allRequiredGranted: Boolean
         get() = storageGranted && notificationsGranted && batteryOptimizationIgnored
 }
@@ -76,10 +72,6 @@ internal object OobePermissions {
     fun inspect(context: Context): OobePermissionsSnapshot {
         val pm = context.packageManager
         val pkg = context.packageName
-        val readOk = hasPermission(pm, pkg, Manifest.permission.READ_EXTERNAL_STORAGE)
-        val writeOk = hasPermission(pm, pkg, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        val allFilesOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hasAllFilesAccess()
-
         val notifManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val notifChannelOk = notifManager?.areNotificationsEnabled() ?: true
         val notifRuntimeOk = if (Build.VERSION.SDK_INT >= 33) {
@@ -101,8 +93,7 @@ internal object OobePermissions {
         val shizukuLabel = runCatching { ShizukuBridge.stateLabel(context) }.getOrDefault("未安装")
 
         return OobePermissionsSnapshot(
-            legacyStorageGranted = readOk && writeOk,
-            allFilesGranted = allFilesOk,
+            storageGranted = canAccessSharedStorage(context),
             notificationsGranted = notifChannelOk && notifRuntimeOk,
             batteryOptimizationIgnored = batteryIgnored,
             installPackagesGranted = installOk,

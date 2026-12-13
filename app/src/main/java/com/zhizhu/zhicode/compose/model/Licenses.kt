@@ -74,12 +74,30 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
     LicenseEntry(
         name = "PRoot",
         license = "GPL-2.0+",
-        version = "5.1.107.102",
+        version = "5.1.107.105",
         group = "运行环境",
         author = "PRoot / Termux Contributors",
         homepage = "https://github.com/termux/proot",
-        detail = "用户态 chroot/bind 挂载实现（libproot.so 与 libprootloader.so，静态链接 talloc），" +
+        detail = "用户态 chroot/bind 挂载实现（libproot.so 与 libprootloader.so），" +
             "作为独立子进程在无 Root 环境下承载 Ubuntu 24.04 容器。",
+    ),
+    LicenseEntry(
+        name = "Samba talloc",
+        license = "LGPL-3.0-or-later",
+        version = "2.5.0",
+        group = "运行环境",
+        author = "Samba Contributors",
+        homepage = "https://talloc.samba.org/",
+        detail = "PRoot 使用的内存管理库（libtalloc.so）。",
+    ),
+    LicenseEntry(
+        name = "libandroid-shmem",
+        license = "BSD-3-Clause",
+        version = "0.7",
+        group = "运行环境",
+        author = "Termux Contributors",
+        homepage = "https://github.com/termux/libandroid-shmem",
+        detail = "PRoot 使用的 Android 共享内存兼容库。",
     ),
     LicenseEntry(
         name = "Ubuntu 24.04 容器镜像与内置 Node.js / Pi 运行时",
@@ -153,7 +171,7 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
     LicenseEntry(
         name = "Rosemoe Sora Editor",
         license = "LGPL-2.1",
-        version = "0.24.6",
+        version = "0.24.7",
         group = "编辑器与语法",
         author = "Rosemoe",
         homepage = "https://github.com/Rosemoe/sora-editor",

@@ -41,6 +41,9 @@ public class JarUtils {
             tempFile = File.createTempFile(target.getName(), ".tmp", targetDir);
             
             output = new FileOutputStream(tempFile);
+            if (!tempFile.setReadOnly()) {
+                throw new IOException("Could not make temporary JAR read-only: " + tempFile);
+            }
             
             byte[] buffer = new byte[8192];
             int bytesRead;

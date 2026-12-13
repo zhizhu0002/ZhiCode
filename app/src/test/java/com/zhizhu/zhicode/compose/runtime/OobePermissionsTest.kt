@@ -9,43 +9,30 @@ class OobePermissionsTest {
 
     @Test
     fun allRequiredGranted_requiresStorageNotificationsAndBattery() {
-        val missingAllFiles = OobePermissionsSnapshot(
-            legacyStorageGranted = true,
-            allFilesGranted = false,
+        val missingStorage = OobePermissionsSnapshot(
+            storageGranted = false,
             notificationsGranted = true,
             batteryOptimizationIgnored = true,
         )
-        assertFalse(missingAllFiles.storageGranted)
-        assertFalse(missingAllFiles.allRequiredGranted)
-
-        val missingLegacyStorage = OobePermissionsSnapshot(
-            legacyStorageGranted = false,
-            allFilesGranted = true,
-            notificationsGranted = true,
-            batteryOptimizationIgnored = true,
-        )
-        assertFalse(missingLegacyStorage.storageGranted)
-        assertFalse(missingLegacyStorage.allRequiredGranted)
+        assertFalse(missingStorage.storageGranted)
+        assertFalse(missingStorage.allRequiredGranted)
 
         val missingNotifications = OobePermissionsSnapshot(
-            legacyStorageGranted = true,
-            allFilesGranted = true,
+            storageGranted = true,
             notificationsGranted = false,
             batteryOptimizationIgnored = true,
         )
         assertFalse(missingNotifications.allRequiredGranted)
 
         val missingBattery = OobePermissionsSnapshot(
-            legacyStorageGranted = true,
-            allFilesGranted = true,
+            storageGranted = true,
             notificationsGranted = true,
             batteryOptimizationIgnored = false,
         )
         assertFalse(missingBattery.allRequiredGranted)
 
         val readyWithoutOptionals = OobePermissionsSnapshot(
-            legacyStorageGranted = true,
-            allFilesGranted = true,
+            storageGranted = true,
             notificationsGranted = true,
             batteryOptimizationIgnored = true,
             installPackagesGranted = false,
@@ -63,8 +50,7 @@ class OobePermissionsTest {
         assertFalse(oobeNextEnabled(missingEverything.allRequiredGranted, debug = false))
 
         val releaseReady = OobePermissionsSnapshot(
-            legacyStorageGranted = true,
-            allFilesGranted = true,
+            storageGranted = true,
             notificationsGranted = true,
             batteryOptimizationIgnored = true,
         )
@@ -77,6 +63,7 @@ class OobePermissionsTest {
         assertFalse(OobePermissions.canAccessSharedStorage(24, { error("API unavailable") }, { false }))
         assertTrue(OobePermissions.canAccessSharedStorage(30, { true }, { error("legacy check not required") }))
         assertFalse(OobePermissions.canAccessSharedStorage(35, { false }, { true }))
+        assertTrue(OobePermissions.canAccessSharedStorage(36, { true }, { false }))
     }
 
     @Test
