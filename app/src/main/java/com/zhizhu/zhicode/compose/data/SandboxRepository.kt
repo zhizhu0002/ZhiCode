@@ -279,7 +279,7 @@ class SandboxRepository(context: Context) {
         )
     }
     suspend fun screenshot(pkg: String): Result<String> = io {
-        val payload = JSONObject().put("annotate", false)
+        val payload = JSONObject().put("annotate", false).put("dashboard", true)
         val r = com.zhizhu.zhicode.sandbox.SandboxAgentBridge.request(
             app, "screenshot", pkg, payload, 12000,
         )

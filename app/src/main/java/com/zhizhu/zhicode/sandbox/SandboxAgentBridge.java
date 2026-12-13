@@ -18,6 +18,7 @@ import android.view.MotionEvent;
 import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.TextView;
@@ -118,7 +119,9 @@ public final class SandboxAgentBridge {
             return;
         }
 
-        final Activity a=ZhiSandboxEngine.resumedActivity();final String pkg=ZhiSandboxEngine.resumedPackage();
+        final boolean dashboard="screenshot".equals(action)&&p.optBoolean("dashboard")&&!target.isEmpty();
+        final Activity a=dashboard?ZhiSandboxEngine.lastActivity():ZhiSandboxEngine.resumedActivity();
+        final String pkg=dashboard?guestPkg:ZhiSandboxEngine.resumedPackage();
         if(a==null||pkg==null||pkg.isEmpty())return;
         if(!target.isEmpty()&&!target.equals(pkg))return;
         final boolean inspect="inspect".equals(action);
@@ -127,7 +130,7 @@ public final class SandboxAgentBridge {
             final boolean annotate=inspect||p.optBoolean("annotate",false);
             final boolean fullTree=p.optBoolean("full_tree",false);
             try{a.runOnUiThread(()->{
-                if(!screenshotActivityReady(a,pkg)||SystemClock.uptimeMillis()>=deadline)return;
+                if(!screenshotActivityReady(a,pkg,dashboard)||SystemClock.uptimeMillis()>=deadline)return;
                 if(!claimScreenshot(context,id,deadline))return;
                 if(!ACTIVE_CAPTURE.compareAndSet(null,id)){JSONObject busy=error(new IllegalStateException("截图桥正在处理另一个请求"),"busy","等上一个截图返回再试；同一时刻只允许一个截图请求");CAPTURE_IO.execute(()->writeResult(context,id,busy));return;}
                 /*
@@ -137,7 +140,7 @@ public final class SandboxAgentBridge {
                  */
                 JSONArray ui=null;
                 if(wantUi){try{ui=dumpUi(a,fullTree);}catch(Throwable e){SandboxDebugLog.event("inspect UI 快照失败: "+id+" / "+e);}}
-                new CaptureSession(a,context,id,pkg,deadline,annotate,ui,action).start();
+                new CaptureSession(a,context,id,pkg,deadline,annotate,ui,action,dashboard).start();
             });}catch(Throwable e){SandboxDebugLog.event("截图桥调度失败: "+id+" / "+e);}
             return;
         }
@@ -263,9 +266,12 @@ public final class SandboxAgentBridge {
     private static void tap(Activity a,float x,float y){View root=a.getWindow().getDecorView();long now=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,x,y,0);MotionEvent up=MotionEvent.obtain(now,now+45,MotionEvent.ACTION_UP,x,y,0);try{root.dispatchTouchEvent(down);root.dispatchTouchEvent(up);}finally{down.recycle();up.recycle();}}
     private static void swipe(Activity a,float x1,float y1,float x2,float y2,int duration){View root=a.getWindow().getDecorView();long start=SystemClock.uptimeMillis();MotionEvent down=MotionEvent.obtain(start,start,MotionEvent.ACTION_DOWN,x1,y1,0);root.dispatchTouchEvent(down);down.recycle();int steps=12;for(int i=1;i<=steps;i++){float f=i/(float)steps;long t=start+(long)(duration*f);MotionEvent m=MotionEvent.obtain(start,t,i==steps?MotionEvent.ACTION_UP:MotionEvent.ACTION_MOVE,x1+(x2-x1)*f,y1+(y2-y1)*f,0);root.dispatchTouchEvent(m);m.recycle();}}
     private static void inputText(Activity a,String text){View v=a.getCurrentFocus();if(v==null)throw new IllegalStateException("当前没有获得焦点的输入控件");EditorInfo info=new EditorInfo();InputConnection ic=v.onCreateInputConnection(info);if(ic==null)throw new IllegalStateException("当前焦点不接受文本输入");ic.commitText(text,1);}
-    private static boolean screenshotActivityReady(Activity activity,String pkg){
+    private static boolean screenshotActivityReady(Activity activity,String pkg,boolean dashboard){
         if(activity==null||activity.isFinishing()||(Build.VERSION.SDK_INT>=17&&activity.isDestroyed())||activity.getWindow()==null)return false;
-        View root=activity.getWindow().getDecorView();return activity==ZhiSandboxEngine.resumedActivity()&&pkg.equals(ZhiSandboxEngine.resumedPackage())&&root.isAttachedToWindow()&&root.getWidth()>0&&root.getHeight()>0;
+        if((activity.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0)return false;
+        if(activity!=ZhiSandboxEngine.lastActivity()||(!dashboard&&!pkg.equals(ZhiSandboxEngine.resumedPackage())))return false;
+        View root=activity.getWindow().getDecorView();
+        return root.isAttachedToWindow()&&root.getWidth()>0&&root.getHeight()>0;
     }
 
     /** Capture the composed Guest window. PixelCopy includes SurfaceView/GL/Vulkan layers that View.draw() misses. */
@@ -281,9 +287,11 @@ public final class SandboxAgentBridge {
         private final boolean annotate;
         /** 原始动作名（screenshot / inspect），回写在结果里。 */
         private final String actionName;
+        private final boolean dashboard;
 
         CaptureSession(Activity activity,Context context,String id,String pkg,long deadline,
-                       boolean annotate,JSONArray uiSnapshot,String actionName){
+                       boolean annotate,JSONArray uiSnapshot,String actionName,boolean dashboard){
+            this.dashboard=dashboard;
             this.activity=activity;this.context=context;this.id=id;this.pkg=pkg;this.deadline=deadline;
             this.annotate=annotate;this.uiSnapshot=uiSnapshot;this.actionName=actionName;
         }
@@ -295,12 +303,11 @@ public final class SandboxAgentBridge {
                 if(w<=0||h<=0)throw new IllegalStateException("窗口尚未完成布局");
                 long remaining=deadline-SystemClock.uptimeMillis();if(remaining<=250L)throw new IllegalStateException("截图请求已过期");
                 main.postDelayed(timeout,Math.max(100L,remaining-200L));
-                /*
-                 * 悬浮条**不在**这棵树里：它是独立的系统级窗口
-                 * （`TYPE_APPLICATION_OVERLAY`），PixelCopy 拍的是本 Activity 的
-                 * 窗口，天然拍不到它 —— 所以这里不再需要"临时隐藏"那一步。
-                 * 早先它挂在 DecoView 上时确实要藏，见那版的历史注释。
-                 */
+                if(dashboard&&activity!=ZhiSandboxEngine.resumedActivity()){
+                    int[] size=captureSize(w,h);
+                    captureFallback("看板预览",w,h,size[0],size[1]);
+                    return;
+                }
                 root.postOnAnimation(this::captureFrame);
             }catch(Throwable e){fail(e,"start");}
         }
@@ -370,7 +377,7 @@ public final class SandboxAgentBridge {
             });
         }
 
-        private boolean activityUsable(){return screenshotActivityReady(activity,pkg);}
+        private boolean activityUsable(){return screenshotActivityReady(activity,pkg,dashboard);}
         private boolean expired(){return SystemClock.uptimeMillis()>=deadline;}
         private void restoreOverlay(){
             // 悬浮条已改成独立的系统级窗口，不在 guest 的视图树里；

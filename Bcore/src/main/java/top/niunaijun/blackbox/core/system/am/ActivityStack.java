@@ -281,6 +281,7 @@ public class ActivityStack {
         ActivityRecord record = newActivityRecord(intent, activityInfo, resultTo, userId);
         Intent shadow = startActivityProcess(userId, intent, activityInfo, record);
 
+        shadow.setAction(taskAction(activityInfo.packageName, userId));
         shadow.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         shadow.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
         shadow.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -288,6 +289,23 @@ public class ActivityStack {
 
         BlackBoxCore.getContext().startActivity(shadow);
         return 0;
+    }
+
+    private static String taskAction(String packageName, int userId) {
+        return BlackBoxCore.getHostPkg() + ".guest." + userId + "." + packageName;
+    }
+
+    public static void finishPackageTasks(String packageName, int userId) {
+        ActivityManager manager = BlackBoxCore.getContext().getSystemService(ActivityManager.class);
+        String action = taskAction(packageName, userId);
+        for (ActivityManager.AppTask task : manager.getAppTasks()) {
+            try {
+                Intent intent = task.getTaskInfo().baseIntent;
+                if (intent != null && action.equals(intent.getAction())) task.finishAndRemoveTask();
+            } catch (IllegalArgumentException ignored) {
+                // 任务已退出。
+            }
+        }
     }
 
     private int startActivityInSourceTask(Intent intent, String resolvedType,
