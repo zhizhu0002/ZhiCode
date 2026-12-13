@@ -176,7 +176,7 @@ public final class ZhiDebugTool implements ZhiTool {
 
         /*
          * Frida Gadget 的**安装**不作用于任何 guest 进程 —— 它落在宿主私有目录
-         * (`filesDir/sandbox/frida/`)，供之后每个 guest 各自 dlopen。所以它必须走
+         * (`filesDir/sandbox_frida/`)，供之后每个 guest 各自 dlopen。所以它必须走
          * provider（`:iqsandbox`），不能走那条"定向广播给持有 Activity 的 guest"
          * 的通道：没有 guest 在跑时那条通道永远没人应答。
          *

@@ -44,7 +44,7 @@ public final class ZhiSandboxEngine {
     private static final Object LIFECYCLE_LOCK=new Object();
     private static volatile Throwable initError;
     private static volatile Context appContext;
-    private static volatile WeakReference<Activity> resumedActivity=new WeakReference<>(null);
+    private static volatile WeakReference<Activity> lastActivity=new WeakReference<>(null);
     private static volatile String resumedPackage="";
 
     /**
@@ -108,13 +108,13 @@ public final class ZhiSandboxEngine {
                     String pkg=virtualPackage();
                     if(pkg.isEmpty())pkg=activity.getPackageName();
                     if(pkg.isEmpty())pkg="guest";
-                    resumedActivity=new WeakReference<>(activity); resumedPackage=pkg;
+                    lastActivity=new WeakReference<>(activity); resumedPackage=pkg;
                     SandboxDebugLog.event("Activity resumed: "+pkg+" / "+activity.getClass().getName());
                     if (SandboxSettingsStore.isFloatingLogEnabled(appContext)) SandboxFloatingController.attach(activity,pkg);
                     else SandboxFloatingController.detach(activity);
                 }
                 @Override public void onActivityPaused(Activity activity){
-                    Activity current=resumedActivity.get(); if(current==activity){resumedActivity=new WeakReference<>(null);resumedPackage="";}
+                    if(lastActivity.get()==activity)resumedPackage="";
                     /*
                      * ⚠️ 系统级悬浮窗**不归任何 Activity 管**：不在这里摘的话，
                      * guest 退到后台之后浮层仍然盖在**别的应用**上面 ——
@@ -321,7 +321,7 @@ public final class ZhiSandboxEngine {
         Context c=appContext;
         if(c==null)throw new IllegalStateException("沙箱 Context 尚未就绪");
         SandboxSettingsStore.setFloatingLogEnabled(c,enabled);
-        Activity a=resumedActivity.get();
+        Activity a=resumedActivity();
         if(a!=null){if(enabled)SandboxFloatingController.attach(a,resumedPackage);else SandboxFloatingController.detach(a);}
         SandboxDebugLog.event("日志悬浮窗已"+(enabled?"开启":"关闭"));
         return SandboxSettingsStore.isFloatingLogEnabled(c);
@@ -351,12 +351,25 @@ public final class ZhiSandboxEngine {
     }
     public static boolean launch(String pkg){
         synchronized(LIFECYCLE_LOCK){
-            ensureReady();Context c=appContext;if(c!=null)SandboxGuardService.start(c);boolean ok=BlackBoxCore.get().launchApk(pkg,USER_ID);if(!ok&&c!=null)SandboxGuardService.stop(c);return ok;
+            ensureReady();
+            if(!BlackBoxCore.get().launchApk(pkg,USER_ID))return false;
+            Context c=appContext;
+            if(c!=null)SandboxGuardService.start(c);
+            return true;
         }
     }
-    public static void stop(String pkg){ensureReady();BlackBoxCore.get().stopPackage(pkg,USER_ID);Context c=appContext;if(c!=null)SandboxGuardService.stop(c);}
-    public static void clearData(String pkg){ensureReady();BlackBoxCore.get().clearPackage(pkg,USER_ID);}
-    public static void uninstall(String pkg){ensureReady();BlackBoxCore.get().uninstallPackageAsUser(pkg,USER_ID);Context c=appContext;if(c!=null)SandboxGuardService.stop(c);}
+    public static void stop(String pkg){stopGuest(()->BlackBoxCore.get().stopPackage(pkg,USER_ID));}
+    public static void clearData(String pkg){stopGuest(()->BlackBoxCore.get().clearPackage(pkg,USER_ID));}
+    public static void uninstall(String pkg){stopGuest(()->BlackBoxCore.get().uninstallPackageAsUser(pkg,USER_ID));}
+
+    private static void stopGuest(Runnable action){
+        synchronized(LIFECYCLE_LOCK){
+            ensureReady();
+            action.run();
+            Context c=appContext;
+            if(c!=null&&allGuestsStopped(installedApplications()))SandboxGuardService.stop(c);
+        }
+    }
     public static boolean hasAllFilesAccess(){ensureReady();return BlackBoxCore.get().hasAllFilesAccess();}
     public static void requestAllFilesAccess(Activity a){ensureReady();BlackBoxCore.get().requestAllFilesAccess(a);}
 
@@ -394,7 +407,8 @@ public final class ZhiSandboxEngine {
             throw new IllegalStateException("安装 Frida Gadget 失败: "+e.getMessage(),e);
         }
     }
-    public static Activity resumedActivity(){return resumedActivity.get();}
+    static Activity lastActivity(){return lastActivity.get();}
+    public static Activity resumedActivity(){return resumedPackage.isEmpty()?null:lastActivity.get();}
     public static String resumedPackage(){return resumedPackage;}
     static Context hostContext(){return appContext;}
 

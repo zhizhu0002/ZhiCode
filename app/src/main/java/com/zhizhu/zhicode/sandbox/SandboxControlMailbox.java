@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.LruCache;
 
 import org.json.JSONObject;
 
@@ -64,19 +65,21 @@ public final class SandboxControlMailbox extends BroadcastReceiver {
             "com.zhizhu.zhicode.sandbox.CONTROL_MAILBOX";
 
     private static volatile boolean registered;
+    private final LruCache<String, Boolean> received = new LruCache<>(128);
 
     /** 在 `:iqsandbox` 进程注册一次。**只在引擎所在进程**有意义。 */
     public static synchronized void register(Context context) {
-        if (registered) return;
-        registered = true;
+        String process = SandboxProcessRole.processName(context);
+        if (registered || !process.equals(context.getPackageName() + ":iqsandbox")) return;
         IntentFilter filter = new IntentFilter(ACTION);
-        Intent receiver = new Intent();
+        SandboxControlMailbox receiver = new SandboxControlMailbox();
         if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(new SandboxControlMailbox(), filter, Context.RECEIVER_NOT_EXPORTED);
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
-            context.registerReceiver(new SandboxControlMailbox(), filter);
+            context.registerReceiver(receiver, filter);
         }
-        SandboxDebugLog.event("控制信箱已注册（" + SandboxProcessRole.processName(context) + "）");
+        registered = true;
+        SandboxDebugLog.event("控制信箱已注册（" + process + "）");
     }
 
     @Override
@@ -85,12 +88,7 @@ public final class SandboxControlMailbox extends BroadcastReceiver {
         final String action = intent.getStringExtra("action");
         final String method = intent.getStringExtra("method");
         final String payload = intent.getStringExtra("payload");
-        if (id == null || id.isEmpty()) return;
-
-        // 只有引擎所在进程处理。主进程收到自己的广播必须忽略，
-        // 否则会自己给自己写一遍结果。
-        if (SandboxProcessRole.isMainProcess(context)) return;
-        if (!SandboxProcessRole.shouldAttachBlackBox(context)) return;
+        if (id == null || id.isEmpty() || received.put(id, true) != null) return;
 
         new Thread(() -> {
             Bundle extras = new Bundle();

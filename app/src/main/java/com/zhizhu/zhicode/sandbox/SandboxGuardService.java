@@ -22,10 +22,28 @@ public final class SandboxGuardService extends Service {
         Intent i=new Intent(c,SandboxGuardService.class);
         try{if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);}catch(Throwable e){SandboxDebugLog.event("SandboxGuard 启动失败: "+e);}
     }
-    public static void stop(Context c){try{c.stopService(new Intent(c,SandboxGuardService.class));}catch(Throwable ignored){}}
+    public static void stop(Context c){
+        try{c.startService(new Intent(c,SandboxGuardService.class).setAction(ACTION_STOP));}
+        catch(RuntimeException e){SandboxDebugLog.event("SandboxGuard 停止失败: "+e);}
+    }
 
-    @Override public void onCreate(){super.onCreate();if(Build.VERSION.SDK_INT>=26){NotificationChannel ch=new NotificationChannel(CHANNEL,"IQ 沙箱调试",NotificationManager.IMPORTANCE_LOW);ch.setDescription("沙箱应用运行时保持 IQ Code Agent 执行链存活");NotificationManager m=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(m!=null)m.createNotificationChannel(ch);}startForeground(ID,notification());}
-    @Override public int onStartCommand(Intent intent,int flags,int startId){if(intent!=null&&ACTION_STOP.equals(intent.getAction())){stopForeground(true);stopSelf();return START_NOT_STICKY;}return START_STICKY;}
+    @Override public void onCreate(){
+        super.onCreate();
+        if(Build.VERSION.SDK_INT>=26){
+            NotificationChannel ch=new NotificationChannel(CHANNEL,"IQ 沙箱调试",NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("沙箱应用运行时保持 IQ Code Agent 执行链存活");
+            NotificationManager m=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(m!=null)m.createNotificationChannel(ch);
+        }
+    }
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent!=null&&ACTION_STOP.equals(intent.getAction())){
+            if(stopSelfResult(startId))stopForeground(true);
+            return START_NOT_STICKY;
+        }
+        startForeground(ID,notification());
+        return START_STICKY;
+    }
     @Override public IBinder onBind(Intent intent){return null;}
 
     private Notification notification(){

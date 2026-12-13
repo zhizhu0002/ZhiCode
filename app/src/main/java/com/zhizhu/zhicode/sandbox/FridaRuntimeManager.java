@@ -27,7 +27,7 @@ public final class FridaRuntimeManager {
     public static final String GADGET_XZ_SHA256 = "942b66a229da11f1dda38c2c3c126bf23df76c0febc0925b6a5decc04687e871";
     private FridaRuntimeManager() {}
 
-    public static File root(Context c) { return new File(c.getFilesDir(), "sandbox/frida"); }
+    public static File root(Context c) { return new File(c.getFilesDir(), "sandbox_frida"); }
     public static File masterGadget(Context c) { return new File(root(c), "frida-" + VERSION + "/libiqfrida.so"); }
     private static File marker(Context c) { return new File(root(c), "frida-" + VERSION + "/installed.json"); }
 
@@ -97,10 +97,10 @@ public final class FridaRuntimeManager {
         if (!cache.isDirectory() && !cache.mkdirs() && !cache.isDirectory()) throw new IllegalStateException("无法创建 Frida cache: " + cache);
         File xz = new File(cache, "frida-gadget-" + VERSION + "-android-arm64.so.xz");
         String curl = "/usr/bin/curl";
-        String dl = "command -v xz >/dev/null 2>&1 || apt-get update && apt-get install -y --no-install-recommends xz-utils && "
-            + curl + " -L --fail --retry 2 --connect-timeout 20 -o " + q(xz.getAbsolutePath() + ".tmp") + " " + q(GADGET_URL)
+        String dl = "if ! command -v xz >/dev/null 2>&1; then apt-get update && apt-get install -y --no-install-recommends xz-utils || exit $?; fi && "
+            + curl + " -fsSL --retry 10 --retry-all-errors --retry-delay 2 --connect-timeout 20 -C - -o " + q(xz.getAbsolutePath() + ".tmp") + " " + q(GADGET_URL)
             + " && mv " + q(xz.getAbsolutePath() + ".tmp") + " " + q(xz.getAbsolutePath());
-        TermuxShellExecutor.Result r = shell.execute(dl, normalizeCwd(cwd), 240_000, null);
+        TermuxShellExecutor.Result r = shell.execute(dl, normalizeCwd(cwd), 480_000, null);
         if (r.exitCode != 0) throw new IllegalStateException("Frida Gadget 下载失败: " + r.combined());
         String actual = sha256(xz);
         if (!GADGET_XZ_SHA256.equalsIgnoreCase(actual)) {

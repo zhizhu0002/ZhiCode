@@ -4,12 +4,14 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.core.view.doOnAttach
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -109,15 +111,17 @@ object SandboxFloatingController {
     @JvmStatic
     fun attach(activity: Activity?, pkg: String) {
         if (activity == null || activity.isFinishing()) return
-        val app = activity.applicationContext
         activity.runOnUiThread {
-            if (host != null && windowManager != null) return@runOnUiThread
-            runCatching { show(app, pkg) }
-                .onFailure { SandboxDebugLog.event("悬浮条挂载失败: $it") }
+            activity.window.decorView.doOnAttach {
+                if (host != null || ZhiSandboxEngine.resumedActivity() !== activity) return@doOnAttach
+                runCatching { show(activity, pkg) }
+                    .onFailure { SandboxDebugLog.event("悬浮条挂载失败: $it") }
+            }
         }
     }
 
-    private fun show(app: Context, pkg: String) {
+    private fun show(activity: Activity, pkg: String) {
+        val app = ZhiSandboxEngine.hostContext() ?: activity.applicationContext
         val dark = SandboxSettingsStore.themeDark(
             app,
             (app.resources.configuration.uiMode and
@@ -137,13 +141,12 @@ object SandboxFloatingController {
             }
         }
 
-        /* **不**用 `Settings.canDrawOverlays()` 预判，而是直接试。 */
-        val wm = app.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+        val wm = activity.windowManager
         val density = app.resources.displayMetrics.density
         val lp = WindowManager.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
             // NOT_FOCUSABLE：不抢输入焦点，guest 的输入框仍能正常弹键盘。
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -153,13 +156,31 @@ object SandboxFloatingController {
             x = (EDGE_DP * density).toInt()
             y = (36 * density).toInt()
         }
-        wm.addView(view, lp)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                try {
+                    wm.addView(view, lp)
+                } catch (_: WindowManager.BadTokenException) {
+                    lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
+                } catch (_: SecurityException) {
+                    lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
+                }
+            }
+            if (lp.type == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL) {
+                lp.token = activity.window.decorView.windowToken
+                wm.addView(view, lp)
+            }
+        } catch (e: RuntimeException) {
+            lifecycleOwner.destroy()
+            throw e
+        }
 
         host = view
         owner = lifecycleOwner
         windowManager = wm
         layoutParams = lp
-        SandboxDebugLog.event("悬浮条已挂上（Compose / 系统级）: $pkg")
+        SandboxDebugLog.event("悬浮条已挂上（type=${lp.type}）: $pkg")
     }
 
     @JvmStatic
@@ -265,16 +286,10 @@ object SandboxFloatingController {
     fun readXRatio(app: Context): Float = prefs(app).getFloat(KEY_X, Float.NaN)
     fun readYRatio(app: Context): Float = prefs(app).getFloat(KEY_Y, Float.NaN)
 
-    private fun openIQ(app: Context) {
-        val intent = Intent(app, com.zhizhu.zhicode.compose.MainActivity::class.java)
-            .addFlags(
-                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-                    or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    or Intent.FLAG_ACTIVITY_NEW_TASK
-            )
-            .putExtra("iq_sandbox_return", true)
+    private fun openIQ(app: Context, stopPackage: String? = null) {
+        val intent = SandboxDashboardActivity.intent(app, stopPackage).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { app.startActivity(intent) }
+            .onFailure { SandboxDebugLog.event("返回沙箱看板失败: $it") }
     }
 
     private fun prefs(context: Context) =
@@ -392,15 +407,7 @@ object SandboxFloatingController {
                             if (logText != null) loadLog(context) { logText = it }
                         }
                         BarAction("返回") { openIQ(context) }
-                        BarAction("停止", danger = true) {
-                            Thread({
-                                runCatching {
-                                    ZhiSandboxEngine.stop(pkg)
-                                    SandboxGuardService.stop(context)
-                                }
-                                Handler(Looper.getMainLooper()).post { openIQ(context) }
-                            }, "iq-sandbox-stop").start()
-                        }
+                        BarAction("停止", danger = true) { openIQ(context, pkg) }
                     }
                 }
             }
