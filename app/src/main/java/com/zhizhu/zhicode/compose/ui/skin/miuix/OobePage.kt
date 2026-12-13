@@ -161,12 +161,7 @@ fun OobePage(
     ) {
         onRefreshPermissions()
         val snap = OobePermissions.inspect(context)
-        if (snap.legacyStorageGranted && !snap.allFilesGranted && Build.VERSION.SDK_INT >= 30) {
-            openIntentSafe(
-                OobePermissions.allFilesAccessIntent(context),
-                OobePermissions.allFilesAccessFallbackIntent(),
-            )
-        } else if (!snap.legacyStorageGranted && storagePromptTried) {
+        if (!snap.storageGranted && storagePromptTried) {
             openIntentSafe(OobePermissions.appDetailsIntent(context), null)
         }
         storagePromptTried = true
@@ -316,20 +311,20 @@ fun OobePage(
                                     title = "存储空间访问",
                                     summary = when {
                                         perms.storageGranted -> "已授予"
-                                        !perms.legacyStorageGranted -> "未授予读写权限 · 点击授权"
+                                        Build.VERSION.SDK_INT < 30 -> "未授予读写权限 · 点击授权"
                                         else -> "未开启所有文件访问权限 · 点击前往设置"
                                     },
                                     granted = perms.storageGranted,
                                     icon = ZhiIcons.directory,
                                     plate = SettingsPlateColors.blue,
                                     onClick = {
-                                        if (!perms.legacyStorageGranted) {
-                                            storageLauncher.launch(OobePermissions.STORAGE_RUNTIME_PERMISSIONS)
-                                        } else if (!perms.allFilesGranted) {
+                                        if (!perms.storageGranted && Build.VERSION.SDK_INT >= 30) {
                                             openIntentSafe(
                                                 OobePermissions.allFilesAccessIntent(context),
                                                 OobePermissions.allFilesAccessFallbackIntent(),
                                             )
+                                        } else if (!perms.storageGranted) {
+                                            storageLauncher.launch(OobePermissions.STORAGE_RUNTIME_PERMISSIONS)
                                         }
                                     },
                                 )

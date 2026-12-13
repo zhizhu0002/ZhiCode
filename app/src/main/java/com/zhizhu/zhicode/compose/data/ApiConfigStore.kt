@@ -175,6 +175,7 @@ internal object ApiConfigStore {
         "anthropic", "anthropic-messages" -> ApiProtocol.ANTHROPIC
         "openai-chat", "openai-compatible", "openai-completions" -> ApiProtocol.OPENAI_CHAT
         "google-generative-ai", "gemini" -> ApiProtocol.GOOGLE_GENERATIVE_AI
+        "google-interactions" -> ApiProtocol.GOOGLE_INTERACTIONS
         "bedrock-converse-stream", "bedrock" -> ApiProtocol.BEDROCK_CONVERSE_STREAM
         "mistral-conversations", "mistral" -> ApiProtocol.MISTRAL_CONVERSATIONS
         "codex-responses", "openai-codex-responses" -> ApiProtocol.CODEX_RESPONSES
@@ -191,6 +192,7 @@ internal object ApiConfigStore {
         ApiProtocol.OPENAI_CHAT -> "openai-chat"
         ApiProtocol.ANTHROPIC -> "anthropic"
         ApiProtocol.GOOGLE_GENERATIVE_AI -> "google-generative-ai"
+        ApiProtocol.GOOGLE_INTERACTIONS -> "google-interactions"
         ApiProtocol.BEDROCK_CONVERSE_STREAM -> "bedrock-converse-stream"
         ApiProtocol.MISTRAL_CONVERSATIONS -> "mistral-conversations"
         ApiProtocol.CODEX_RESPONSES -> "codex-responses"

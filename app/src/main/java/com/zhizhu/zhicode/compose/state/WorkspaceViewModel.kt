@@ -5087,6 +5087,7 @@ class WorkspaceViewModel(
                     com.zhizhu.zhicode.compose.model.ApiProtocol.OPENAI_CHAT -> "openai-chat"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.ANTHROPIC -> "anthropic"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.GOOGLE_GENERATIVE_AI -> "google-generative-ai"
+                    com.zhizhu.zhicode.compose.model.ApiProtocol.GOOGLE_INTERACTIONS -> "google-interactions"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.BEDROCK_CONVERSE_STREAM -> "bedrock-converse-stream"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.MISTRAL_CONVERSATIONS -> "mistral-conversations"
                     com.zhizhu.zhicode.compose.model.ApiProtocol.CODEX_RESPONSES -> "codex-responses"

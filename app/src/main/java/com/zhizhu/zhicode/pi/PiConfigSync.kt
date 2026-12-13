@@ -585,6 +585,7 @@ internal object PiConfigSync {
             }
             PiApiFormat.OPENAI_CODEX_RESPONSES,
             PiApiFormat.GOOGLE_GENERATIVE_AI,
+            PiApiFormat.GOOGLE_INTERACTIONS,
             PiApiFormat.BEDROCK_CONVERSE_STREAM,
             PiApiFormat.MISTRAL_CONVERSATIONS -> stripped
             PiApiFormat.OPENAI_COMPLETIONS,

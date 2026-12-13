@@ -22,6 +22,7 @@ enum class PiSubscription(val id: String, val title: String, val protocol: Strin
     XAI("xai", "SuperGrok / X Premium", "openai-responses", "xai"),
     OPENROUTER("openrouter", "OpenRouter", "openai-chat", "openrouter"),
     RADIUS("radius", "Radius", "openai-responses", "radius"),
+    GOOGLE_AI_ULTRA("google-ai-ultra", "Google AI Ultra", "google-interactions", "gemini"),
     ;
 
     companion object {

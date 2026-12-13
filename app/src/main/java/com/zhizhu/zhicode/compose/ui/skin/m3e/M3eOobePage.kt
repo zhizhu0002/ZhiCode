@@ -120,9 +120,7 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
     val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         viewModel.refreshOobePermissions()
         val snapshot = OobePermissions.inspect(context)
-        if (snapshot.legacyStorageGranted && !snapshot.allFilesGranted && Build.VERSION.SDK_INT >= 30) {
-            openIntent(OobePermissions.allFilesAccessIntent(context), OobePermissions.allFilesAccessFallbackIntent())
-        } else if (!snapshot.legacyStorageGranted && storagePromptTried) {
+        if (!snapshot.storageGranted && storagePromptTried) {
             openIntent(OobePermissions.appDetailsIntent(context), null)
         }
         storagePromptTried = true
@@ -297,11 +295,14 @@ internal fun M3eOobePage(state: WorkspaceUiState, viewModel: WorkspaceViewModel)
                     M3eSegmentedColumn {
                         PermissionRow(0, 3, "存储空间访问", when {
                             perms.storageGranted -> "已授予"
-                            !perms.legacyStorageGranted -> "未授予 · 点击授权"
+                            Build.VERSION.SDK_INT < 30 -> "未授予 · 点击授权"
                             else -> "未开启所有文件访问 · 前往设置"
                         }, perms.storageGranted) {
-                            if (!perms.legacyStorageGranted) storageLauncher.launch(OobePermissions.STORAGE_RUNTIME_PERMISSIONS)
-                            else if (!perms.allFilesGranted) openIntent(OobePermissions.allFilesAccessIntent(context), OobePermissions.allFilesAccessFallbackIntent())
+                            if (!perms.storageGranted && Build.VERSION.SDK_INT >= 30) {
+                                openIntent(OobePermissions.allFilesAccessIntent(context), OobePermissions.allFilesAccessFallbackIntent())
+                            } else if (!perms.storageGranted) {
+                                storageLauncher.launch(OobePermissions.STORAGE_RUNTIME_PERMISSIONS)
+                            }
                         }
                         PermissionRow(1, 3, "通知权限", if (perms.notificationsGranted) "已授予" else "未开启 · 点击授权", perms.notificationsGranted) {
                             if (Build.VERSION.SDK_INT >= 33 && !notificationPromptTried) {

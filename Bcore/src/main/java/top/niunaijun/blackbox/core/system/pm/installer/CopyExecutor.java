@@ -36,7 +36,9 @@ public class CopyExecutor implements Executor {
                 } else {
                     FileUtils.copyFile(origFile, newFile);
                 }
-                newFile.setReadOnly();
+                if (!newFile.setReadOnly()) {
+                    throw new IOException("Could not make guest APK read-only: " + newFile);
+                }
                 
                 ps.pkg.baseCodePath = newFile.getAbsolutePath();
             } catch (IOException e) {

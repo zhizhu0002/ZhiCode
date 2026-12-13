@@ -29,17 +29,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
 
       - name: Set up Node.js for the Pi RPC test
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -119,6 +119,16 @@ jobs:
           ./gradlew "${gradle_args[@]}" :app:testDebugUnitTest :app:assembleDebug
           ./gradlew "${gradle_args[@]}" :app:assembleRelease
 
+      - name: Check APK native library alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          for apk in app/build/outputs/apk/{debug,release}/*.apk; do
+            "$SDK/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+            python3 tools/check-apk-native-alignment.py "$apk"
+          done
+
       - name: Verify signed release APK
         if: steps.signing.outputs.signed == 'true'
         shell: bash
@@ -137,7 +147,7 @@ jobs:
           rm -f signature.txt
 
       - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zhicode-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -146,7 +156,7 @@ jobs:
 
       - name: Upload signed Release APK
         if: steps.signing.outputs.signed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zhicode-release-apk
           path: app/build/outputs/apk/release/*.apk
@@ -155,7 +165,7 @@ jobs:
 
       - name: Upload unsigned Release APK
         if: steps.signing.outputs.signed != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zhicode-release-apk-unsigned
           path: app/build/outputs/apk/release/*.apk
@@ -163,7 +173,7 @@ jobs:
           retention-days: 14
 
       - name: Upload R8 mapping
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zhicode-release-mapping
           path: app/build/outputs/mapping/release/mapping.txt

@@ -156,13 +156,12 @@ grep -c 'exported="true"' "$MERGE"     # → 305
 ## 5. 网络
 
 - 只与你**自己配置的** API 端点通信（`Base URL` + `API Key`）。
-- 清单里 `android:usesCleartextTraffic="true"` 是打开的（`targetSdk 28` 下发版），
-  所以填 `http://` 的 Base URL 不会被系统拦截：**此时 API Key 会以明文发给你填的那个地址**。只在对本地 / 内网服务时才用。
-  代码里**没有**额外的明文开关，行为完全由这条清单属性决定。
+- 模型配置页的「允许明文 HTTP」会切换 Base URL 的协议。清单允许 HTTP，使用
+  `http://` 时 API Key 会以明文发给对应端点。请只在可信的本地或内网环境中使用。
 - 工程内没有内置第三方统计 / 上报端点。**这条现在没有自动化断言守着**（曾经的
   `app/tests/NoBundledThirdPartyEndpointTest.java` 已随整套源码文本级断言删除），
   只能靠 grep 复核：`grep -rnE 'https?://[^"'"'"' ]+' app/src/main/java | grep -viE 'github|apache|android|schema|localhost'`。
-- `targetSdk 28`：`android:requestLegacyExternalStorage="true"` 让存储走旧语义。
+- Android 11 及以上通过系统的「所有文件访问」授权共享存储，供终端和文件面板访问项目目录。
 
 ---
 

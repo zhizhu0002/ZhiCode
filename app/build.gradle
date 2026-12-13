@@ -69,7 +69,7 @@ android {
         buildConfigField 'String', 'COLOROS_ACTIVITY_LAUNCHER_ID', groovy.json.JsonOutput.toJson(providers.gradleProperty('colorOsActivityLauncherId').getOrElse(''))
         resValue 'string', 'hyper_os_activity_app_id', providers.gradleProperty('hyperOsActivityAppId').getOrElse('')
         manifestPlaceholders.hyperOsActivityDebug = 'false'
-        targetSdk 28
+        targetSdk 36
         versionCode 110
         versionName '1.1.0'
 
@@ -271,9 +271,9 @@ dependencies {
      */
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
-    implementation 'androidx.activity:activity-compose:1.12.0'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
-    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
     implementation 'top.yukonga.miuix.kmp:miuix-ui:0.9.4'
     implementation 'top.yukonga.miuix.kmp:miuix-core:0.9.4'
     implementation 'top.yukonga.miuix.kmp:miuix-icons:0.9.4'
@@ -307,8 +307,8 @@ dependencies {
 
     // 高性能增量代码编辑器：缩放、惯性滚动与 TextMate 语法分析。
     // LGPL-2.1，许可证与来源见 NOTICE。
-    implementation 'io.github.rosemoe:editor:0.24.6'
-    implementation 'io.github.rosemoe:language-textmate:0.24.6'
+    implementation 'io.github.rosemoe:editor:0.24.7'
+    implementation 'io.github.rosemoe:language-textmate:0.24.7'
 
     /*
      * LaTeX 数学公式渲染。

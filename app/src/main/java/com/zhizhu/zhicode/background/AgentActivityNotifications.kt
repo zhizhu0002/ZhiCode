@@ -27,7 +27,9 @@ internal class AgentActivityNotifications(private val context: Context, manager:
     private val colorOsDevice = isColorOsDevice()
     private val xiaomiDevice = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true) ||
         Build.BRAND.lowercase() in setOf("xiaomi", "redmi", "poco")
-    private val supportsLiveUpdates = Build.VERSION.SDK_INT >= 36 && (colorOsDevice || xiaomiDevice)
+    private val supportsLiveUpdates = (colorOsDevice || xiaomiDevice) &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+        Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1
     private val colorOs = if (colorOsDevice && !supportsLiveUpdates) ColorOsAgentActivity(context) else null
     private val channelId = if (supportsLiveUpdates || xiaomiDevice) LIVE_CHANNEL else CHANNEL
     private var focusProtocol = 0
@@ -107,7 +109,9 @@ internal class AgentActivityNotifications(private val context: Context, manager:
         if (stage != AgentActivityStage.STOPPING) builder.addAction(action)
         when (display) {
             Display.HYPER_OS_2, Display.HYPER_OS_3 -> builder.addExtras(hyperOsExtras(update, display, action))
-            Display.STANDARD -> if (nativeLiveUpdate && Build.VERSION.SDK_INT >= 36) {
+            Display.STANDARD -> if (nativeLiveUpdate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+                Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1
+            ) {
                 builder.setRequestPromotedOngoing(true).setShortCriticalText(title)
             }
             Display.COLOR_OS -> Unit

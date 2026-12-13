@@ -16,13 +16,14 @@ class PiSubscriptionTest {
     @Test
     fun accountProvidersIncludeAllUpstreamLoginMethods() {
         assertEquals(
-            setOf("anthropic", "openai", "openai-codex", "github-copilot", "kimi-coding", "meta", "xai", "openrouter", "radius"),
+            setOf("anthropic", "openai", "openai-codex", "github-copilot", "kimi-coding", "meta", "xai", "openrouter", "radius", "google-ai-ultra"),
             PiSubscription.entries.map { it.id }.toSet(),
         )
         PiSubscription.entries.forEach { assertEquals(it, PiSubscription.byId(it.id)) }
         assertEquals(PiApiFormat.OPENAI_RESPONSES, PiApiFormat.fromWire(PiSubscription.byId("openai")!!.protocol))
         assertEquals(PiApiFormat.OPENAI_CODEX_RESPONSES, PiApiFormat.fromWire(PiSubscription.CHATGPT.protocol))
         assertEquals(PiApiFormat.OPENAI_COMPLETIONS, PiApiFormat.fromWire(PiSubscription.byId("kimi-coding")!!.protocol))
+        assertEquals(PiApiFormat.GOOGLE_INTERACTIONS, PiApiFormat.fromWire(PiSubscription.GOOGLE_AI_ULTRA.protocol))
     }
 
     @Test

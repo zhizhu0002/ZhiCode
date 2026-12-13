@@ -171,9 +171,12 @@ public class NativeCore {
             File tempDexFile = File.createTempFile("fallback_empty", ".dex");
             tempDexFile.deleteOnExit();
             
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(tempDexFile);
-            fos.write(emptyDexBytes);
-            fos.close();
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tempDexFile)) {
+                if (!tempDexFile.setReadOnly()) {
+                    throw new java.io.IOException("Could not make fallback DEX read-only");
+                }
+                fos.write(emptyDexBytes);
+            }
             
             
             DexFile dexFile = new DexFile(tempDexFile);

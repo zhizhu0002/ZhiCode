@@ -303,15 +303,20 @@ public class DexFileRecovery {
                     }
                     
                     
-                    File extractedDex = new File(extractDir, "classes_" + System.currentTimeMillis() + ".dex");
+                    File extractedDex = File.createTempFile("classes_", ".dex", extractDir);
                     try (InputStream input = zipFile.getInputStream(dexEntry);
                          FileOutputStream output = new FileOutputStream(extractedDex)) {
-                        
+                        if (!extractedDex.setReadOnly()) {
+                            throw new IOException("Could not make recovered DEX read-only");
+                        }
                         byte[] buffer = new byte[8192];
                         int bytesRead;
                         while ((bytesRead = input.read(buffer)) != -1) {
                             output.write(buffer, 0, bytesRead);
                         }
+                    } catch (IOException e) {
+                        extractedDex.delete();
+                        throw e;
                     }
                     
                     Slog.d(TAG, "Extracted DEX to: " + extractedDex.getAbsolutePath());

@@ -143,7 +143,7 @@ public class JarManager {
         }
         
         
-        if (targetFile.exists() && isFileValid(targetFile, jarDef)) {
+        if (targetFile.exists() && !targetFile.canWrite() && isFileValid(targetFile, jarDef)) {
             Log.d(TAG, "JAR file already exists and is valid: " + jarName);
             mJarCache.put(jarName, targetFile);
             return;

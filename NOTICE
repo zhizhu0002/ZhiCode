@@ -199,11 +199,16 @@ done
 
 文件 : app/src/main/jniLibs/arm64-v8a/libproot.so、libprootloader.so
 
-来源 : https://github.com/termux/proot (v5.1.107.102) + Samba talloc 2.4.2 静态链接
+来源 : https://github.com/termux/proot/tree/v5.1.107.105
 
 许可 : GNU General Public License v2.0 or later
 
-以独立子进程执行，用于在无 Root 环境下承载内置 Debian 容器，与本工程代码不构成衍生作品。
+以独立子进程运行 Ubuntu 24.04。ARM64 产物来自 Termux 仓库，可使用 tools/update-proot.py 校验并重新打包。
+
+- Samba talloc 2.5.0（libtalloc.so，LGPL-3.0-or-later）：https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz
+  许可见 THIRD-PARTY-LICENSES/talloc-LGPL-3.0.txt。
+- Termux libandroid-shmem 0.7（libandroid-shmem.so，BSD-3-Clause）：https://github.com/termux/libandroid-shmem/tree/v0.7
+  许可见 THIRD-PARTY-LICENSES/libandroid-shmem-BSD-3-Clause.txt。
 
 ## 5.1 Ubuntu 24.04 容器镜像与内置 Node.js / Pi 运行时 — 各组件各自的许可
 
@@ -213,7 +218,7 @@ done
   - Ubuntu Base 24.04 (noble arm64) 清华 TUNA 镜像: https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/noble/release/
   - Ubuntu Base 24.04 (noble arm64) 中科大 USTC 镜像: https://mirrors.ustc.edu.cn/ubuntu-cdimage/ubuntu-base/releases/noble/release/
   - Termux proot-distro Ubuntu 24.04 GitHub Release: https://github.com/termux/proot-distro/releases/tag/v4.17.3
-  - Node.js v22.23.5 + @earendil-works/pi-coding-agent 1.8.0: https://github.com/earendil-works/pi/releases/tag/v1.8.0
+  - Node.js v22.23.5 + @earendil-works/pi-coding-agent 1.9.1: https://github.com/earendil-works/pi/releases/tag/v1.9.1
   - Pi 生产依赖按同一 Release 的 pi-coding-agent-install-package-lock.json 锁定，使用 npm ci --ignore-scripts --omit=dev --os=linux --cpu=arm64 安装；Node.js 文件与原归档一致。
 
 许可 : 容器系统包及归档内各组件适用其原始许可（GPL / MIT / BSD / Apache-2.0 等），以独立子进程运行。
@@ -256,7 +261,7 @@ done
 
   编辑器与语法
 
-  - Rosemoe Sora Editor 0.24.6                      Rosemoe · LGPL-2.1（见第 10 节）
+  - Rosemoe Sora Editor 0.24.7                      Rosemoe · LGPL-2.1（见第 10 节）
 
   - TextMate 语法、语言配置与主题                     Microsoft 等 · MIT / Apache-2.0（见第 11 节）
 
@@ -355,8 +360,8 @@ LiquidWorkspaceBar 按官方 Miuix LiquidGlassNavigationBar 的层次与交互�
 
 构件 : 
 
-      io.github.rosemoe:editor:0.24.6
-      io.github.rosemoe:language-textmate:0.24.6
+      io.github.rosemoe:editor:0.24.7
+      io.github.rosemoe:language-textmate:0.24.7
 
 许可 : GNU Lesser General Public License v2.1
 
