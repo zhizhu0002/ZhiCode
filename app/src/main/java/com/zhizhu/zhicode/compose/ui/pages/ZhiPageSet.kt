@@ -587,12 +587,6 @@ interface ZhiPageSet {
     /* 浮层**不在这个契约里**。 */
 }
 
-/** 默认组：Miuix。 */
-object MiuixPageSet : ZhiPageSet {
-    override val id: String = MIUIX_PAGE_SET_ID
-    override val name: String = "Miuix（默认）"
-}
-
 /** 页面组 id 常量 */
 const val MIUIX_PAGE_SET_ID: String = "miuix"
 
@@ -602,7 +596,7 @@ const val M3E_PAGE_SET_ID: String = "m3_expressive"
 object ZhiPageSets {
 
     /** 全部可用组。 */
-    val all: List<ZhiPageSet> = listOf(MiuixPageSet, Material3ExpressivePageSet)
+    val all: List<ZhiPageSet> = listOf(Material3ExpressivePageSet)
 
     val default: ZhiPageSet get() = all.first()
 
@@ -611,4 +605,4 @@ object ZhiPageSets {
 }
 
 /** 当前界面主题组。 */
-val LocalZhiPageSet = staticCompositionLocalOf<ZhiPageSet> { MiuixPageSet }
+val LocalZhiPageSet = staticCompositionLocalOf<ZhiPageSet> { ZhiPageSets.default }

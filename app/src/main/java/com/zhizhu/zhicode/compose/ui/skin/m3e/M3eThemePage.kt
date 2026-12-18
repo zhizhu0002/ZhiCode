@@ -60,7 +60,6 @@ import com.zhizhu.zhicode.compose.theme.formatUiScale
 import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
 import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
 import com.zhizhu.zhicode.compose.ui.skin.miuix.ThemePreviewPhone
@@ -68,7 +67,7 @@ import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import kotlin.math.roundToInt
 
-/** M3E 主题设置页，共享 ThemeSettings，可在三种页面组间切换。 */
+/** M3E 主题设置页，共享 ThemeSettings。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun M3eThemePage(
@@ -99,8 +98,8 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
     forOobe: Boolean = false,
 ) {
-    val canChoosePageSet = !LegacyVisualPolicy.usesReducedVisuals()
-    if (forOobe && canChoosePageSet) pageSetItem(theme, onChange, showHeading = false)
+    val showSettingsStyle = !LegacyVisualPolicy.usesReducedVisuals()
+    if (forOobe && showSettingsStyle) settingsStyleItem(theme, onChange)
     item(key = "preview") {
         Spacer(Modifier.height(16.dp))
         ThemePreviewPhone(
@@ -110,7 +109,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
         Spacer(Modifier.height(20.dp))
     }
 
-    if (!forOobe && canChoosePageSet) pageSetItem(theme, onChange, showHeading = true)
+    if (!forOobe && showSettingsStyle) settingsStyleItem(theme, onChange)
 
     item(key = "mode") {
         M3eSectionHeader("明暗外观")
@@ -292,57 +291,10 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     }
 }
 
-private fun LazyListScope.pageSetItem(
+private fun LazyListScope.settingsStyleItem(
     theme: ThemeSettings,
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
-    showHeading: Boolean,
 ) {
-    item(key = "pageSet") {
-        val scheme = MaterialTheme.colorScheme
-        if (showHeading) M3eSectionHeader("界面风格（UI 体系）")
-        val sets = ZhiPageSets.all
-        M3eSegmentedColumn {
-            sets.forEachIndexed { idx, pageSet ->
-                val selected = pageSet.id == theme.pageSetId
-                val desc = when (pageSet.id) {
-                    "miuix" -> "HyperOS / 小米风格 Miuix 组件与模糊效果"
-                    "m3_expressive" -> "Google Material 3 Expressive 弹性动效与分段圆角卡片"
-                    else -> ""
-                }
-                M3eSegmentedItem(
-                    index = idx,
-                    count = sets.size,
-                    containerColor = if (selected) scheme.secondaryContainer else scheme.surfaceContainerLow,
-                    onClick = { onChange { it.copy(pageSetId = pageSet.id) } },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = M3eDimens.RowPaddingH, vertical = M3eDimens.RowSpaceV),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = selected, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = pageSet.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (selected) scheme.onSecondaryContainer else scheme.onSurface,
-                            )
-                            if (desc.isNotEmpty()) {
-                                Text(
-                                    text = desc,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (selected) scheme.onSecondaryContainer.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
     item(key = "settingsStyle") {
         val scheme = MaterialTheme.colorScheme
         M3eSectionHeader("设置页版式")

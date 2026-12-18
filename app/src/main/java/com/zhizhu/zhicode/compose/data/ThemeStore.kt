@@ -8,7 +8,7 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_DEFAULT
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.presetById
-import com.zhizhu.zhicode.compose.ui.pages.MIUIX_PAGE_SET_ID
+import com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
 import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 
 /** 聊天正文字体族。 */
@@ -82,7 +82,7 @@ data class ThemeSettings(
     val codeLineNumbers: Boolean = false,
     // ---- 界面主题组 ----
     /** 界面主题组 id（一个主题 = 一组 page.kt）。 */
-    val pageSetId: String = MIUIX_PAGE_SET_ID,
+    val pageSetId: String = M3E_PAGE_SET_ID,
     /** 设置页版式，默认沿用原有分组卡片。 */
     val settingsStyle: String = SETTINGS_STYLE_CLASSIC,
     /** 顶部自定义品牌签名；空串时显示默认 "ZhiCode"。 */

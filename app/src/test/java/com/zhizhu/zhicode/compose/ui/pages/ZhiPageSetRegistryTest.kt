@@ -1,5 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.pages
 
+import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -20,17 +21,12 @@ class ZhiPageSetRegistryTest {
     }
 
     @Test
-    fun firstEntryIsTheDefault() {
-        // `byId` 的兜底和 `default` 都取首项。首项若被换成一个非默认组，
-        // 没有 `pageSetId` 的老用户就会进到一个不确定的界面。
-        assertSame(ZhiPageSets.all.first(), ZhiPageSets.default)
-        assertEquals("默认组应当是 miuix", "miuix", ZhiPageSets.default.id)
-    }
-
-    @Test
-    fun removedThemeFallsBackToMiuix() {
-        assertEquals(listOf("miuix", "m3_expressive"), ZhiPageSets.all.map { it.id })
-        assertSame(MiuixPageSet, ZhiPageSets.byId("mochi"))
+    fun onlyMaterial3ExpressiveRemainsAndLegacyThemesFallBackToIt() {
+        assertEquals(listOf("m3_expressive"), ZhiPageSets.all.map { it.id })
+        assertSame(Material3ExpressivePageSet, ZhiPageSets.default)
+        assertSame(ZhiPageSets.default, ZhiPageSets.byId("miuix"))
+        assertSame(ZhiPageSets.default, ZhiPageSets.byId("mochi"))
+        assertSame(ZhiPageSets.default, ZhiPageSets.byId("m3_expressive"))
     }
 
     @Test
@@ -41,8 +37,6 @@ class ZhiPageSetRegistryTest {
         assertSame(ZhiPageSets.default, ZhiPageSets.byId(""))
         assertSame(ZhiPageSets.default, ZhiPageSets.byId(null))
         // 己有的 id 必须能查到自身，不能因为兜底逻辑写错而永远返回默认。
-        assertSame(ZhiPageSets.default, ZhiPageSets.byId("miuix"))
-        assertEquals("m3_expressive", ZhiPageSets.byId("m3_expressive").id)
     }
 
     @Test

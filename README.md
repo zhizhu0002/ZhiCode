@@ -63,7 +63,7 @@
 | **插件与扩展** | 内置 **Pi npm 插件市场**（`keywords:pi-package` 一键安装）· **MCP** 多服务器管理 · **Skill** 项目/用户级技能 · 角色卡 · `AGENTS.md` 指令注入 · 多搜索服务（Tavily / Exa / Brave / Perplexity / SearXNG） |
 | **本地开发环境** | PRoot **Ubuntu 24.04 LTS** + **Node.js** + **Pi CLI** · Termux 终端渲染 · Sora TextMate 编辑器 · 系统文件管理器直连（`ZhiDocumentsProvider`） |
 | **沙箱与逆向调试** | 内置 **BlackBox** 虚拟运行时免安装运行/截图 APK · **隐藏 Root** 与**日志悬浮窗** · 进程/模块/SO 基址与内存读写 · **Frida Gadget** 注入桥接 · 可选 **Shizuku（UID 2000）** 与 Root Shell |
-| **安全与外观** | API Key 由 **Android Keystore (AES-GCM)** 加密存储 · **Material 3 Expressive** 与 **Miuix** 双套原生 UI · 分组卡片 / iOS 紧凑双设置版式 · Monet 动态取色与自定义字体 |
+| **安全与外观** | API Key 由 **Android Keystore (AES-GCM)** 加密存储 · **Material 3 Expressive** 原生 UI · 分组卡片 / iOS 紧凑双设置版式 · Monet 动态取色与自定义字体 |
 
 ---
 
@@ -89,7 +89,7 @@
 
 <img src="docs/readme/themes-adaptive.png" alt="ZhiCode 横屏双栏设置与 Material 3 Expressive 浅色主题定制" width="100%">
 
-- **双界面体系**：在主题设置中自由切换 **Material 3 Expressive**（弹性动效与分段圆角卡片）与 **Miuix**（HyperOS 风格组件与实时模糊）。
+- **统一界面体系**：采用 **Material 3 Expressive** 组件、动效与动态颜色。
 - **双设置版式 & 精细排版**：设置页可选「分组卡片」或「iOS 风格」紧凑列表；聊天正文支持导入自定义 `ttf/otf/ttc` 字体、字号比例、LaTeX 公式渲染及代码块折叠控制。
 - **跨版本视觉自适应**：支持跟随系统深浅色、Monet 动态取色、多款强调色与按需「忽略刘海屏」；Android 7.0–10 自动启用精简动效，流光与高级模糊适配 Android 13+。
 
@@ -110,7 +110,7 @@
 ### 2. 首次启动三步完成
 
 1. **权限与 Linux 环境**：按引导授予所需权限，选择镜像源（清华大学 TUNA / 中科大 USTC / GitHub Releases）自动部署 Ubuntu 24.04、Node.js 与 Pi；Shizuku / Root 等能力按需开启。
-2. **外观与模型配置**：选择 **MD3 Expressive** 或 **Miuix** 风格，进入供应商管理授权订阅账号、选用内置预设，或填写自定义服务的协议、Base URL 与模型 ID。
+2. **外观与模型配置**：设置浅色、深色或系统主题，并按需调整强调色；进入供应商管理授权订阅账号、选用内置预设，或填写自定义服务的协议、Base URL 与模型 ID。
 3. **打开工作区试跑**：同意用户协议与隐私政策后，从侧栏添加项目目录并新建会话，用下面这条只读任务快速验机：
 
 ```text
@@ -137,7 +137,7 @@ cd ZhiCode
 
 | 路径 | 职责 |
 | --- | --- |
-| [`app/`](app) | Kotlin / Jetpack Compose 界面（MD3E & Miuix）、Java Agent 引擎、Pi 接入、模型协议、Termux 终端与沙箱宿主 |
+| [`app/`](app) | Kotlin / Jetpack Compose 与 Material 3 Expressive 界面、Java Agent 引擎、Pi 接入、模型协议、Termux 终端与沙箱宿主 |
 | [`Bcore/`](Bcore) | 基于 BlackBox 的 Android 虚拟化运行时 |
 | [`black-reflection/`](black-reflection) 与 [`compiler/`](compiler) | Bcore 的反射库和编译期注解处理器 |
 
