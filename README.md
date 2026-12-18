@@ -1,107 +1,127 @@
-﻿<div align="center">
+﻿<div align="right">
 
-<img src="docs/readme/hero.svg" alt="ZhiCode · Android 编码工作区" width="100%">
-
-<h1>在 Android 手机上写代码</h1>
-
-打开项目，让 Pi Agent 读代码、改文件，再进 Ubuntu 终端跑起来。
-
-[![下载 APK][download-badge]][releases]
-[![Android Build][build-badge]][build]
-[![Apache-2.0 License][license-badge]](LICENSE)
-
-Android 7.0+ · `arm64-v8a`
-
-[实机预览](#实机预览) · [工作区](#从项目目录到运行结果) · [平板布局](#平板布局与界面风格) · [快速开始](#快速开始)
+**简体中文** · [English](README_EN.md)
 
 </div>
 
-## 实机预览
+<div align="center">
 
-<table>
-  <tr>
-    <th width="33%">附件与拍照</th>
-    <th width="33%">代码编辑</th>
-    <th width="33%">Ubuntu 终端</th>
-  </tr>
-  <tr>
-    <td valign="top"><a href="docs/readme/chat.png"><img src="docs/readme/chat.png" width="100%" alt="新会话中的附件菜单，支持项目文件、相册和拍照"></a></td>
-    <td valign="top"><a href="docs/readme/editor.png"><img src="docs/readme/editor.png" width="100%" alt="在 ZhiCode 编辑器中打开演示项目的 Python 文件"></a></td>
-    <td valign="top"><a href="docs/readme/terminal.png"><img src="docs/readme/terminal.png" width="100%" alt="实机 Ubuntu 24.04 终端，运行 Node.js 版本与架构检查"></a></td>
-  </tr>
-</table>
+<img src="docs/readme/hero.svg" alt="ZhiCode · Android 原生 AI 编码工作区" width="100%">
 
-可以把项目文件、相册图片或刚拍的照片发给 Agent，也可以直接编辑代码，在 Ubuntu 终端里验证改动。点击图片可看大图。
+<br><br>
 
-## 从项目目录到运行结果
+**把完整的 AI Agent、Ubuntu 终端与 Android 调试沙箱装进口袋。**
 
-1. **打开项目。** 选定目录，在文件页查看源码，按工作区保存会话。
-2. **交给 Agent。** 让 Pi 定位文件、解释代码或修改实现，按需审批工具操作。
-3. **验证结果。** 在编辑器里检查改动，用 Ubuntu 终端执行构建或测试。
+打开本地项目，让 Pi Agent 读码、改文件、审 Diff，并在内置 Ubuntu 24.04 与 BlackBox 沙箱中直接运行验证。
 
-回复过程中可以排队发送后续消息，也能编辑待发内容。回合末尾会显示耗时，有用量数据时还能看到平均输出速度和本轮 Token 消耗。
+<p>
+  <a href="https://github.com/zhizhu0002/ZhiCode/releases"><img src="https://img.shields.io/badge/下载_APK-2563EB?style=flat-square&logo=android&logoColor=white" alt="下载 APK"></a>
+  <a href="https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml"><img src="https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml/badge.svg?branch=main" alt="Android Build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-1D4ED8?style=flat-square" alt="Apache-2.0 License"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B_%7C_arm64--v8a-0F766E?style=flat-square" alt="Android 7.0+ arm64-v8a">
+</p>
 
-<p align="center"><a href="docs/readme/project-files.png"><img src="docs/readme/project-files.png" alt="演示工作区的 src、tests、package.json 和 README.md" width="490"></a></p>
+<p>
+  <a href="#实机编码闭环">实机预览</a> ·
+  <a href="#核心能力全景">核心能力</a> ·
+  <a href="#模型插件市场与调试沙箱">生态与沙箱</a> ·
+  <a href="#平板三栏与双套界面体系">平板与主题</a> ·
+  <a href="#快速上手">快速上手</a> ·
+  <a href="#从源码构建">源码构建</a>
+</p>
 
-## 平板布局与界面风格
+</div>
 
-### 平板宽屏里，对话和项目文件同屏
+---
 
-在足够宽的横屏上，可以一边和 Agent 对话，一边在右侧翻项目目录，也可以把文件面板换成终端。左侧导航能收起为图标栏，给对话腾出空间。
+## 实机编码闭环
 
-<a href="docs/readme/tablet-workspace.png"><img src="docs/readme/tablet-workspace.png" alt="平板宽度的 ZhiCode 工作区。左侧是图标栏，中间是新会话，右侧是演示项目文件" width="100%"></a>
+<img src="docs/readme/showcase-trio.png" alt="ZhiCode 实机三联预览：Sora 编辑器、Pi Agent 编程对话、Ubuntu 24.04 终端" width="100%">
 
-*使用 Android 手机实拍，显示尺寸与密度临时调整为约 1200 × 800 dp 的横屏布局。*
+| 左 · Sora 代码编辑器 | 中 · Pi Agent 实战对话 | 右 · Ubuntu 24.04 终端 |
+| --- | --- | --- |
+| 内置 TextMate 语法高亮、行号、多编码识别与快捷保存，随时查看与精修源码。 | 工具调用折叠与耗时追踪、自动纠错重跑、平均速度 (`tok/s`) 与 Token 统计，更有像素伙伴「小织」实时互动。 | 基于 PRoot 的 Ubuntu 24.04 LTS + Node.js + Pi 环境，配合 ExtraKeys 快捷栏免 Root 跑通测试与构建。 |
 
-### 横过来，目录和详情同时显示
+### 轮次 Diff 审查与日夜外观
 
-横屏且可用宽度达到 560 dp 时，设置页左侧保留目录，右侧显示当前设置。宽屏工作区也能收起侧栏，给当前内容留出更多空间。
+<p align="center">
+  <img src="docs/readme/showcase-diff-light.png" alt="ZhiCode 轮次变更彩色 Diff 与 Material 3 Expressive 浅色模式" width="90%">
+</p>
 
-<a href="docs/readme/landscape.png"><img src="docs/readme/landscape.png" alt="横屏实机。左侧是设置目录，右侧是主题设置" width="100%"></a>
+- **彩色变更汇总**：每轮任务自动汇总修改文件数与增删行数，点击即可展开高亮 Diff 抽屉并一键复制补丁。
+- **回复排队与多模态输入**：Agent 输出期间可继续排队发送或编辑待发提示词；支持附加项目文件、系统多选文件、相册图片及**直接拍照**作为视觉输入。
+- **工具权限门控**：内置 `询问确认`、`自动编辑`、`仅规划`、`自动`、`不询问` 与 `跳过权限` 6 种闸门策略，兼顾效率与控制力。
 
-### 两套界面，两种设置版式
+---
 
-在主题设置切换 **Miuix** 和 **Material 3 Expressive**，设置主页可选分组卡片或 iOS 式紧凑列表，也可以按需开启「忽略刘海屏」。Android 7.0 至 10 会自动启用精简的 Material 3 Expressive，保留基础动画。流光效果需要 Android 13 或更新版本。
+## 核心能力全景
 
-<p align="center"><a href="docs/readme/styles.png"><img src="docs/readme/styles.png" alt="实机界面风格与设置版式选项" width="490"></a></p>
+| 维度 | 核心特性 |
+| --- | --- |
+| **Agent 编排** | Pi Agent 核心循环 · 工具审批门控 · 子 Agent 委派与独立会话监控 · 会话消息分叉回溯 · 后台保活与 Android 16 实况通知 / 流体云进度提醒 |
+| **模型与协议** | **119+ 厂商预设**（OpenAI / Anthropic / Gemini / DeepSeek / Kimi / ZCode 等）· OpenAI / Anthropic / Gemini 自定义接入 · **OAuth 免 Key**（Claude / ChatGPT / GitHub Copilot / WorkBuddy / Trae）· 思考档位映射与自动上下文压缩 |
+| **插件与扩展** | 内置 **Pi npm 插件市场**（`keywords:pi-package` 一键安装）· **MCP** 多服务器管理 · **Skill** 项目/用户级技能 · 角色卡 · `AGENTS.md` 指令注入 · 多搜索服务（Tavily / Exa / Brave / Perplexity / SearXNG） |
+| **本地开发环境** | PRoot **Ubuntu 24.04 LTS** + **Node.js** + **Pi CLI** · Termux 终端渲染 · Sora TextMate 编辑器 · 系统文件管理器直连（`ZhiDocumentsProvider`） |
+| **沙箱与逆向调试** | 内置 **BlackBox** 虚拟运行时免安装运行/截图 APK · **隐藏 Root** 与**日志悬浮窗** · 进程/模块/SO 基址与内存读写 · **Frida Gadget** 注入桥接 · 可选 **Shizuku（UID 2000）** 与 Root Shell |
+| **安全与外观** | API Key 由 **Android Keystore (AES-GCM)** 加密存储 · **Material 3 Expressive** 与 **Miuix** 双套原生 UI · 分组卡片 / iOS 紧凑双设置版式 · Monet 动态取色与自定义字体 |
 
-## 模型、工具与 Android 调试
+---
 
-- **接入自定义模型。** 可填写 Base URL，连接兼容 OpenAI Responses、OpenAI Chat Completions 或 Anthropic Messages 的模型服务。
-- **给 Agent 添加工具。** 支持 MCP 服务、技能、角色卡和记忆，也可委派子 Agent 并查看它的会话。
-- **在 Android 上开发。** 代码编辑器支持 TextMate 语法高亮。Ubuntu 终端通过 PRoot 运行，包含 Node.js 与 Pi。可在应用的虚拟化运行时里免安装运行和调试 APK，也可以按需通过 Shizuku 使用 Android shell 权限。
+## 模型、插件市场与调试沙箱
 
-## 快速开始
+<img src="docs/readme/showcase-ecosystem.png" alt="ZhiCode 生态扩展：119+ 供应商与订阅登录、Pi npm 插件市场、BlackBox 沙箱与 Frida 调试" width="100%">
 
-ZhiCode 仅构建 `arm64-v8a` APK，要求 Android 7.0（API 24）或更高版本。
+1. **全协议模型生态**：内置上百套厂商预设与思考档位映射，既支持填写 Base URL 拉取模型列表，也支持订阅账号 OAuth 登录及免费模型目录切换。
+2. **npm 插件市场开箱即用**：直接检索 `keywords:pi-package` 生态扩展（上下文压缩、MCP 适配器、网页检索等），按用户级或项目级作用域安装启用。
+3. **手机端 APK 虚拟化与 Frida 桥接**：在应用内导入 APK 免安装启动、实时截屏、隐藏 Root、查看进程与 SO 基址，或交由 Agent 调用 `Sandbox` 与 `Debug` 工具执行自动化调试。
 
-- [GitHub Releases][releases] 提供正式发布的 APK。
-- [GitHub Actions][build] 提供 `main` 分支的构建。打开最近一次成功的 `main` 构建，在 Artifacts 中下载并解压 APK。
+---
 
-以下步骤适用于 `main` 分支的构建。正式发行版的功能和引导流程以对应版本为准。
+## 平板三栏与双套界面体系
+
+### 平板宽屏：导航、对话与文件/终端三栏同屏
+
+<img src="docs/readme/tablet-ide.png" alt="ZhiCode 平板 1200x800dp 三栏工作区：左侧图标栏、中间 AI 编码对话、右侧项目文件面板" width="100%">
+
+在横屏与平板宽度下，左侧导航可收起为图标栏，中间专注与 Agent 对话，右侧可随时展开项目文件或 Ubuntu 终端，打造贴近桌面 IDE 的移动端编码体验。
+
+### 横屏双栏设置与多套主题风格
+
+<img src="docs/readme/themes-adaptive.png" alt="ZhiCode 横屏双栏设置与 Material 3 Expressive 浅色主题定制" width="100%">
+
+- **双界面体系**：在主题设置中自由切换 **Material 3 Expressive**（弹性动效与分段圆角卡片）与 **Miuix**（HyperOS 风格组件与实时模糊）。
+- **双设置版式 & 精细排版**：设置页可选「分组卡片」或「iOS 风格」紧凑列表；聊天正文支持导入自定义 `ttf/otf/ttc` 字体、字号比例、LaTeX 公式渲染及代码块折叠控制。
+- **跨版本视觉自适应**：支持跟随系统深浅色、Monet 动态取色、多款强调色与按需「忽略刘海屏」；Android 7.0–10 自动启用精简动效，流光与高级模糊适配 Android 13+。
+
+---
+
+## 快速上手
 
 > [!WARNING]
-> **ZhiCode 仍处于快速迭代和实验阶段。** 大部分代码、界面改造和文档由 AI Agent 协作完成，尚未经过充分的人工审查与长期稳定性验证。请在试用前备份重要数据，暂勿用于生产环境。
+> **ZhiCode 仍处于快速迭代和实验阶段。** 大部分代码、界面改造与文档由 AI Agent 协作完成，尚未经过充分的长期稳定性验证。请在试用前备份重要数据，暂勿用于关键生产环境。
 
-### 首次启动
+### 1. 获取安装包
 
-1. **准备运行环境。** 按引导授予所需权限，选择镜像源，安装 Ubuntu 24.04、Node.js 和 Pi。安装需要网络和足够的解压空间，Shizuku 等可选能力按需开启。
-2. **选择界面和模型。** 确定界面风格，再点「前往 API 配置」，为所选供应商授权或填写凭据，选择可用模型。接入自定义服务时填写协议、Base URL 和模型 ID。
-3. **打开项目。** 完成引导后阅读用户协议与隐私政策，同意后从侧栏新建或添加工作区，选定项目目录并新建会话。
+要求 **Android 7.0（API 24）** 或更高版本，仅提供 `arm64-v8a` 架构 APK：
 
-<p align="center"><a href="docs/readme/setup.png"><img src="docs/readme/setup.png" alt="首次引导的运行环境步骤。Ubuntu 24.04、Node.js 与 Pi 已就绪" width="620"></a></p>
+- **正式发行版**：前往 [GitHub Releases][releases] 下载最新签名 APK。
+- **开发预览版**：前往 [GitHub Actions][build] 打开最近一次成功的 `main` 构建，在 Artifacts 中下载解压 APK。
 
-### 试一条任务
+### 2. 首次启动三步完成
 
-打开项目后，可以用下面这条消息让 Agent 先熟悉目录和构建方式。
+1. **权限与 Linux 环境**：按引导授予所需权限，选择镜像源（清华大学 TUNA / 中科大 USTC / GitHub Releases）自动部署 Ubuntu 24.04、Node.js 与 Pi；Shizuku / Root 等能力按需开启。
+2. **外观与模型配置**：选择 **MD3 Expressive** 或 **Miuix** 风格，进入供应商管理授权订阅账号、选用内置预设，或填写自定义服务的协议、Base URL 与模型 ID。
+3. **打开工作区试跑**：同意用户协议与隐私政策后，从侧栏添加项目目录并新建会话，用下面这条只读任务快速验机：
 
 ```text
 先读项目的 README 和目录结构，告诉我入口和运行测试的命令。这次只查看文件。
 ```
 
+---
+
 ## 从源码构建
 
-使用 JDK 21、Android SDK Platform 37 和 Build Tools 36.0.0。Gradle Wrapper 随仓库提供。
+本地构建需要 **JDK 21**、**Android SDK Platform 37** 与 **Build Tools 36.0.0**（Gradle Wrapper 随仓库提供）：
 
 ```bash
 git clone https://github.com/zhizhu0002/ZhiCode.git
@@ -109,45 +129,41 @@ cd ZhiCode
 ./gradlew :app:assembleDebug
 ```
 
-Debug APK 位于 `app/build/outputs/apk/debug/ZhiCode-debug.apk`。在 Windows PowerShell 中用 `.\gradlew.bat :app:assembleDebug` 构建。
+- **Debug APK 产物**：`app/build/outputs/apk/debug/ZhiCode-debug.apk`（Windows PowerShell 使用 `.\gradlew.bat :app:assembleDebug`）。
+- **完整 JVM 单测**：`./gradlew :app:testDebugUnitTest`（Pi 会话回归测试需安装 Node.js，CI 使用 Node.js 24）。
+- **秒级纯逻辑快测**：`bash test-jvm-fast.sh`。
 
-JVM 测试命令为 `./gradlew :app:testDebugUnitTest`。Pi 会话回归测试还需要 Node.js，CI 使用 Node.js 24。
-
-## 项目结构
+### 项目结构
 
 | 路径 | 职责 |
 | --- | --- |
-| [`app/`](app) | Kotlin / Jetpack Compose 界面、Java Agent 引擎、Pi 接入、模型协议、终端与沙箱宿主 |
+| [`app/`](app) | Kotlin / Jetpack Compose 界面（MD3E & Miuix）、Java Agent 引擎、Pi 接入、模型协议、Termux 终端与沙箱宿主 |
 | [`Bcore/`](Bcore) | 基于 BlackBox 的 Android 虚拟化运行时 |
 | [`black-reflection/`](black-reflection) 与 [`compiler/`](compiler) | Bcore 的反射库和编译期注解处理器 |
 
-## 贡献
+---
 
-欢迎提交问题、改进文档或发起 Pull Request。报告问题时请附上 ZhiCode 版本、Android 版本、设备型号和复现步骤。提交代码前请参阅[贡献指南](CONTRIBUTING.md)中的本地验证与代码约定。[提交 Issue][issues]
+## 贡献与安全
 
-## 安全
+- **参与贡献**：欢迎提交 Issue、文档改进或 Pull Request。提交代码前请先阅读 [贡献指南](CONTRIBUTING.md) 中的约定与验证命令，报告问题时请附上 ZhiCode 版本、Android 版本与复现步骤。[提交 Issue][issues]
+- **安全模型**：Agent 具备终端命令执行与工作区修改能力，APK 沙箱用于开发调试而非针对恶意软件的安全隔离边界。详细权限闸门、Keystore 加密实现与私下漏洞反馈方式请见 [安全说明](SECURITY.md)。
 
-Agent 可以执行命令并修改工作区文件，请在批准前检查操作内容。APK 虚拟化用于开发与调试，缺少对不可信 APK 的安全隔离保证。权限模式、密钥存储、合并清单和私下报告漏洞的方式见[安全说明](SECURITY.md)。
+---
 
-## 许可
+## 许可与致谢
 
-ZhiCode 自有代码采用 [Apache-2.0 许可](LICENSE)。分发时请随附 [LICENSE](LICENSE)、[NOTICE](NOTICE) 和 [第三方许可文本](THIRD-PARTY-LICENSES)，并按 NOTICE 核对组件的署名和源码提供要求。修改过的文件需保留原版权声明并注明改动。
+ZhiCode 自有代码采用 [Apache-2.0 许可](LICENSE)。分发时请随附 [LICENSE](LICENSE)、[NOTICE](NOTICE) 与 [第三方许可文本](THIRD-PARTY-LICENSES)，并按 NOTICE 核对组件署名与源码要求。
 
-## 第三方开源项目
+- **IQ Code**：ZhiCode 的上游项目，早期 Agent 引擎、协议、工具与沙箱宿主由此发展而来。[上游仓库](https://github.com/iqisge-gif/IQ-Code-Android) · [MIT 许可](THIRD-PARTY-LICENSES/IQ-Code-MIT.txt)
+- **Termux、PRoot、Ubuntu、Node.js、Pi、`talloc` 与 `libandroid-shmem`**：提供终端、Linux 用户空间、共享内存兼容与 Agent 运行时。[来源及许可](NOTICE)
+- **BlackBox、Dobby 与 Shizuku**：提供 Android 虚拟化、底层调试与系统 shell 接入能力。[BlackBox](https://github.com/ALEX5402/NewBlackbox) · [Dobby](https://github.com/jmpews/Dobby) · [Shizuku](https://github.com/RikkaApps/Shizuku)
+- **Miuix、Sora Editor、TextMate 与 Material Symbols**：提供界面组件、编辑器、语法资源与图标。[Miuix](https://github.com/compose-miuix-ui/miuix) · [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate 资源署名](app/src/main/assets/sora/textmate/NOTICE.md) · [完整致谢](NOTICE)
+- **GitHub Actions Setup Node.js**：为 CI 中的 Pi 会话回归测试提供 Node.js。[源码及 MIT 许可](https://github.com/actions/setup-node)
+- **WorkBuddy Hub Android**：提供 WorkBuddy OAuth 登录、模型目录解析、积分与签到及本地转发协议实现。[源码](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT 许可](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
+- **@magpie-community/opencode-trae-auth**：提供 Trae CN / Global 浏览器 OAuth 登录、设备绑定刷新、额度签到及协议转换参考。[源码](https://github.com/magpie-community/plugins/tree/main/packages/trae) · [MIT 许可](THIRD-PARTY-LICENSES/opencode-trae-auth-MIT.txt)
+- **@lobehub/icons**：提供 GitHub Copilot、GitHub 与 Trae 的供应商矢量品牌图标路径数据。[源码](https://github.com/lobehub/lobe-icons) · [MIT 许可](THIRD-PARTY-LICENSES/lobe-icons-MIT.txt)
+- **dsh-our-free-model**：为 Kilo 公共免费模型目录筛选、强制思考端点兼容及风险警告提供参考（未复制源码）。[源码及 MIT 许可](https://github.com/Ebony-Vinyl/dsh-our-free-model)
 
-- **IQ Code** 是 ZhiCode 的上游项目。早期 Agent 引擎、协议、工具与沙箱宿主由此发展而来。[上游仓库](https://github.com/iqisge-gif/IQ-Code-Android) · [MIT 许可](THIRD-PARTY-LICENSES/IQ-Code-MIT.txt)
-- **Termux、PRoot、Ubuntu、Node.js 和 Pi** 提供终端、Linux 用户空间与 Agent 运行时。[来源及许可](NOTICE)
-- **BlackBox、Dobby 与 Shizuku** 提供 Android 虚拟化、底层调试与系统 shell 接入能力。[BlackBox](https://github.com/ALEX5402/NewBlackbox) · [Dobby](https://github.com/jmpews/Dobby) · [Shizuku](https://github.com/RikkaApps/Shizuku)
-- **Miuix、Sora Editor、TextMate 与 Material Symbols** 提供界面组件、编辑器、语法资源与图标。[Miuix](https://github.com/compose-miuix-ui/miuix) · [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate 资源署名](app/src/main/assets/sora/textmate/NOTICE.md) · [完整致谢](NOTICE)
-- **GitHub Actions Setup Node.js** 为 CI 中的 Pi 会话回归测试提供 Node.js。[源码及 MIT 许可](https://github.com/actions/setup-node)
-- **WorkBuddy Hub Android** 提供 WorkBuddy OAuth 登录、模型目录解析、积分与签到及本地转发协议实现。[源码](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT 许可](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
-- **@magpie-community/opencode-trae-auth** 提供 Trae CN / Trae Global 浏览器 OAuth 登录、设备绑定刷新、模型目录过滤、额度与签到及 `llm_utils_chat` 协议转换参考。[源码](https://github.com/magpie-community/plugins/tree/main/packages/trae) · [MIT 许可](THIRD-PARTY-LICENSES/opencode-trae-auth-MIT.txt)
-- **@lobehub/icons** 提供 GitHub Copilot、GitHub 与 Trae 的供应商矢量品牌图标路径数据。[源码](https://github.com/lobehub/lobe-icons) · [MIT 许可](THIRD-PARTY-LICENSES/lobe-icons-MIT.txt)
-- **dsh-our-free-model** 为 Kilo 公共免费模型目录筛选、强制思考端点兼容及风险警告提供参考（未复制源码）。[源码及 MIT 许可](https://github.com/Ebony-Vinyl/dsh-our-free-model)
-
-[download-badge]: https://img.shields.io/badge/下载_APK-3956BB?style=flat-square&logo=android&logoColor=white
-[build-badge]: https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml/badge.svg?branch=main
-[license-badge]: https://img.shields.io/badge/License-Apache--2.0-blue
 [build]: https://github.com/zhizhu0002/ZhiCode/actions/workflows/build.yml
 [releases]: https://github.com/zhizhu0002/ZhiCode/releases
 [issues]: https://github.com/zhizhu0002/ZhiCode/issues/new
