@@ -29,11 +29,13 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.PageFeedbackSlot
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.skinMotion
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -58,6 +60,7 @@ internal fun SettingsPageStack(
     require(expected.isNotEmpty()) { "SettingsPageStack 的路径不能为空" }
 
     val nav = remember(expected.first()) { mutableStateListOf(expected.first()) }
+    val layoutDirection = LocalLayoutDirection.current
 
     LaunchedEffect(expected) {
         val stack = nav
@@ -72,6 +75,9 @@ internal fun SettingsPageStack(
     NavDisplay(
         backStack = nav,
         modifier = Modifier.fillMaxSize(),
+        transitionSpec = M3eNavTransition.forward<SettingsPageKey>(layoutDirection),
+        popTransitionSpec = M3eNavTransition.pop<SettingsPageKey>(layoutDirection),
+        predictivePopTransitionSpec = M3eNavTransition.predictivePop<SettingsPageKey>(layoutDirection),
         onBack = {
             onBack()
         },

@@ -1,6 +1,7 @@
 package com.zhizhu.zhicode.compose.ui
 
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
 import com.zhizhu.zhicode.compose.ui.settings.LandscapeSettings
 import com.zhizhu.zhicode.compose.ui.settings.SettingsLandingPane
 import com.zhizhu.zhicode.compose.ui.settings.currentSettingsSubPage
@@ -29,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -228,6 +230,7 @@ private fun ZhiCodeScreen(
         mutableStateListOf<NavKey>().apply { addAll(desiredStack) }
     }
     val focusManager = LocalFocusManager.current
+    val layoutDirection = LocalLayoutDirection.current
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(desiredStack, state.tab, state.sidebarOpen) {
         focusManager.clearFocus(force = true)
@@ -264,6 +267,9 @@ private fun ZhiCodeScreen(
     NavDisplay(
         backStack = displayStack,
         modifier = Modifier.fillMaxSize(),
+        transitionSpec = M3eNavTransition.forward<NavKey>(layoutDirection),
+        popTransitionSpec = M3eNavTransition.pop<NavKey>(layoutDirection),
+        predictivePopTransitionSpec = M3eNavTransition.predictivePop<NavKey>(layoutDirection),
         onBack = {
             // 系统返回：按当前栈顶逐级回退，并同步关掉 VM 的对应状态。
             val live = viewModel.state.value
