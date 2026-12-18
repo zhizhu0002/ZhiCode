@@ -23,7 +23,7 @@
 # 1. **每一条都在编译产物里核对过**（用 javap 读 debug 的 classes.jar），
 #    不是照抄类名猜的。描述符写错的话 AGP 会报 "Baseline profile rule … not found"
 #    并把那一条丢掉 —— 构建日志里能看出来（本文件提交前特意看过一遍，无该告警）。
-# 2. **不写库里的类**。Compose / AndroidX 各自**随包发布**了自己的
+# 2. **不写库里的类**。Compose / Miuix / AndroidX 各自**随包发布**了自己的
 #    baseline profile，AGP 会自动合并（构建产物里的
 #    `app/build/outputs/apk/release/baselineProfiles/{0,1}/` 就是它们）。
 #    在这里重复一遍不但没用，还会把「谁是热路径」这件事和上游的维护脱钩。

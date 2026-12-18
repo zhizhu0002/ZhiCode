@@ -9,78 +9,88 @@ import com.zhizhu.zhicode.compose.theme.ZhiSpace
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DividerDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldColors
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
+import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.DividerDefaults
+import top.yukonga.miuix.kmp.basic.DropdownDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
+import top.yukonga.miuix.kmp.basic.FloatingToolbar
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldColors
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.basic.VerticalDivider
+import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
+import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
+import top.yukonga.miuix.kmp.preference.CheckboxLocation
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 
 /** 顶栏 chip 的固定高度；胶囊半径由它推出来。 */
@@ -101,13 +111,13 @@ internal fun FloatingBottomShell(
     verticalPadding: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     // 「悬浮底栏」开关：关闭时贴满宽度、去圆角与阴影 —— 回到传统底部栏的观感。
     val floating = LocalThemeSettings.current.floatingBar
-    // iOS 风格：悬浮时把圆角拉到全圆（胶囊）。
+    // iOS 风格：悬浮时把圆角拉到全圆（胶囊），而不是 Miuix 的中等圆角。
     val iosStyle = floating &&
         LocalThemeSettings.current.bottomBarStyleValue == BottomBarStyle.IOS
-    // 圆角走 squircle（连续曲率），保持悬浮层之间的曲率一致。
+    // 圆角走 squircle（连续曲率），与 Miuix 自带的卡片、以及这里的三块悬浮层
     val shape = ZhiSquircle(
         when {
             iosStyle -> 28.dp
@@ -116,7 +126,7 @@ internal fun FloatingBottomShell(
         },
     )
     val inset = if (floating) floatingHorizontalInset(wide) else 0.dp
-    Surface(
+    FloatingToolbar(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = verticalPadding)
@@ -132,9 +142,11 @@ internal fun FloatingBottomShell(
                     Modifier
                 },
             ),
-        shape = shape,
         color = glass.surfaceColor(if (ZhiColors.isDark()) scheme.surfaceContainer else ZhiColors.panelSurface()),
+        cornerRadius = if (floating) ZhiRadius.floating else 0.dp,
+        outSidePadding = PaddingValues(0.dp),
         shadowElevation = if (floating) 12.dp else 0.dp,
+        showDivider = !floating,
         content = content,
     )
 }
@@ -152,8 +164,8 @@ fun ZhiIconButton(
     enabled: Boolean = true,
     compact: Dp? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    // 图标默认走 onSurface，语义色由调用方显式传入。
+    val scheme = MiuixTheme.colorScheme
+    // `onBackgroundVariant` 在浅色 Miuix 色板中是较弱的辅助色，作为通用
     val color = if (tint == Color.Unspecified) scheme.onSurface else tint
     val content: @Composable () -> Unit = {
         Icon(
@@ -166,20 +178,25 @@ fun ZhiIconButton(
     if (compact == null) {
         IconButton(
             onClick = onClick,
-            modifier = modifier.sizeIn(minWidth = ZhiSpacing.minTouchTarget, minHeight = ZhiSpacing.minTouchTarget),
+            modifier = modifier,
             enabled = enabled,
-            colors = IconButtonDefaults.iconButtonColors(containerColor = background),
+            backgroundColor = background,
+            // 触控热区兜底（规范 48dp）。
+            minWidth = ZhiSpacing.minTouchTarget,
+            minHeight = ZhiSpacing.minTouchTarget,
             content = content,
         )
     } else {
         IconButton(
             onClick = onClick,
-            modifier = modifier.sizeIn(
-                minWidth = compact.coerceAtLeast(ZhiSpacing.minTouchTarget),
-                minHeight = compact.coerceAtLeast(ZhiSpacing.minTouchTarget),
-            ),
+            modifier = modifier,
             enabled = enabled,
-            colors = IconButtonDefaults.iconButtonColors(containerColor = background),
+            backgroundColor = background,
+            cornerRadius = compact / 2,
+            // 视觉仍是 `compact` 方形，但触控盒至少 48dp —— 同样受父约束夹取：
+            // 顶栏 48dp 能容下，30dp 的密集工具行会退到行高。
+            minHeight = if (compact > ZhiSpacing.minTouchTarget) compact else ZhiSpacing.minTouchTarget,
+            minWidth = if (compact > ZhiSpacing.minTouchTarget) compact else ZhiSpacing.minTouchTarget,
             content = content,
         )
     }
@@ -198,20 +215,23 @@ fun ZhiFilledIconButton(
     size: Dp = 34.dp,
     square: Boolean = false,
     glyph: String? = null,
-    glyphSize: TextUnit = MaterialTheme.typography.titleLarge.fontSize,
+    glyphSize: TextUnit = MiuixTheme.textStyles.title2.fontSize,
     /** 前景色。默认 `onPrimary`（配 `primary` 容器）；配 `error` 容器时要传 `onError`。 */
     contentColor: Color = Color.Unspecified,
 ) {
     val foreground = if (contentColor == Color.Unspecified) {
-        MaterialTheme.colorScheme.onPrimary
+        MiuixTheme.colorScheme.onPrimary
     } else {
         contentColor
     }
-    FilledIconButton(
+    IconButton(
         onClick = onClick,
-        modifier = modifier.size(size).clip(if (square) RoundedCornerShape(ZhiRadius.actionKey) else CircleShape),
+        modifier = modifier.size(size),
         enabled = enabled,
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = containerColor, contentColor = foreground),
+        backgroundColor = containerColor,
+        cornerRadius = if (square) ZhiRadius.actionKey else size / 2,
+        minHeight = size,
+        minWidth = size,
     ) {
         if (glyph != null) {
             Text(
@@ -240,7 +260,7 @@ fun ZhiFloatingActionButton(
     icon: Painter = ZhiIcons.attach,
     containerColor: Color = Color.Unspecified,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     FloatingActionButton(
         onClick = onClick,
         modifier = modifier,
@@ -262,11 +282,11 @@ fun ZhiChip(
     modifier: Modifier = Modifier,
     active: Boolean = false,
     maxLines: Int = 1,
-    fontSize: TextUnit = MaterialTheme.typography.bodyMedium.fontSize,
+    fontSize: TextUnit = MiuixTheme.textStyles.body2.fontSize,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     // 显式传入的颜色优先，用于上下文用量这类需要按阈值变色的 chip
     val targetBackground = when {
         containerColor != Color.Unspecified -> containerColor
@@ -310,7 +330,7 @@ fun ZhiSmallPill(
     marquee: Boolean = false,
     outlined: Boolean = false,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val foreground by animateColorAsState(
         targetValue = if (highlighted) scheme.primary else scheme.onSurface,
         animationSpec = ZhiMotion.colorSpec,
@@ -330,7 +350,7 @@ fun ZhiSmallPill(
     ) {
         Text(
             text = label,
-            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             maxLines = 1,
             overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier
@@ -360,8 +380,8 @@ private fun ZhiPillSurface(
     cornerRadius: Dp,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val body: @Composable () -> Unit = {
+    val colors = CardDefaults.defaultColors(color = color, contentColor = contentColor)
+    val slot: @Composable ColumnScope.() -> Unit = {
         // 用 fillMaxHeight 而不是 fillMaxSize：高度由调用方固定，
         // 宽度应随文字内容走。否则配合 widthIn 时会被撑满整行剩余宽度。
         Box(
@@ -370,31 +390,35 @@ private fun ZhiPillSurface(
         ) { content() }
     }
     if (onClick != null) {
-        Surface(
+        Card(
             onClick = onClick,
             modifier = modifier,
-            shape = shape,
-            color = color,
-            contentColor = contentColor,
-            content = body,
+            cornerRadius = cornerRadius,
+            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            colors = colors,
+            pressFeedbackType = PressFeedbackType.Sink,
+            content = slot,
         )
     } else {
-        Surface(
+        Card(
             modifier = modifier,
-            shape = shape,
-            color = color,
-            contentColor = contentColor,
-            content = body,
+            cornerRadius = cornerRadius,
+            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            colors = colors,
+            content = slot,
         )
     }
 }
 
 @Composable
 fun ZhiLoadingIndicator(modifier: Modifier = Modifier, size: Dp = LoadingIndicatorSize) {
-    CircularProgressIndicator(
-        modifier = modifier.size(size),
-        color = MaterialTheme.colorScheme.primary,
+    InfiniteProgressIndicator(
+        modifier = modifier,
+        color = MiuixTheme.colorScheme.primary,
+        size = size,
+        // 环与点都跟着 size 放大，比例与 Miuix 默认值一致（20 : 2 : 2 → 40 : 4 : 4）。
         strokeWidth = size / 10,
+        orbitingDotSize = size / 10,
     )
 }
 
@@ -406,16 +430,20 @@ private val LoadingIndicatorSize = 40.dp
 fun ZhiSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
-    textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textColor: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     insideMargin: PaddingValues? = null,
 ) {
-    Text(
-        text = text,
-        modifier = modifier.padding(insideMargin ?: PaddingValues(horizontal = 16.dp, vertical = 8.dp)),
-        color = textColor,
-        style = MaterialTheme.typography.titleSmall,
-    )
+    // insideMargin 传 null 时不传该参数，走 Miuix 自己的默认值 —— 不用 "0dp 表示默认"
+    // 这种哨兵值，否则哪天想把某个位置的内边距显式清零就没法表达。
+    if (insideMargin == null) {
+        SmallTitle(text = text, modifier = modifier, textColor = textColor)
+    } else {
+        SmallTitle(text = text, modifier = modifier, textColor = textColor, insideMargin = insideMargin)
+    }
 }
+
+/** `matchWidth` 时使用足够大的宽度上限，让 Miuix 按可用宽度计算真正的等分 Tab。 */
+private val TabsMatchWidthLimit = 1000.dp
 
 @Composable
 fun ZhiSegmentedTabs(
@@ -427,20 +455,44 @@ fun ZhiSegmentedTabs(
 ) {
     if (tabs.isEmpty()) return
     val safeSelectedIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
-    // 调用方若在列表更新后暂时拿到旧下标，不应把越界值传入组件或触发无效回调。
+    // 只向 Miuix 转发合法下标；调用方若在列表更新后暂时拿到旧下标，
+    // 不应把越界值传入组件或触发一次无效的回调。
     val selectTab = rememberUpdatedState(onSelect)
-    Box(modifier = modifier) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            tabs.forEachIndexed { index, label ->
-                SegmentedButton(
-                    selected = index == safeSelectedIndex,
-                    onClick = { if (index != safeSelectedIndex) selectTab.value(index) },
-                    shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
-                ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (LocalZhiPageSet.current.isM3e) {
+        Box(modifier = modifier) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { index, label ->
+                    SegmentedButton(
+                        selected = index == safeSelectedIndex,
+                        onClick = { if (index != safeSelectedIndex) selectTab.value(index) },
+                        shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
+                    ) {
+                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
+        return
+    }
+    // TabRow 自己拥有横向懒列表；把 state 稳定地留在 wrapper 内，避免每次上层
+    // 流式状态变化都重建横向滚动位置，也让选中项自动保持在可见区。
+    val tabListState = rememberLazyListState()
+    // Apply the caller's width constraint outside the Miuix row. TabRowWithContour
+    Box(modifier = modifier) {
+        TabRowWithContour(
+            tabs = tabs,
+            selectedTabIndex = safeSelectedIndex,
+            onTabSelected = { index ->
+                if (index in tabs.indices && index != safeSelectedIndex) {
+                    selectTab.value(index)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            listState = tabListState,
+            itemSpacing = 4.dp,
+            minWidth = if (matchWidth) 0.dp else TabRowDefaults.TabRowWithContourMinWidth,
+            maxWidth = if (matchWidth) TabsMatchWidthLimit else TabRowDefaults.TabRowWithContourMaxWidth,
+        )
     }
 }
 
@@ -467,41 +519,48 @@ fun ZhiIconDropdownMenu(
     backgroundColor: Color = Color.Unspecified,
     content: @Composable () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    Box(modifier) {
-        Box(
-            Modifier
-                .sizeIn(minWidth = minWidth, minHeight = minHeight)
-                .clip(RoundedCornerShape(cornerRadius))
-                .background(if (backgroundColor == Color.Unspecified) Color.Transparent else backgroundColor)
-                .clickable(enabled = enabled) {
-                    keyboard?.hide()
-                    expanded = true
-                },
-            contentAlignment = Alignment.Center,
-        ) { content() }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            items.forEach { item ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(item.text)
-                            item.summary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    val scheme = MiuixTheme.colorScheme
+    val entry = remember(items, scheme.primary) {
+        DropdownEntry(
+            items = items.map { item ->
+                // 先取出成局部 val：`item.icon` 是可空字段，直接进 lambda 无法智能转换。
+                val icon = item.icon
+                val iconSlot: (@Composable (Modifier) -> Unit)? =
+                    if (icon == null) {
+                        null
+                    } else {
+                        { m: Modifier ->
+                            Icon(
+                                painter = icon,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = m,
+                            )
                         }
-                    },
-                    leadingIcon = item.icon?.let { painter ->
-                        { Icon(painter, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
-                    },
-                    trailingIcon = if (item.selected) ({ Icon(ZhiIcons.check, contentDescription = null) }) else null,
-                    onClick = {
-                        expanded = false
-                        item.onClick()
-                    },
+                    }
+                DropdownItem(
+                    text = item.text,
+                    summary = item.summary,
+                    selected = item.selected,
+                    onClick = item.onClick,
+                    icon = iconSlot,
                 )
-            }
-        }
+            },
+        )
     }
+    // 打开菜单时先收起输入法：App 是 edge-to-edge，窗口不随键盘缩小，而 Miuix
+    val keyboard = LocalSoftwareKeyboardController.current
+    OverlayIconDropdownMenu(
+        entry = entry,
+        modifier = modifier,
+        enabled = enabled,
+        minHeight = minHeight,
+        minWidth = minWidth,
+        cornerRadius = cornerRadius,
+        backgroundColor = backgroundColor,
+        onExpandedChange = { expanded -> if (expanded) keyboard?.hide() },
+        content = content,
+    )
 }
 
 @Composable
@@ -511,13 +570,14 @@ fun ZhiTextDropdownChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     ZhiIconDropdownMenu(
         items = items,
         modifier = modifier,
         enabled = enabled,
         minHeight = PillHeight,
-        // 宽度交给外层的 weight(1f)。
+        // 宽度交给外层的 weight(1f)：这里放开最小宽，否则三列会被 Miuix 默认的
+        // 40dp 下限顶出去
         minWidth = 0.dp,
         cornerRadius = PillHeight / 2,
         // 透明底：底色是输入器那块 FloatingToolbar，chip 自己不该再画一层
@@ -529,8 +589,8 @@ fun ZhiTextDropdownChip(
         ) {
             Text(
                 text = label,
-                color = scheme.onSurfaceVariant,
-                fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -538,7 +598,7 @@ fun ZhiTextDropdownChip(
             Icon(
                 painter = ZhiIcons.collapse,
                 contentDescription = null,
-                tint = scheme.onSurfaceVariant,
+                tint = scheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 2.dp).size(11.dp),
             )
         }
@@ -555,21 +615,24 @@ fun ZhiTextField(
     useLabelAsPlaceholder: Boolean = true,
     enabled: Boolean = true,
     readOnly: Boolean = false,
-    /** 默认不限制为单行。 */
+    /** 默认 **false**，与 Miuix 原默认值一致。 */
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    colors: TextFieldColors = TextFieldDefaults.colors(),
+    colors: TextFieldColors = TextFieldDefaults.textFieldColors(),
+    insideMargin: DpSize = TextFieldDefaults.InsideMargin,
+    cornerRadius: Dp = TextFieldDefaults.CornerRadius,
     /** 传 null 用主题的正文样式（只补一个可见的文字色）。 */
     textStyle: TextStyle? = null,
     /** 光标颜色。 */
+    cursorBrush: Brush = SolidColor(MiuixTheme.colorScheme.primary),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     interactionSource: MutableInteractionSource? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     outputTransformation: androidx.compose.foundation.text.input.OutputTransformation? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val fieldState = remember { TextFieldState(value) }
     val latestValue by rememberUpdatedState(value)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
@@ -588,14 +651,15 @@ fun ZhiTextField(
             }
     }
 
-    val base = textStyle ?: MaterialTheme.typography.bodyLarge
+    val base = textStyle ?: MiuixTheme.textStyles.main
     TextField(
         state = fieldState,
         modifier = modifier,
+        insideMargin = insideMargin,
         colors = colors,
-        shape = RoundedCornerShape(ZhiRadius.inner),
-        label = if (label.isNotEmpty() && !useLabelAsPlaceholder) ({ Text(label) }) else null,
-        placeholder = if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
+        cornerRadius = cornerRadius,
+        label = label,
+        useLabelAsPlaceholder = useLabelAsPlaceholder,
         enabled = enabled,
         readOnly = readOnly,
         // takeOrElse：调用点若显式指定了颜色就尊重它，否则补一个在深浅两套里
@@ -610,6 +674,7 @@ fun ZhiTextField(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         interactionSource = interactionSource,
+        cursorBrush = cursorBrush,
         outputTransformation = outputTransformation,
     )
 }
@@ -625,22 +690,26 @@ fun ZhiTextField(
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    colors: TextFieldColors = TextFieldDefaults.colors(),
+    colors: TextFieldColors = TextFieldDefaults.textFieldColors(),
+    insideMargin: DpSize = TextFieldDefaults.InsideMargin,
+    cornerRadius: Dp = TextFieldDefaults.CornerRadius,
     textStyle: TextStyle? = null,
+    cursorBrush: Brush = SolidColor(MiuixTheme.colorScheme.primary),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     interactionSource: MutableInteractionSource? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val base = textStyle ?: MaterialTheme.typography.bodyLarge
+    val scheme = MiuixTheme.colorScheme
+    val base = textStyle ?: MiuixTheme.textStyles.main
     TextField(
         state = state,
         modifier = modifier,
+        insideMargin = insideMargin,
         colors = colors,
-        shape = RoundedCornerShape(ZhiRadius.inner),
-        label = if (label.isNotEmpty() && !useLabelAsPlaceholder) ({ Text(label) }) else null,
-        placeholder = if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
+        cornerRadius = cornerRadius,
+        label = label,
+        useLabelAsPlaceholder = useLabelAsPlaceholder,
         enabled = enabled,
         readOnly = readOnly,
         textStyle = base.copy(color = base.color.takeOrElse { scheme.onSurface }),
@@ -653,10 +722,11 @@ fun ZhiTextField(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         interactionSource = interactionSource,
+        cursorBrush = cursorBrush,
     )
 }
 
-/** 复选设置行。 */
+/** Miuix 复选设置行的稳定转发。 */
 @Composable
 fun ZhiCheckboxPreference(
     title: String,
@@ -667,19 +737,16 @@ fun ZhiCheckboxPreference(
     startAction: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().clickable(enabled = enabled) { onCheckedChange(!checked) }.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        startAction?.invoke()
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            summary?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-    }
+    CheckboxPreference(
+        title = title,
+        summary = summary,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        startAction = startAction,
+        checkboxLocation = CheckboxLocation.End,
+        enabled = enabled,
+    )
 }
 
 /** 表单校验提示（表单里唯一该用的错误行）。 */
@@ -688,8 +755,8 @@ fun ZhiFieldError(message: String?, touched: Boolean = true) {
     if (message == null || !touched) return
     Text(
         text = message,
-        color = MaterialTheme.colorScheme.error,
-        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+        color = MiuixTheme.colorScheme.error,
+        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
             .fillMaxWidth()
@@ -760,18 +827,53 @@ fun ZhiAnchoredActionMenu(
 ) {
     if (labels.isEmpty()) return
 
-    Box(modifier) {
-        DropdownMenu(expanded = open, onDismissRequest = onDismiss, offset = fingerOffset ?: DpOffset.Zero) {
-            labels.forEachIndexed { index, label ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        onSelect(index)
-                        onDismiss()
-                    },
-                )
+    // M3E 走 material3 的 DropdownMenu。
+    if (LocalZhiPageSet.current.isM3e) {
+        Box(modifier) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = open,
+                onDismissRequest = onDismiss,
+                offset = fingerOffset ?: DpOffset.Zero,
+            ) {
+                labels.forEachIndexed { index, label ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(label) },
+                        onClick = {
+                            onSelect(index)
+                            onDismiss()
+                        },
+                    )
+                }
             }
         }
+        return
+    }
+
+    // 每次重组重建即可：OverlayDropdownPopup 内部用 rememberUpdatedState(entries)
+    val entries = listOf(
+        DropdownEntry(
+            items = labels.mapIndexed { index, label ->
+                DropdownItem(text = label, onClick = { onSelect(index) })
+            },
+        ),
+    )
+    // 锚点跟着手指走：位移加在**这一层**（弹层取的就是它的父坐标）。
+    val anchorModifier = if (fingerOffset == null) {
+        Modifier
+    } else {
+        Modifier.absoluteOffset(x = fingerOffset.x, y = fingerOffset.y)
+    }
+    Box(modifier.then(anchorModifier)) {
+        OverlayDropdownPopup(
+            entries = entries,
+            show = open,
+            onDismiss = onDismiss,
+            onDismissFinished = {},
+            maxHeight = null,
+            dropdownColors = DropdownDefaults.dropdownColors(),
+            renderInRootScaffold = renderInRootScaffold,
+            collapseOnSelection = true,
+        )
     }
 }
 
@@ -791,19 +893,18 @@ fun ZhiHorizontalDivider(
     }
 }
 
-/** 纵向分隔线。 */
+/** 纵向分隔线。转发到 Miuix [VerticalDivider]。参数含义同 [ZhiHorizontalDivider]。 */
 @Composable
 fun ZhiVerticalDivider(
     modifier: Modifier = Modifier,
     thickness: Dp = DividerDefaults.Thickness,
     color: Color = Color.Unspecified,
 ) {
-    Box(
-        modifier = modifier
-            .width(thickness)
-            .fillMaxHeight()
-            .background(if (color == Color.Unspecified) MaterialTheme.colorScheme.outlineVariant else color),
-    )
+    if (color == Color.Unspecified) {
+        VerticalDivider(modifier = modifier, thickness = thickness)
+    } else {
+        VerticalDivider(modifier = modifier, thickness = thickness, color = color)
+    }
 }
 
 /** 通知条的语义档。 */
@@ -817,7 +918,7 @@ fun ZhiNoticeBar(
     tone: ZhiNoticeTone = ZhiNoticeTone.INFO,
     content: (@Composable () -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val titleColor = when (tone) {
         ZhiNoticeTone.ERROR -> ZhiColors.red()
         ZhiNoticeTone.WARN -> ZhiColors.warnText()
@@ -826,7 +927,7 @@ fun ZhiNoticeBar(
     val bodyColor = when (tone) {
         ZhiNoticeTone.ERROR -> ZhiColors.red()
         ZhiNoticeTone.WARN -> ZhiColors.warnText()
-        ZhiNoticeTone.INFO -> scheme.onSurfaceVariant
+        ZhiNoticeTone.INFO -> scheme.onSurfaceVariantSummary
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -843,7 +944,7 @@ fun ZhiNoticeBar(
                 Text(
                     text = title,
                     color = titleColor,
-                    fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -853,14 +954,14 @@ fun ZhiNoticeBar(
                 Text(
                     text = text,
                     color = bodyColor,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                 )
             }
         }
     }
 }
 
-/** 上下文用量细条。 */
+/** 上下文用量细条。转发到 Miuix [LinearProgressIndicator]。 */
 @Composable
 fun ZhiUsageBar(
     fraction: Float,
@@ -869,24 +970,42 @@ fun ZhiUsageBar(
     trackColor: Color = Color.Unspecified,
     height: Dp = Dp.Unspecified,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val barColor = if (color == Color.Unspecified) scheme.primary else color
     val background = if (trackColor == Color.Unspecified) scheme.surfaceContainerHighest else trackColor
-    LinearProgressIndicator(
-        progress = { fraction.coerceIn(0f, 1f) },
-        modifier = modifier.fillMaxWidth().then(if (height == Dp.Unspecified) Modifier else Modifier.height(height)),
-        color = barColor,
-        trackColor = background,
+    val colors = ProgressIndicatorDefaults.progressIndicatorColors(
+        foregroundColor = barColor,
+        backgroundColor = background,
     )
+    if (height == Dp.Unspecified) {
+        LinearProgressIndicator(
+            modifier = modifier.fillMaxWidth(),
+            progress = fraction.coerceIn(0f, 1f),
+            colors = colors,
+        )
+    } else {
+        LinearProgressIndicator(
+            modifier = modifier.fillMaxWidth(),
+            progress = fraction.coerceIn(0f, 1f),
+            colors = colors,
+            height = height,
+        )
+    }
 }
 
-/** 不确定态进度条（顶栏忙碌扫动条）。 */
+/** 不确定态进度条（顶栏忙碌扫动条）。转发到 Miuix [LinearProgressIndicator]。 */
 @Composable
 fun ZhiIndeterminateBar(modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
+    val colors = if (color == Color.Unspecified) {
+        ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = scheme.primary)
+    } else {
+        ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = color)
+    }
     LinearProgressIndicator(
-        modifier = modifier.fillMaxWidth().height(2.dp),
-        color = if (color == Color.Unspecified) scheme.primary else color,
-        trackColor = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+        progress = null,
+        colors = colors,
+        height = 2.dp,
     )
 }

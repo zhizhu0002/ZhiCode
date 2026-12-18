@@ -96,10 +96,21 @@ import com.zhizhu.zhicode.compose.ui.LegacyVisualPolicy
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.legacyPageFade
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/** M3E 页面内容范围。 */
+/** 为 M3E 页面内的 Miuix 浮层提供透明 popupHost，使两套 UI 共存于同一窗口。 */
 @Composable
-internal fun M3eOverlayScope(content: @Composable () -> Unit) = content()
+internal fun M3eMiuixPopupBridge(content: @Composable () -> Unit) {
+    top.yukonga.miuix.kmp.basic.Scaffold(
+        containerColor = Color.Transparent,
+        popupHost = {
+            top.yukonga.miuix.kmp.utils.MiuixPopupUtils.MiuixPopupHost()
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { _ ->
+        content()
+    }
+}
 
 /** 二级页里的一层。 */
 internal data class M3ePage(val id: String, val depth: Int)
@@ -227,9 +238,13 @@ internal fun M3eSubPageScaffold(
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
-                modifier = glass.capture(Modifier.fillMaxSize()).background(scheme.surface),
+                modifier = glass.capture(Modifier.fillMaxSize())
+                    .background(scheme.surface)
+                    .overScrollVertical(),
             ) {
-                content(innerPadding, scrollBehavior)
+                CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                    content(innerPadding, scrollBehavior)
+                }
             }
             PageFeedbackSlot(
                 modifier = Modifier

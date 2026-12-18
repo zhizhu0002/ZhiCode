@@ -48,9 +48,9 @@ import com.zhizhu.zhicode.compose.model.ChatImage
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import com.zhizhu.zhicode.compose.ui.dialogs.ZhiOverlayDialog as OverlayDialog
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
 
 /** 目标边长与降采样倍数。 */
@@ -265,6 +265,7 @@ internal fun ZhiPendingImageChip(
             minWidth = PendingImageSize,
             onClick = onClick,
         )
+        // 删除键：走工程统一的 ZhiFilledIconButton（square = false 时 Miuix 用
         ZhiFilledIconButton(
             icon = ZhiIcons.close,
             description = "移除图片",

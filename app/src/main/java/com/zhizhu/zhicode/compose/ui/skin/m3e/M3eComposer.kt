@@ -91,6 +91,11 @@ import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
 import com.zhizhu.zhicode.compose.ui.core.ContextProgressRing
 import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ComposerPickerAnchor
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ModelThinkingPopupMenu
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.PermissionModePicker
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.ProviderPopupMenu
+import com.zhizhu.zhicode.compose.ui.skin.miuix.composer.formatContextPercentLabel
 import com.zhizhu.zhicode.compose.ui.expandIn
 import com.zhizhu.zhicode.compose.ui.expandOut
 import com.zhizhu.zhicode.compose.ui.rememberDialogOpenAfterIme
@@ -186,7 +191,7 @@ internal fun M3eComposer(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // 横向内缩交给 M3eComposerShell 统一处理。
+            // 横向内缩交给 M3eComposerShell 统一处理（与 Miuix 版同构）。
             .padding(top = 4.dp, bottom = 12.dp),
     ) {
         /* 排队中的预输入。 */
@@ -293,6 +298,7 @@ internal fun M3eComposer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                 ) {
+                    // 输入框：状态与 Miuix 版共用，切换皮肤不丢草稿。
                     val inputFocus = remember { FocusRequester() }
                     Surface(
                         modifier = Modifier

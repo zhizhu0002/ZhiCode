@@ -1,7 +1,6 @@
 package com.zhizhu.zhicode.compose.ui.panes
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,9 +19,8 @@ import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.ZhiTextField
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
-import com.zhizhu.zhicode.compose.ui.dialogs.ZhiOverlayDialog as OverlayDialog
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
 
 private val QuickActions = listOf(
@@ -59,13 +57,13 @@ internal fun TerminalQuickActionsDialog(
         DialogShell(title = "终端操作", actions = {}) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 QuickActions.forEachIndexed { index, label ->
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().clickable {
+                    BasicComponent(
+                        title = label,
+                        onClick = {
                             onAction(index)
                             onDismiss()
-                        }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        },
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }

@@ -21,8 +21,8 @@ import com.zhizhu.zhicode.compose.data.ThemeSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 界面字体的导入与移除，以及最近一次失败的原因。 */
 internal class ThemeAssetActions(
@@ -36,8 +36,8 @@ internal fun ThemeAssetError(error: String?) {
     error?.let { message ->
         Text(
             text = message,
-            color = MaterialTheme.colorScheme.error,
-            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+            color = MiuixTheme.colorScheme.error,
+            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
     }

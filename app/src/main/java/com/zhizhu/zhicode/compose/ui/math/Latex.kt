@@ -104,7 +104,7 @@ fun LatexFormula(
     if (bitmap == null) {
         // 渲染失败：把源码原样显示出来。用户至少能看到自己贴的是什么，
         // 也能看出是哪个宏有问题。
-        androidx.compose.material3.Text(
+        top.yukonga.miuix.kmp.basic.Text(
             text = latex,
             modifier = modifier,
             color = resolvedColor,

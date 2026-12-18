@@ -149,7 +149,7 @@ import androidx.compose.ui.unit.dp
  *
  * 落在 `group(scaleX = VIEWPORT_SCALE, scaleY = VIEWPORT_SCALE, translationY = VIEWPORT_FLIP)`
  * 里（`VectorGroup` 的变换是「先 scale 后 translate」，pivot 取 0）。
- * **不要**把它写成 `scaleY = -1f`：那是上游 SVG 坐标约定，与 Compose 相反。
+ * **不要**把它写成 `scaleY = -1f`：那是 Miuix 那边的坐标约定，两边相反。
  *
  * 路径字符串交给 Compose 自己的 `PathParser`（`ui-graphics` 的公开 API）解析，
  * 所以这里**没有第二套解析器**，也不存在"抄错一个数字"的可能 ——

@@ -20,9 +20,9 @@ import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
-import androidx.compose.material3.Text
-import com.zhizhu.zhicode.compose.ui.dialogs.ZhiOverlayDialog as OverlayDialog
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun NewEntryDialog(
@@ -31,11 +31,14 @@ internal fun NewEntryDialog(
     onSubmit: (directory: Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
-    // 退场动画期间保留最后一份表单数据。
+    // 官方示例让 OverlayDialog 自己管理进退场；这里只保留最后一份表单数据，
+    // 避免 ViewModel 清空 form 后，官方中央动画的退场帧变成空壳。
     val shownForm = rememberLastNonNull(form)
     OverlayDialog(
         show = form != null,
         onDismissRequest = onCancel,
+        // 与 Miuix 官方 `CenteredOverlayDialogDemo` 一致：手机也明确采用中央
+        // scale/fade + folmeSpring 动画，而不是默认的小屏底部上滑动画。
         largeScreen = true,
         maxWidth = ZhiDialogWidth.Compact,
         outsideMargin = DialogWideOutsideMargin,
@@ -73,11 +76,14 @@ internal fun RenameEntryDialog(
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    // 退场动画期间保留最后一份表单数据。
+    // 与 Miuix `CenteredOverlayDialogDemo` 一样，show 只控制官方动画；内容在
+    // 退场完成前不能跟着外部状态一起变空。
     val shownForm = rememberLastNonNull(form)
     OverlayDialog(
         show = form != null,
         onDismissRequest = onCancel,
+        // 与 Miuix 官方 `CenteredOverlayDialogDemo` 一致：手机也明确采用中央
+        // scale/fade + folmeSpring 动画，而不是默认的小屏底部上滑动画。
         largeScreen = true,
         maxWidth = ZhiDialogWidth.Compact,
         outsideMargin = DialogWideOutsideMargin,
@@ -128,12 +134,14 @@ internal fun DeleteConfirmDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     // 删除确认也让官方 OverlayDialog 自己完成退场，内容缓存只负责保持最后一帧。
     val shownPrompt = rememberLastNonNull(prompt)
     OverlayDialog(
         show = prompt != null,
         onDismissRequest = onCancel,
+        // 与 Miuix 官方 `CenteredOverlayDialogDemo` 一致：手机也明确采用中央
+        // scale/fade + folmeSpring 动画，而不是默认的小屏底部上滑动画。
         largeScreen = true,
         maxWidth = ZhiDialogWidth.Compact,
         outsideMargin = DialogWideOutsideMargin,
@@ -161,7 +169,7 @@ internal fun DeleteConfirmDialog(
                         "删除${shown.label}？无法撤销。"
                     },
                     color = if (shown.destructive) ZhiColors.red() else scheme.onSurface,
-                    fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
                     modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
                 )
             }
