@@ -63,49 +63,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.ZhiFieldError
-import com.zhizhu.zhicode.compose.ui.ZhiIconButton
-import com.zhizhu.zhicode.compose.ui.ZhiIconDropdownMenu
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
-import com.zhizhu.zhicode.compose.ui.ZhiSectionLabel
-import com.zhizhu.zhicode.compose.ui.ZhiTextField
-import com.zhizhu.zhicode.compose.ui.dialogs.DialogShell
-import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideInsideMargin
-import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
-import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
-import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
-import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eDialogShell
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eIconBadge
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSectionHeader
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSliderRow
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSubPageScaffold
-import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
-import com.zhizhu.zhicode.compose.ui.settings.SettingsEntry
-import com.zhizhu.zhicode.compose.ui.settings.SettingsGroup
-import com.zhizhu.zhicode.compose.ui.settings.SettingsIconPlate
-import com.zhizhu.zhicode.compose.ui.settings.SettingsLoadingHint
-import com.zhizhu.zhicode.compose.ui.settings.SettingsPlateColors
-import com.zhizhu.zhicode.compose.ui.settings.SettingsSliderRow
-import com.zhizhu.zhicode.compose.ui.settings.SettingsSubPage
 import com.zhizhu.zhicode.compose.ui.settings.SettingsTextDraft
-import com.zhizhu.zhicode.compose.ui.settings.SettingsTextField
-import com.zhizhu.zhicode.compose.ui.settings.SettingsToggle
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
-import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
-import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-private fun useExpressiveComponents() = LocalZhiPageSet.current === Material3ExpressivePageSet
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eDialogShell
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eIconBadge
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSectionHeader
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSliderRow
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSubPageScaffold
 
 internal data class ProviderColors(
     val primary: Color,
@@ -120,30 +90,19 @@ internal data class ProviderColors(
 
 @Composable
 internal fun providerColors(): ProviderColors {
-    if (useExpressiveComponents()) {
-        val scheme = MaterialTheme.colorScheme
-        return ProviderColors(
-            scheme.primary, scheme.onPrimary, scheme.primaryContainer, scheme.secondaryContainer,
-            scheme.surfaceContainerLow, scheme.onSurface, scheme.onSurfaceVariant, scheme.outline,
-        )
-    }
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     return ProviderColors(
         scheme.primary, scheme.onPrimary, scheme.primaryContainer, scheme.secondaryContainer,
-        scheme.surfaceContainer, scheme.onBackground, scheme.onSurfaceVariantSummary, scheme.outline,
+        scheme.surfaceContainerLow, scheme.onSurface, scheme.onSurfaceVariant, scheme.outline,
     )
 }
 
 @Composable
 internal fun providerFontSize(small: Boolean = false): TextUnit =
-    if (useExpressiveComponents()) {
-        if (small) MaterialTheme.typography.bodySmall.fontSize else MaterialTheme.typography.bodyMedium.fontSize
-    } else {
-        if (small) MiuixTheme.textStyles.footnote1.fontSize else MiuixTheme.textStyles.body2.fontSize
-    }
+    if (small) MaterialTheme.typography.bodySmall.fontSize else MaterialTheme.typography.bodyMedium.fontSize
 
 @Composable
-internal fun providerCheckIconSize(): Dp = if (useExpressiveComponents()) 16.dp else DropdownDefaults.CheckIconSize
+internal fun providerCheckIconSize(): Dp = 16.dp
 
 /** 供应商卡片里的**一行**说明文字（域名、协议名这类） */
 @Composable
@@ -153,12 +112,12 @@ internal fun ProviderSummaryLine(
     color: Color = Color.Unspecified,
     fontSize: TextUnit = providerFontSize(small = true),
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     BasicText(
         text = text,
         modifier = modifier.basicMarquee(),
         style = TextStyle(
-            color = if (color == Color.Unspecified) scheme.onSurfaceVariantSummary else color,
+            color = if (color == Color.Unspecified) scheme.onSurfaceVariant else color,
             fontSize = fontSize,
         ),
         maxLines = 1,
@@ -173,10 +132,6 @@ internal fun ProviderSubPage(
     action: Pair<String, (() -> Unit)?>? = null,
     content: @Composable () -> Unit,
 ) {
-    if (!useExpressiveComponents()) {
-        SettingsSubPage(title = title, onBack = onBack, action = action, content = content)
-        return
-    }
     M3eSubPageScaffold(
         title = title,
         onBack = onBack,
@@ -195,26 +150,18 @@ internal fun ProviderSubPage(
 
 @Composable
 internal fun ProviderGroup(title: String, content: @Composable () -> Unit) {
-    if (useExpressiveComponents()) {
-        M3eSectionHeader(title)
-        ProviderCard(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            content = content,
-        )
-    } else {
-        SettingsGroup(title, content = content)
-    }
+    M3eSectionHeader(title)
+    ProviderCard(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        content = content,
+    )
 }
 
 @Composable
 internal fun ProviderCard(color: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (useExpressiveComponents()) {
-        Card(modifier = modifier, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = color)) {
-            content()
-        }
-    } else {
-        MiuixCard(modifier = modifier, colors = MiuixCardDefaults.defaultColors(color = color)) { content() }
+    Card(modifier = modifier, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = color)) {
+        content()
     }
 }
 
@@ -229,85 +176,52 @@ internal fun ProviderText(
     overflow: TextOverflow = TextOverflow.Clip,
     textAlign: TextAlign? = null,
 ) {
-    if (useExpressiveComponents()) {
-        Text(
-            text,
-            modifier,
-            color = color,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            maxLines = maxLines,
-            overflow = overflow,
-            textAlign = textAlign,
-        )
-    } else {
-        MiuixText(
-            text,
-            modifier = modifier,
-            color = color,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            maxLines = maxLines,
-            overflow = overflow,
-            textAlign = textAlign,
-        )
-    }
+    Text(
+        text,
+        modifier,
+        color = color,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        maxLines = maxLines,
+        overflow = overflow,
+        textAlign = textAlign,
+    )
 }
 
 @Composable
 internal fun ProviderIcon(painter: Painter, contentDescription: String?, tint: Color, modifier: Modifier = Modifier) {
-    if (useExpressiveComponents()) {
-        Icon(painter, contentDescription, modifier, tint)
-    } else {
-        MiuixIcon(painter = painter, contentDescription = contentDescription, modifier = modifier, tint = tint)
-    }
+    Icon(painter, contentDescription, modifier, tint)
 }
 
 @Composable
 internal fun ProviderIconButton(icon: Painter, description: String, onClick: () -> Unit, iconSize: Dp) {
-    if (useExpressiveComponents()) {
-        IconButton(onClick = onClick) { Icon(icon, description, Modifier.size(iconSize)) }
-    } else {
-        ZhiIconButton(icon, description, onClick, iconSize = iconSize)
-    }
+    IconButton(onClick = onClick) { Icon(icon, description, Modifier.size(iconSize)) }
 }
 
 @Composable
 internal fun ProviderPlate(icon: Painter, color: Color) {
-    if (useExpressiveComponents()) M3eIconBadge(icon) else SettingsIconPlate(icon, color)
+    M3eIconBadge(icon)
 }
 
 @Composable
 internal fun ProviderDivider(modifier: Modifier = Modifier) {
-    if (useExpressiveComponents()) HorizontalDivider(modifier) else MiuixDivider(modifier)
+    HorizontalDivider(modifier)
 }
 
 @Composable
 internal fun ProviderLabel(text: String, insideMargin: PaddingValues) {
-    if (useExpressiveComponents()) {
-        Text(text, Modifier.padding(insideMargin), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    } else {
-        ZhiSectionLabel(text, insideMargin = insideMargin)
-    }
+    Text(text, Modifier.padding(insideMargin), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
 internal fun ProviderLoading() {
-    if (useExpressiveComponents()) {
-        Text("正在读取…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-    } else {
-        SettingsLoadingHint()
-    }
+    Text("正在读取…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
 internal fun ProviderButton(text: String, onClick: () -> Unit) {
-    if (useExpressiveComponents()) {
-        FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
-            Text(text, maxLines = 1)
-        }
-    } else {
-        SecondaryButton(text, onClick)
+    FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
+        Text(text, maxLines = 1)
     }
 }
 
@@ -324,33 +238,20 @@ internal fun ProviderField(
     keyboardType: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
 ) {
     val keyboardOptions = KeyboardOptions(keyboardType = keyboardType)
-    if (useExpressiveComponents()) {
-        OutlinedTextField(
-            value = value, onValueChange = onValueChange, modifier = modifier,
-            label = if (label.isNotEmpty() && !useLabelAsPlaceholder) ({ Text(label) }) else null,
-            placeholder = if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
-            singleLine = singleLine, minLines = minLines,
-            keyboardOptions = keyboardOptions,
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        )
-    } else {
-        ZhiTextField(
-            value, onValueChange, modifier, label = label,
-            singleLine = singleLine, minLines = minLines, useLabelAsPlaceholder = useLabelAsPlaceholder,
-            keyboardOptions = keyboardOptions,
-            outputTransformation = if (secret) OutputTransformation { replace(0, length, "•".repeat(length)) } else null,
-        )
-    }
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier,
+        label = if (label.isNotEmpty() && !useLabelAsPlaceholder) ({ Text(label) }) else null,
+        placeholder = if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
+        singleLine = singleLine, minLines = minLines,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+    )
 }
 
 @Composable
 internal fun ProviderFieldError(message: String?, touched: Boolean) {
-    if (useExpressiveComponents()) {
-        if (touched && message != null) {
-            Text(message, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-    } else {
-        ZhiFieldError(message, touched)
+    if (touched && message != null) {
+        Text(message, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -367,18 +268,6 @@ internal fun ProviderRow(
     bottomAction: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    if (!useExpressiveComponents()) {
-        BasicComponent(
-            title = title, modifier = modifier, summary = summary,
-            titleColor = if (titleColor == Color.Unspecified) BasicComponentDefaults.titleColor() else BasicComponentDefaults.titleColor(color = titleColor),
-            summaryColor = if (summaryColor == Color.Unspecified) BasicComponentDefaults.summaryColor() else BasicComponentDefaults.summaryColor(color = summaryColor),
-            insideMargin = insideMargin, startAction = startAction,
-            endActions = endActions,
-            bottomAction = bottomAction,
-            onClick = onClick,
-        )
-        return
-    }
     Column(
         modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -425,14 +314,6 @@ internal fun ProviderToggle(
     plate: Color? = null,
     enabled: Boolean = true,
 ) {
-    if (!useExpressiveComponents()) {
-        if (icon != null) {
-            SettingsToggle(title, checked, onCheckedChange, summary = summary, icon = icon, plate = plate, enabled = enabled)
-        } else {
-            SwitchPreference(title = title, checked = checked, onCheckedChange = onCheckedChange, summary = summary, enabled = enabled)
-        }
-        return
-    }
     ProviderRow(
         title = title,
         summary = summary,
@@ -458,29 +339,21 @@ internal fun ProviderSlider(
     /** 编辑弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
     dialogScale: Float = 1f,
 ) {
-    if (useExpressiveComponents()) {
-        M3eSliderRow(
-            index = 0,
-            count = 1,
-            title = title,
-            value = value,
-            valueText = valueText,
-            valueRange = valueRange,
-            onValueChange = onValueChange,
-            steps = steps,
-            summary = summary,
-            icon = ZhiIcons.tune,
-            unit = unit,
-            valueTextFor = valueTextFor,
-            dialogScale = dialogScale,
-        )
-    } else {
-        SettingsSliderRow(
-            title = title, value = value, onValueChange = onValueChange, valueRange = valueRange, steps = steps,
-            valueText = valueText, summary = summary, icon = ZhiIcons.tune, plate = SettingsPlateColors.green,
-            unit = unit, valueTextFor = valueTextFor, dialogScale = dialogScale,
-        )
-    }
+    M3eSliderRow(
+        index = 0,
+        count = 1,
+        title = title,
+        value = value,
+        valueText = valueText,
+        valueRange = valueRange,
+        onValueChange = onValueChange,
+        steps = steps,
+        summary = summary,
+        icon = ZhiIcons.tune,
+        unit = unit,
+        valueTextFor = valueTextFor,
+        dialogScale = dialogScale,
+    )
 }
 
 @Composable
@@ -494,12 +367,6 @@ internal fun ProviderPromptField(
     icon: Painter,
     plate: Color,
 ) {
-    if (!useExpressiveComponents()) {
-        SettingsTextField(
-            title, value, onValueChange, summary, singleLine = singleLine, minLines = minLines, icon = icon, plate = plate,
-        )
-        return
-    }
     SettingsTextDraft(value, onValueChange) { shown, onEdit ->
         ProviderRow(title, summary = summary, startAction = { M3eIconBadge(icon) }, bottomAction = {
             ProviderField(shown, onEdit, singleLine = singleLine, minLines = minLines, modifier = Modifier.fillMaxWidth())
@@ -509,17 +376,13 @@ internal fun ProviderPromptField(
 
 @Composable
 internal fun ProviderPromptLink(title: String, valueText: String, onClick: () -> Unit, icon: Painter, plate: Color) {
-    if (useExpressiveComponents()) {
-        ProviderRow(
-            title = title,
-            summary = valueText,
-            startAction = { M3eIconBadge(icon) },
-            endActions = { Icon(ZhiIcons.expand, contentDescription = null) },
-            onClick = onClick,
-        )
-    } else {
-        SettingsEntry(title, valueText, onClick, icon = icon, plate = plate)
-    }
+    ProviderRow(
+        title = title,
+        summary = valueText,
+        startAction = { M3eIconBadge(icon) },
+        endActions = { Icon(ZhiIcons.expand, contentDescription = null) },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -529,13 +392,6 @@ internal fun ProviderProtocolChoice(
     title: String,
     onSelectedIndexChange: (Int) -> Unit,
 ) {
-    if (!useExpressiveComponents()) {
-        OverlayDropdownPreference(
-            items = items, selectedIndex = selectedIndex, title = title, summary = null,
-            onSelectedIndexChange = onSelectedIndexChange,
-        )
-        return
-    }
     val choices = items.mapIndexed { index, label ->
         ZhiMenuItem(text = label, selected = index == selectedIndex, onClick = { onSelectedIndexChange(index) })
     }
@@ -559,11 +415,7 @@ internal fun ProviderDropdownMenu(
     minHeight: Dp,
     content: @Composable () -> Unit,
 ) {
-    if (useExpressiveComponents()) {
-        ExpressiveProviderMenu(items) { open -> FilledTonalButton(onClick = open) { content() } }
-    } else {
-        ZhiIconDropdownMenu(items, backgroundColor = backgroundColor, cornerRadius = cornerRadius, minHeight = minHeight, content = content)
-    }
+    ExpressiveProviderMenu(items) { open -> FilledTonalButton(onClick = open) { content() } }
 }
 
 @Composable
@@ -608,46 +460,17 @@ internal fun ProviderUnsavedChangesDialog(
     } else {
         "当前供应商设置已修改，但必填项未填写完整，返回将放弃这些更改。"
     }
-    if (useExpressiveComponents()) {
-        if (!visible) return
-        M3eDialogShell(
-            title = "保存供应商更改",
-            onDismissRequest = onContinueEditing,
-            prompt = promptText,
-            actions = {
-                TextButton(onClick = onContinueEditing) { Text("继续编辑") }
-                TextButton(onClick = onDiscard) { Text("不保存") }
-                Button(onClick = onSaveAndLeave, enabled = canSave) { Text("保存") }
-            },
-        )
-        return
-    }
-    var shown by remember { mutableStateOf(visible) }
-    if (visible) shown = true
-    WindowDialog(
-        show = visible,
+    if (!visible) return
+    M3eDialogShell(
+        title = "保存供应商更改",
         onDismissRequest = onContinueEditing,
-        largeScreen = true,
-        maxWidth = ZhiDialogWidth.Compact,
-        outsideMargin = DialogWideOutsideMargin,
-        insideMargin = DialogWideInsideMargin,
-    ) {
-        if (!shown) return@WindowDialog
-        DialogShell(
-            title = "保存供应商更改",
-            actions = {
-                SecondaryButton(text = "继续编辑", onClick = onContinueEditing)
-                SecondaryButton(text = "不保存", onClick = onDiscard)
-                PrimaryButton(text = "保存", onClick = onSaveAndLeave, enabled = canSave)
-            },
-        ) {
-            MiuixText(
-                text = promptText,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-            )
-        }
-    }
+        prompt = promptText,
+        actions = {
+            TextButton(onClick = onContinueEditing) { Text("继续编辑") }
+            TextButton(onClick = onDiscard) { Text("不保存") }
+            Button(onClick = onSaveAndLeave, enabled = canSave) { Text("保存") }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -659,47 +482,14 @@ internal fun ProviderCustomDialog(
     actions: @Composable RowScope.() -> Unit,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    if (useExpressiveComponents()) {
-        if (!visible) return
-        BasicAlertDialog(onDismissRequest = onDismissRequest) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    header()
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp)
-                            .heightIn(max = 420.dp)
-                            .verticalScroll(rememberScrollState()),
-                        content = body,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
-                    )
-                }
-            }
-        }
-        return
-    }
-    var shown by remember { mutableStateOf(visible) }
-    if (visible) shown = true
-    WindowDialog(
-        show = visible,
-        onDismissRequest = onDismissRequest,
-        largeScreen = true,
-        maxWidth = ZhiDialogWidth.Regular,
-        outsideMargin = DialogWideOutsideMargin,
-        insideMargin = DialogWideInsideMargin,
-    ) {
-        if (!shown) return@WindowDialog
+    if (!visible) return
+    BasicAlertDialog(onDismissRequest = onDismissRequest) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+        ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             header()
             Column(
@@ -717,16 +507,13 @@ internal fun ProviderCustomDialog(
                 content = actions,
             )
         }
+        }
     }
 }
 
 @Composable
 internal fun ProviderDialogActionButton(text: String, onClick: () -> Unit) {
-    if (useExpressiveComponents()) {
-        TextButton(onClick = onClick) { Text(text) }
-    } else {
-        SecondaryButton(text = text, onClick = onClick)
-    }
+    TextButton(onClick = onClick) { Text(text) }
 }
 
 

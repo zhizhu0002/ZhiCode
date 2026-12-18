@@ -77,7 +77,6 @@ import com.zhizhu.zhicode.compose.ui.skinMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private data class ContentStamp(
     val size: Int,
@@ -389,7 +388,6 @@ internal fun ConversationList(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 14.dp)
-                        .overScrollVertical()
                         .then(listModifier),
                     contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
                     overscrollEffect = null,

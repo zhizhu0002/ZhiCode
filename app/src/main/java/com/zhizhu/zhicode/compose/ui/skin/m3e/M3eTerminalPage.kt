@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.skin.miuix
+package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import com.zhizhu.zhicode.compose.ui.core.rememberAutoFollow
 import androidx.compose.animation.AnimatedContent
@@ -67,13 +67,11 @@ import com.zhizhu.zhicode.compose.ui.panes.TerminalRenameDialog
 import com.zhizhu.zhicode.compose.ui.panes.TerminalRuntimeNotice
 import com.zhizhu.zhicode.compose.ui.panes.rememberTerminalState
 import com.zhizhu.zhicode.compose.ui.core.rememberLastNonNull
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 
 @Composable
 fun TerminalPage(
@@ -198,7 +196,7 @@ private fun RealTerminalPane(
                         icon = ZhiIcons.menu,
                         description = "会话列表",
                         onClick = { drawerOpen = true },
-                        tint = MiuixTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         compact = 30.dp,
                         iconSize = 16.dp,
                     )
@@ -219,8 +217,8 @@ private fun RealTerminalPane(
             ) {
                 Text(
                     text = terminalNotice.orEmpty(),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -354,7 +352,7 @@ private fun TerminalPlaceholder(
     message: String = "",
     onInstall: (() -> Unit)? = null,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
 
     val autoFollow by rememberAutoFollow(listState)
@@ -391,7 +389,7 @@ private fun TerminalPlaceholder(
                             Text(
                                 text = line.text.ifEmpty { " " },
                                 color = toneColor(line.tone, scheme.onSurface),
-                                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 fontFamily = FontFamily.Monospace,
                                 modifier = animatedItem(skinMotion()),
                             )
@@ -406,8 +404,8 @@ private fun TerminalPlaceholder(
                 } else {
                     "内置 Ubuntu 环境未就绪，无法启动终端。"
                 },
-                color = scheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                color = scheme.onSurfaceVariant,
+                fontSize = MaterialTheme.typography.labelMedium.fontSize,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
             )
             // 「环境未就绪」以前只有一句话，没有任何可点的东西 —— 用户得自己
@@ -432,7 +430,7 @@ private fun TerminalSetupAction(
     modifier: Modifier = Modifier,
 ) {
     if (onInstall == null) return
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     Column(modifier = modifier) {
         if (installing) {
             if (progress in 1..99) {
@@ -445,15 +443,15 @@ private fun TerminalSetupAction(
             }
             Text(
                 text = message.ifBlank { "正在解压并配置内置 Ubuntu + PRoot 环境…" },
-                color = scheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                color = scheme.onSurfaceVariant,
+                fontSize = MaterialTheme.typography.labelMedium.fontSize,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         } else {
             Button(
                 onClick = onInstall,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
             ) {
                 Text(text = "初始化运行环境", color = scheme.onPrimary)
             }
@@ -461,7 +459,7 @@ private fun TerminalSetupAction(
                 Text(
                     text = message,
                     color = scheme.error,
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
             }
@@ -471,10 +469,10 @@ private fun TerminalSetupAction(
 
 @Composable
 private fun toneColor(tone: TerminalTone, fallback: Color): Color {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     return when (tone) {
         TerminalTone.NORMAL -> fallback
-        TerminalTone.DIM -> scheme.onSurfaceVariantSummary
+        TerminalTone.DIM -> scheme.onSurfaceVariant
         TerminalTone.PROMPT -> scheme.primary
         TerminalTone.ERROR -> ZhiColors.red()
         TerminalTone.SUCCESS -> ZhiColors.green()

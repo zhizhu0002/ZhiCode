@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -77,22 +78,16 @@ import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import com.zhizhu.zhicode.compose.ui.dialogs.ZhiOverlayDialog as OverlayDialog
+import androidx.compose.material3.MaterialTheme
 
 /** 侧栏订阅的轻量快照。 */
 data class SidebarState(
@@ -149,10 +144,9 @@ internal fun ZhiSidebar(
     /** 「更多」里的插件入口。 */
     onPiPlugins: () -> Unit = {},
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     val motion = skinMotion()
     var searchVisible by remember { mutableStateOf(false) }
-    var searchExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var addDialogOpen by remember { mutableStateOf(false) }
     var browseDir by remember { mutableStateOf("") }
@@ -227,8 +221,8 @@ internal fun ZhiSidebar(
             ) {
                 Text(
                     text = "工作区",
-                    style = MiuixTheme.textStyles.headline1,
-                    color = scheme.onSurfaceVariantSummary,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = scheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
@@ -239,7 +233,6 @@ internal fun ZhiSidebar(
                         searchVisible = !searchVisible
                         if (!searchVisible) {
                             query = ""
-                            searchExpanded = false
                         }
                     },
                     iconSize = 18.dp,
@@ -272,7 +265,7 @@ internal fun ZhiSidebar(
                     Icon(
                         painter = ZhiIcons.tune,
                         contentDescription = "视图选项",
-                        tint = scheme.onSurfaceVariantSummary,
+                        tint = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(6.dp).size(18.dp),
                     )
                 }
@@ -289,16 +282,14 @@ internal fun ZhiSidebar(
                 enter = motion.expandIn(),
                 exit = motion.expandOut(),
             ) {
-                InputField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onSearch = {},
-                    expanded = searchExpanded,
-                    onExpandedChange = { searchExpanded = it },
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = SidebarInset, vertical = 4.dp),
-                    label = "搜索工作区或会话",
+                    label = { Text("搜索工作区或会话") },
                 )
             }
 
@@ -313,8 +304,8 @@ internal fun ZhiSidebar(
                     item(key = "empty-workspaces") {
                         Text(
                             text = if (query.isBlank()) "暂无会话，点击工作区右侧 + 开始对话" else "没有匹配的工作区或会话",
-                            color = scheme.onSurfaceVariantSummary,
-                            fontSize = MiuixTheme.textStyles.body2.fontSize,
+                            color = scheme.onSurfaceVariant,
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = ZhiSpace.s),
                         )
                     }
@@ -367,8 +358,8 @@ internal fun ZhiSidebar(
                                     if (showMore) {
                                         Text(
                                             text = "显示更多会话 (${group.hiddenCount})",
-                                            color = scheme.onSurfaceVariantSummary,
-                                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                            color = scheme.onSurfaceVariant,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(SidebarRowCorner))
@@ -380,8 +371,8 @@ internal fun ZhiSidebar(
                                     } else if (showLess) {
                                         Text(
                                             text = "收起部分会话",
-                                            color = scheme.onSurfaceVariantSummary,
-                                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                            color = scheme.onSurfaceVariant,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(SidebarRowCorner))
@@ -396,7 +387,12 @@ internal fun ZhiSidebar(
                 }
             }
 
-            SmallTitle(text = "更多")
+            Text(
+                text = "更多",
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
             SidebarGroup {
                 SidebarRow(label = "沙箱", icon = ZhiIcons.sandbox, onClick = onSandbox)
                 val runtimeText = when {
@@ -464,7 +460,7 @@ internal fun ZhiSidebar(
                             Text(
                                 text = label,
                                 color = if (activeRoot) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
-                                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             )
                         }
                     }
@@ -504,7 +500,7 @@ internal fun ZhiSidebar(
                         Text(
                             text = "上一级",
                             color = scheme.onSecondaryContainer,
-                            fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         )
                     }
                 }
@@ -520,7 +516,7 @@ internal fun ZhiSidebar(
                     singleLine = true,
                     textStyle = TextStyle(
                         color = scheme.onSurface,
-                        fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     ),
                     cursorBrush = SolidColor(scheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -536,8 +532,8 @@ internal fun ZhiSidebar(
                         if (addPathDraft.isEmpty()) {
                             Text(
                                 text = "输入路径回车跳转",
-                                color = scheme.onSurfaceVariantSummary,
-                                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                                color = scheme.onSurfaceVariant,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 maxLines = 1,
                             )
                         }
@@ -551,8 +547,8 @@ internal fun ZhiSidebar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 140.dp, max = 250.dp),
-                cornerRadius = 12.dp,
-                colors = CardDefaults.defaultColors(color = scheme.surfaceContainer),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainer),
             ) {
                 if (browseFolders.isEmpty()) {
                     Box(
@@ -564,8 +560,8 @@ internal fun ZhiSidebar(
                     ) {
                         Text(
                             text = "当前目录下无可选子文件夹",
-                            color = scheme.onSurfaceVariantSummary,
-                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                            color = scheme.onSurfaceVariant,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         )
                     }
                 } else {
@@ -596,7 +592,7 @@ internal fun ZhiSidebar(
                                 Text(
                                     text = entry.name,
                                     color = scheme.onSurface,
-                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                    fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -604,7 +600,7 @@ internal fun ZhiSidebar(
                                 Icon(
                                     painter = ZhiIcons.arrowRight,
                                     contentDescription = null,
-                                    tint = scheme.onSurfaceVariantSummary,
+                                    tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -664,33 +660,34 @@ private fun WorkspaceHeaderRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     val arrowRotation by animateFloatAsState(
         targetValue = if (group.expanded) 90f else 0f,
         animationSpec = tween(durationMillis = ZhiMotion.EXIT_MILLIS),
         label = "workspaceHeaderArrow",
     )
     val titleColor by animateColorAsState(
-        targetValue = if (group.containsActive) scheme.primary else scheme.onSurfaceVariantSummary,
+        targetValue = if (group.containsActive) scheme.primary else scheme.onSurfaceVariant,
         animationSpec = ZhiMotion.colorSpec,
         label = "workspaceHeaderColor",
     )
-    val items = buildList {
-        add(DropdownItem(text = "在此工作区新建会话", onClick = { onDismissMenu(); onCreateSession() }))
-        add(DropdownItem(text = "设为当前工作区", onClick = { onDismissMenu(); onSwitchActive() }))
+    val items = buildList<Pair<String, () -> Unit>> {
+        add("在此工作区新建会话" to { onDismissMenu(); onCreateSession() })
+        add("设为当前工作区" to { onDismissMenu(); onSwitchActive() })
         if (!group.isDefault) {
-            add(DropdownItem(text = "重命名工作区", onClick = { onDismissMenu(); onRename() }))
-            add(DropdownItem(text = "从侧栏移除", onClick = { onDismissMenu(); onRemove() }))
+            add("重命名工作区" to { onDismissMenu(); onRename() })
+            add("从侧栏移除" to { onDismissMenu(); onRemove() })
         }
     }
     Box(modifier = modifier.fillMaxWidth()) {
-        Card(
-            onClick = onToggle,
-            onLongPress = onOpenMenu,
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = SidebarRowCorner,
-            colors = CardDefaults.defaultColors(color = Color.Transparent, contentColor = scheme.onSurface),
-            pressFeedbackType = PressFeedbackType.Sink,
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(SidebarRowCorner)).combinedClickable(
+                onClick = onToggle,
+                onLongClick = onOpenMenu,
+            ),
+            shape = RoundedCornerShape(SidebarRowCorner),
+            color = Color.Transparent,
+            contentColor = scheme.onSurface,
         ) {
             Row(
                 modifier = Modifier
@@ -701,7 +698,7 @@ private fun WorkspaceHeaderRow(
                 Icon(
                     painter = ZhiIcons.expand,
                     contentDescription = if (group.expanded) "收起" else "展开",
-                    tint = scheme.onSurfaceVariantSummary,
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(14.dp)
                         .graphicsLayer { rotationZ = arrowRotation },
@@ -712,15 +709,15 @@ private fun WorkspaceHeaderRow(
                         append(group.title)
                         withStyle(
                             SpanStyle(
-                                color = scheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
-                                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                                color = scheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.Normal,
                             ),
                         ) {
                             append(" (${group.path})")
                         }
                     },
-                    style = MiuixTheme.textStyles.headline1,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = titleColor,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -736,25 +733,17 @@ private fun WorkspaceHeaderRow(
                 )
             }
         }
-        OverlayDropdownPopup(
-            entries = listOf(DropdownEntry(items = items)),
-            show = menuOpen,
-            onDismiss = onDismissMenu,
-            onDismissFinished = {},
-            maxHeight = 320.dp,
-            dropdownColors = DropdownDefaults.dropdownColors(),
-            renderInRootScaffold = false,
-            collapseOnSelection = true,
-        )
+        DropdownMenu(expanded = menuOpen, onDismissRequest = onDismissMenu) {
+            items.forEach { (label, action) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = action)
+            }
+        }
     }
 }
 
 @Composable
 private fun SidebarGroup(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.padding(horizontal = SidebarInset),
-        content = content,
-    )
+    Card(modifier = Modifier.padding(horizontal = SidebarInset), content = content)
 }
 
 @Composable
@@ -766,26 +755,18 @@ private fun SidebarRow(
     tint: Color = Color.Unspecified,
     iconTint: Color = Color.Unspecified,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     val foreground = if (tint != Color.Unspecified) tint else scheme.onSurface
     val glyph = if (iconTint != Color.Unspecified) iconTint else foreground
-    BasicComponent(
-        onClick = onClick,
-        title = label,
-        titleColor = BasicComponentDefaults.titleColor(color = foreground),
-        insideMargin = SidebarRowInsideMargin,
-        startAction = icon?.let {
-            {
-                Icon(
-                    painter = it,
-                    contentDescription = null,
-                    tint = glyph,
-                    modifier = Modifier.size(SidebarRowIconSize),
-                )
-            }
-        },
-        modifier = modifier.fillMaxWidth().heightIn(max = SidebarRowMinHeight),
-    )
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = SidebarRowMinHeight)
+            .clip(RoundedCornerShape(SidebarRowCorner)).combinedClickable(onClick = onClick).padding(SidebarRowInsideMargin),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(SidebarRowIconSize), tint = glyph)
+        Text(label, color = foreground, style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -822,7 +803,7 @@ private fun SessionRowInner(
     onOpen: () -> Unit,
     onActions: () -> Unit,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     val background by animateColorAsState(
         targetValue = if (active) scheme.secondaryContainer.copy(alpha = 0.78f) else Color.Transparent,
         animationSpec = ZhiMotion.colorSpec,
@@ -833,13 +814,14 @@ private fun SessionRowInner(
         session.busy -> scheme.primary
         else -> scheme.onSurface
     }
-    Card(
-        onClick = onOpen,
-        onLongPress = onActions,
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = SidebarRowCorner,
-        colors = CardDefaults.defaultColors(color = background, contentColor = titleColor),
-        pressFeedbackType = PressFeedbackType.Sink,
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(SidebarRowCorner)).combinedClickable(
+            onClick = onOpen,
+            onLongClick = onActions,
+        ),
+        shape = RoundedCornerShape(SidebarRowCorner),
+        color = background,
+        contentColor = titleColor,
     ) {
         Row(
             modifier = Modifier
@@ -859,7 +841,7 @@ private fun SessionRowInner(
             }
             Text(
                 text = session.title,
-                style = MiuixTheme.textStyles.headline1,
+                style = MaterialTheme.typography.headlineMedium,
                 color = titleColor,
                 fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
@@ -869,8 +851,8 @@ private fun SessionRowInner(
             if (session.updatedAtLabel.isNotBlank()) {
                 Text(
                     text = session.updatedAtLabel,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariantSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 10.dp),
                 )

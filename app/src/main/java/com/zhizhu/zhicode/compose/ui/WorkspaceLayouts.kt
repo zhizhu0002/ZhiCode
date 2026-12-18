@@ -31,12 +31,10 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import com.zhizhu.zhicode.compose.ui.skin.miuix.ZhiAnchoredMenuHost
-import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
-import top.yukonga.miuix.kmp.utils.springAnimateToPage
+import com.zhizhu.zhicode.compose.ui.chat.ZhiAnchoredMenuHost
 
 
-/** 窄屏：底部 Tab 切换；内容使用 Miuix 官方示例同款 HorizontalPager。 */
+/** 窄屏：底部 Tab 切换；内容使用 HorizontalPager。 */
 @Composable
 internal fun CompactWorkspace(
     state: WorkspaceUiState,
@@ -62,7 +60,7 @@ internal fun CompactWorkspace(
     )
 }
 
-/** 工作区内容页：与 Miuix 官方示例的布局板块相同，TabRow 只负责选择 */
+/** 工作区内容页，TabRow 只负责选择。 */
 @Composable
 private fun WorkspacePager(
     tabs: List<WorkspaceTab>,
@@ -96,13 +94,10 @@ private fun WorkspacePager(
         } else if (pagerState.currentPage != target) {
             // 顶部 Tab 点击先更新 ViewModel；外部状态变化必须反向驱动 Pager，
             // 否则选中态可能变化而页面仍停在旧页。
-            pagerState.springAnimateToPage(target)
+            pagerState.animateScrollToPage(target)
         }
     }
-    val flingBehavior = PagerDefaults.flingBehavior(
-        state = pagerState,
-        snapAnimationSpec = PagerNavigationSpringSpec,
-    )
+    val flingBehavior = PagerDefaults.flingBehavior(state = pagerState)
     HorizontalPager(
         state = pagerState,
         modifier = modifier,
@@ -206,7 +201,7 @@ internal fun ZhiSidebarHost(
         anchoredMenu = { anchorId, fingerOffset ->
             // 侧栏抽屉内部自有一个 Scaffold（见 `ZhiSideDrawer`），所以用**局部**宿主，
             // 菜单才落在抽屉这一层。传 true 会注册进最外层 Scaffold，被抽屉盖住。
-            ZhiAnchoredMenuHost(state, viewModel, anchorId, fingerOffset, renderInRootScaffold = false)
+            ZhiAnchoredMenuHost(state, viewModel, anchorId, fingerOffset)
         },
         onSandbox = { viewModel.openSandbox() },
         onRuntime = viewModel::openEnvironment,

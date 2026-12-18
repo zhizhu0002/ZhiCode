@@ -1,12 +1,12 @@
 package com.zhizhu.zhicode.compose.ui
 
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
 import com.zhizhu.zhicode.compose.ui.settings.LandscapeSettings
 import com.zhizhu.zhicode.compose.ui.settings.SettingsLandingPane
 import com.zhizhu.zhicode.compose.ui.settings.currentSettingsSubPage
 import com.zhizhu.zhicode.compose.ui.settings.openSettingsCategory
 import com.zhizhu.zhicode.compose.ui.settings.LandscapeSettingsScaffold
-import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eNavTransition
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,11 +30,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.navigationevent.NavigationEventInfo
@@ -42,7 +41,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.zhizhu.zhicode.compose.editor.EditorActivity
 import com.zhizhu.zhicode.compose.theme.ZhiAppTheme
-import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.theme.findActivity
 import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.McpConfigState
@@ -59,14 +57,9 @@ import com.zhizhu.zhicode.compose.runtime.OobeStep
 import com.zhizhu.zhicode.compose.runtime.StartupPhase
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModelFactory
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.NavController
-import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
-import top.yukonga.miuix.kmp.nav.core.NavKey
-import top.yukonga.miuix.kmp.nav.core.navBackStackOf
-import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
-import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
 
 /** 应用入口：主题 + 主界面。 */
 @Composable
@@ -97,7 +90,6 @@ fun ZhiCodeApp(provideViewModel: (() -> WorkspaceViewModel)? = null) {
     val isDark = if (state != null) ZhiThemeMode.rememberCurrentDark(state.themeMode) else initialDark
     // 主题栈只有一处（theme/ZhiAppTheme.kt）：编辑器那个独立 Activity 用的是同一个，
     // 所以"应用内切主题后两屏颜色不一致"这类问题不会再出现。
-    /* MIUIX 的 `WindowNavigationEventBridge()` **不挂**。 */
     // 这里**不再**挂常开的帧泵。
     StartupAnimation(
         phase = phase,
@@ -116,7 +108,7 @@ fun ZhiCodeApp(provideViewModel: (() -> WorkspaceViewModel)? = null) {
     // 协议页独立于引导与流光：引导点「完成」后先读协议，同意才继续流光特效。
     if (vm != null && state != null && state.agreementPromptOpen) {
         ZhiAppTheme(theme = state.themeSettings) {
-            com.zhizhu.zhicode.compose.ui.skin.miuix.AgreementPage(
+            com.zhizhu.zhicode.compose.ui.skin.m3e.M3eAgreementPage(
                 onAccept = vm::acceptAgreementThenContinue,
             )
         }
@@ -229,48 +221,23 @@ private fun ZhiCodeScreen(
         com.zhizhu.zhicode.compose.data.OobeStore.isRequired(context)
     }
 
-    // UI 重构（S1/S2）：顶栏迁入官方 `topBar` 槽位（与 Miuix example 的
-    val nav = remember {
-        NavController(
-            navBackStackOf(if (state.oobeOpen && oobeRequired) AppKey.Oobe else AppKey.Workspace)
-        )
-    }
-
     // 由 ViewModel 状态派生的「期望栈」：VM 仍是打开/关闭的唯一入口，
     // 这里只把它翻译成栈，增量 reconcile —— pop 触发弹出动画、push 触发推入动画。
     val desiredStack: List<NavKey> = remember(state, oobeRequired) {
         buildAppBackStack(state, oobeRequired = oobeRequired)
     }
+    val displayStack = remember {
+        mutableStateListOf<NavKey>().apply { addAll(desiredStack) }
+    }
     val focusManager = LocalFocusManager.current
+    val layoutDirection = LocalLayoutDirection.current
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(desiredStack, state.tab, state.sidebarOpen) {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
     }
     LaunchedEffect(desiredStack) {
-        reconcileBackStack(nav.backStack, desiredStack)
-    }
-
-
-    // ---- 正交效果层（圆角裁剪 + 调暗）与手势返回方向 
-    val navCornerRadius = rememberNavSystemCornerRadius()
-    val navBackdrop = ZhiColors.backdrop()
-    val reducedVisuals = LegacyVisualPolicy.usesReducedVisuals()
-    val navEffects = remember(navCornerRadius, navBackdrop, reducedVisuals) {
-        if (reducedVisuals) NavDisplayEffects.None else NavDisplayEffects(
-            cornerClipRadius = navCornerRadius,
-            dimAmount = 0.5f,
-            backdropColor = navBackdrop,
-        )
-    }
-    // 滑动关闭是 **opt-in**（Miuix 默认全关）。
-    val swipeBack: NavSwipeDirection? = if (!reducedVisuals && state.themeSettings.edgeSwipeBack) {
-        when (LocalLayoutDirection.current) {
-            LayoutDirection.Rtl -> NavSwipeDirection.RightToLeft
-            else -> NavSwipeDirection.LeftToRight
-        }
-    } else {
-        null
+        reconcileBackStack(displayStack, desiredStack)
     }
 
     // 整页（设置 / 二级页 / UI 调试）底部的反馈条数据源。
@@ -290,7 +257,6 @@ private fun ZhiCodeScreen(
     var oobeEntryVisible by remember { mutableStateOf(false) }
     val anchorSidebar = shouldAnchorLandscapeSettings(state, geometry.splitSettings, oobeEntryVisible)
 
-    val displayStack = nav.backStack
 
     CompositionLocalProvider(
         LocalPageFeedback provides pageFeedback,
@@ -301,12 +267,9 @@ private fun ZhiCodeScreen(
     NavDisplay(
         backStack = displayStack,
         modifier = Modifier.fillMaxSize(),
-        transition = when {
-            reducedVisuals -> LegacyFadeNavTransition.transition
-            LocalZhiPageSet.current.isM3e -> M3eNavTransition.transition
-            else -> NavTransitions.MiuixDefault
-        },
-        effects = navEffects,
+        transitionSpec = M3eNavTransition.forward<NavKey>(layoutDirection),
+        popTransitionSpec = M3eNavTransition.pop<NavKey>(layoutDirection),
+        predictivePopTransitionSpec = M3eNavTransition.predictivePop<NavKey>(layoutDirection),
         onBack = {
             // 系统返回：按当前栈顶逐级回退，并同步关掉 VM 的对应状态。
             val live = viewModel.state.value
@@ -339,13 +302,8 @@ private fun ZhiCodeScreen(
                 live.settingsOpen -> viewModel.closeSettings()
             }
         },
-    ) {
-        val oobeSwipeDismiss = if (!oobeRequired && state.oobeStep == OobeStep.PERMISSIONS) {
-            swipeBack
-        } else {
-            null
-        }
-        entry<AppKey.Oobe>(swipeDismiss = oobeSwipeDismiss) {
+        entryProvider = entryProvider {
+        entry<AppKey.Oobe> {
             DisposableEffect(Unit) {
                 oobeEntryVisible = true
                 onDispose { oobeEntryVisible = false }
@@ -374,19 +332,17 @@ private fun ZhiCodeScreen(
                 )
             }
         }
-        entry<AppKey.SubagentSession>(swipeDismiss = swipeBack) {
+        entry<AppKey.SubagentSession> {
             com.zhizhu.zhicode.compose.ui.chat.SubagentSessionPage(
                 activity = subagentRun?.let { state.subagents[it] },
                 view = state.subagentView,
                 onBack = viewModel::closeSubagentSession,
             )
         }
-        // 设置页与它的二级页开启边缘滑动返回（Miuix 的 opt-in）；root 工作区不开 ——
-        // 它下面没有可回退的页，而内部已经有侧栏抽屉与面板切换在横向上处理手势。
-        entry<SettingsKey.Hub>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Hub> {
             // 双栏时设置主页本体在左栏，仅在自身是栈顶时给右栏一个落点。
             if (anchorSidebar) {
-                if (nav.backStack.lastOrNull() == SettingsKey.Hub) {
+                if (displayStack.lastOrNull() == SettingsKey.Hub) {
                     SettingsLandingPane()
                 }
             } else {
@@ -399,58 +355,57 @@ private fun ZhiCodeScreen(
                 }
             }
         }
-        val apiSwipeDismiss = if (apiUi?.form?.let { !it.pickingPreset && it.dirty } == true) NavSwipeDirection.None else swipeBack
-        entry<SettingsKey.Api>(swipeDismiss = apiSwipeDismiss) {
+        entry<SettingsKey.Api> {
             settingsLayout(SettingsKey.Api) {
                 LocalZhiPageSet.current.ApiConfig(config = apiUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.Search>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Search> {
             settingsLayout(SettingsKey.Search) {
                 LocalZhiPageSet.current.SearchServices(state = searchServicesUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.Mcp>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Mcp> {
             settingsLayout(SettingsKey.Mcp) {
                 LocalZhiPageSet.current.McpConfig(config = mcpUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.PiPlugins>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.PiPlugins> {
             settingsLayout(SettingsKey.PiPlugins) {
                 LocalZhiPageSet.current.PiPlugins(state = piPluginsUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.PiMarket>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.PiMarket> {
             settingsLayout(SettingsKey.PiMarket) {
                 LocalZhiPageSet.current.PiMarket(state = piMarketUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.Skills>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Skills> {
             settingsLayout(SettingsKey.Skills) {
                 LocalZhiPageSet.current.Skills(state = skillsUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.RoleCards>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.RoleCards> {
             settingsLayout(SettingsKey.RoleCards) {
                 LocalZhiPageSet.current.RoleCards(state = roleCardsUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.Memory>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Memory> {
             settingsLayout(SettingsKey.Memory) {
                 LocalZhiPageSet.current.Memory(state = memoryUi, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.Theme>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Theme> {
             settingsLayout(SettingsKey.Theme) {
                 LocalZhiPageSet.current.Theme(theme = state.themeSettings, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.ChatDisplay>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.ChatDisplay> {
             settingsLayout(SettingsKey.ChatDisplay) {
                 LocalZhiPageSet.current.ChatDisplay(theme = state.themeSettings, viewModel = viewModel)
             }
         }
-        entry<SettingsKey.Subagents>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Subagents> {
             settingsLayout(SettingsKey.Subagents) {
                 com.zhizhu.zhicode.compose.ui.settings.SubagentSettingsPage(
                     draft = settingsUi,
@@ -459,39 +414,39 @@ private fun ZhiCodeScreen(
                 )
             }
         }
-        entry<SettingsKey.Prompts>(swipeDismiss = swipeBack) {
+        entry<SettingsKey.Prompts> {
             settingsLayout(SettingsKey.Prompts) {
                 LocalZhiPageSet.current.Prompts(state = state, viewModel = viewModel)
             }
         }
-        entry<AppKey.About>(swipeDismiss = swipeBack) {
+        entry<AppKey.About> {
             settingsLayout(AppKey.About) {
                 LocalZhiPageSet.current.About(update = state.update, viewModel = viewModel)
             }
         }
-        entry<AppKey.Update>(swipeDismiss = swipeBack) {
+        entry<AppKey.Update> {
             settingsLayout(AppKey.Update) {
                 LocalZhiPageSet.current.Update(state = state.update, viewModel = viewModel)
             }
         }
-        entry<AppKey.Licenses>(swipeDismiss = swipeBack) {
+        entry<AppKey.Licenses> {
             settingsLayout(AppKey.Licenses) {
                 LocalZhiPageSet.current.Licenses(viewModel = viewModel)
             }
         }
-        entry<AppKey.Developers>(swipeDismiss = swipeBack) {
+        entry<AppKey.Developers> {
             settingsLayout(AppKey.Developers) {
                 LocalZhiPageSet.current.Developers(viewModel = viewModel)
             }
         }
-        entry<AppKey.Privacy>(swipeDismiss = swipeBack) {
+        entry<AppKey.Privacy> {
             settingsLayout(AppKey.Privacy) {
                 LocalZhiPageSet.current.Privacy(viewModel = viewModel)
             }
         }
         // UI 调试整页（仅 debug 构建有入口）。它拿的是**真实 state 与 ViewModel**：
         // 页面里的输入器、各浮层入口都是真能用的，不是静态贴图。
-        entry<AppKey.UiDebug>(swipeDismiss = swipeBack) {
+        entry<AppKey.UiDebug> {
             LocalZhiPageSet.current.UiDebug(
                 state = state,
                 viewModel = viewModel,
@@ -500,7 +455,8 @@ private fun ZhiCodeScreen(
                 onImportSession = { importLauncher.launch(arrayOf("application/gzip", "application/octet-stream", "*/*")) },
             )
         }
-    }
+        }
+    )
     }
     // 右栏详情直接渲染当前页，与导航栈里是同一份实现。
     val settingsDetail: @Composable (NavKey) -> Unit = { route ->

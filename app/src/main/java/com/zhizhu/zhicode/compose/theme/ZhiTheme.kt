@@ -3,12 +3,12 @@ package com.zhizhu.zhicode.compose.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /** 当前是否深色主题。 */
 val LocalZhiDark = compositionLocalOf { false }
@@ -133,8 +133,7 @@ object ZhiColors {
     /** 主背板（窗口最底层整片颜色）。 */
     @Composable
     fun backdrop(): Color = when {
-        // Miuix 的普通深色背板不是纯黑；Sheet、页面缝隙和模糊背板
-        // 都依赖这一层与 surface/container 拉开层级。
+        // 深色背板与面板保持层级差，供浮层和页面间隙使用。
         isDark() -> DarkBackdrop
         else -> PanelLight
     }
@@ -155,7 +154,7 @@ object ZhiColors {
     /** 卡片内部再嵌一层的小块（代码块、diff 块、详情框）。 */
     @Composable
     fun cardInnerSurface(): Color =
-        if (isDark()) MiuixTheme.colorScheme.surfaceContainerHighest else CardInnerLight
+        if (isDark()) MaterialTheme.colorScheme.surfaceContainerHighest else CardInnerLight
 
     val plateBlue = Color(0xFF3182FF)
     val plateGreen = Color(0xFF1B9C48)
@@ -179,17 +178,17 @@ object ZhiColors {
     internal val CardLight = Color(0xFFFAFAFC)
     internal val CardInnerLight = Color(0xFFF7F7F8)
 
-    /** 浅色的次级填充（对应 Miuix 的 `secondary` / `secondaryVariant` / `secondaryContainer`）。 */
+    /** 浅色的次级填充。 */
     internal val SoftFillLight = Color(0xFFF2F2F4)
 
-    /** 浅色的弱化文字 / 图标色（对应 Miuix 的 `onBackgroundVariant`）。 */
+    /** 浅色的弱化文字 / 图标色。 */
     internal val MutedLight = Color(0xFF6E6E76)
 
     internal val MutedDark = Color(0xFF9A9AA2)
 
     internal val SummaryDark = Color(0xFF9E9EA6)
 
-    /** 深色下**容器/选中底上**的正文色（对应 Miuix 的 `onSecondaryContainer` 与 */
+    /** 深色下**容器/选中底上**的正文色。 */
     internal val SecondaryDark = Color(0xFFB0B0B8)
 }
 
@@ -199,7 +198,7 @@ object ZhiOverlayPalette {
     class Snapshot(
         /** 面板/对话框的底色。 */
         @JvmField val surface: Int,
-        /** 压在 [surface] 上的主文字色（对比度由 Miuix 的主题保证）。 */
+        /** 压在 [surface] 上的主文字色。 */
         @JvmField val onSurface: Int,
         /** 副文字色（说明、次要信息）。 */
         @JvmField val muted: Int,
@@ -222,8 +221,8 @@ object ZhiOverlayPalette {
         val scheme = if (dark) darkColorScheme() else lightColorScheme()
         return Snapshot(
             surface = scheme.surfaceContainer.toArgb(),
-            onSurface = scheme.onSurfaceContainer.toArgb(),
-            muted = scheme.onSurfaceVariantSummary.toArgb(),
+            onSurface = scheme.onSurface.toArgb(),
+            muted = scheme.onSurfaceVariant.toArgb(),
             accent = scheme.primary.toArgb(),
             danger = scheme.error.toArgb(),
             light = !dark,

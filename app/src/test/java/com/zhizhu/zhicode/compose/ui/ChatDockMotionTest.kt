@@ -10,12 +10,11 @@ class ChatDockMotionTest {
         .first { it.isDirectory }
 
     @Test
-    fun `两套皮肤的悬浮卡片使用带占位高度的进出场动画`() {
-        for (path in listOf("skin/miuix/ChatPage.kt", "skin/m3e/M3eChatContent.kt")) {
-            val page = uiRoot.resolve(path).readText()
-            for (visibility in listOf("floating", "state.planApproval != null", "state.dockQuestion != null")) {
-                assertTrue("$path: $visibility", page.contains("ChatDockVisibility($visibility)"))
-            }
+    fun `悬浮卡片使用带占位高度的进出场动画`() {
+        val path = "skin/m3e/M3eChatContent.kt"
+        val page = uiRoot.resolve(path).readText()
+        for (visibility in listOf("floating", "state.planApproval != null", "state.dockQuestion != null")) {
+            assertTrue("$path: $visibility", page.contains("ChatDockVisibility($visibility)"))
         }
 
         val messageBar = uiRoot.resolve("MessageBar.kt").readText()

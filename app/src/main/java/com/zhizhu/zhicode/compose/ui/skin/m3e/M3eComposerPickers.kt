@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
+package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -66,11 +66,8 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.model.formatTokenCountShort
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.LocalImeMotion
-import com.zhizhu.zhicode.compose.ui.ZhiIconDropdownMenu
 import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMenuItem
-import com.zhizhu.zhicode.compose.ui.ZhiTextDropdownChip
-import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.core.ContextCompositionBreakdown
 import com.zhizhu.zhicode.compose.ui.core.ContextProgressRing
 import com.zhizhu.zhicode.compose.ui.core.buildContextDetailsSummaryText
@@ -80,15 +77,16 @@ import com.zhizhu.zhicode.pi.PiThinkingLevel
 import com.zhizhu.zhicode.pi.clampThinkingLevel
 import com.zhizhu.zhicode.pi.resolveMenuThinkingLevels
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val PickerMaxHeight = 360.dp
 private val PickerGap = 4.dp
+
+internal fun formatContextPercentLabel(used: Int, window: Int): String {
+    if (used <= 0 || window <= 0) return "0%"
+    val rawTenths = ((used.toDouble() / window.toDouble()) * 1000.0).roundToInt().coerceIn(0, 1000)
+    val tenths = if (rawTenths == 0) 1 else rawTenths
+    return if (tenths % 10 == 0) "${tenths / 10}%" else "${tenths / 10}.${tenths % 10}%"
+}
 
 @Composable
 internal fun AttachMenuPicker(
@@ -146,19 +144,6 @@ internal fun AttachMenuPicker(
             },
         )
     }
-    if (!LocalZhiPageSet.current.isM3e) {
-        val scheme = MiuixTheme.colorScheme
-        ZhiIconDropdownMenu(items = items) {
-            MiuixIcon(
-                painter = ZhiIcons.attach,
-                contentDescription = "添加附件",
-                tint = scheme.onBackgroundVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        return
-    }
-
     val keyboard = LocalSoftwareKeyboardController.current
     ComposerPickerAnchor { maxMenuHeight ->
         Box(
@@ -286,11 +271,6 @@ internal fun PermissionModePicker(mode: PermissionMode, onSelect: (PermissionMod
             )
         }
     }
-    if (!LocalZhiPageSet.current.isM3e) {
-        ZhiTextDropdownChip(label = mode.label, items = items)
-        return
-    }
-
     val keyboard = LocalSoftwareKeyboardController.current
     ComposerPickerAnchor { maxMenuHeight ->
         Surface(
@@ -329,11 +309,6 @@ internal fun PermissionModePicker(mode: PermissionMode, onSelect: (PermissionMod
 
 @Composable
 internal fun ComposerPickerAnchor(modifier: Modifier = Modifier, content: @Composable (Dp) -> Unit) {
-    if (!LocalZhiPageSet.current.isM3e) {
-        Box(modifier) { content(PickerMaxHeight) }
-        return
-    }
-
     var anchorTop by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val safeTop = WindowInsets.safeDrawing.getTop(density)
@@ -480,44 +455,7 @@ private fun ComposerPickerMenu(
     collapseOnSelection: Boolean,
     submenuId: String? = null,
 ) {
-    if (LocalZhiPageSet.current.isM3e) {
-        ExpressiveComposerPicker(groups, show, maxMenuHeight, onDismiss, submenuId)
-        return
-    }
-    val scheme = MiuixTheme.colorScheme
-    val expandIcon = ZhiIcons.expand
-    val entries = groups.map { group ->
-        DropdownEntry(
-            items = group.map { item ->
-                DropdownItem(
-                    text = item.text,
-                    summary = item.summary,
-                    selected = item.selected,
-                    icon = item.icon?.let { painter ->
-                        { modifier ->
-                            MiuixIcon(
-                                painter = painter,
-                                contentDescription = null,
-                                tint = if (painter == expandIcon) scheme.onSurfaceVariantSummary else scheme.primary,
-                                modifier = modifier,
-                            )
-                        }
-                    },
-                    onClick = item.onClick,
-                )
-            },
-        )
-    }
-    OverlayDropdownPopup(
-        entries = entries,
-        show = show,
-        onDismiss = onDismiss,
-        onDismissFinished = {},
-        maxHeight = maxMenuHeight,
-        dropdownColors = DropdownDefaults.dropdownColors(),
-        renderInRootScaffold = true,
-        collapseOnSelection = collapseOnSelection,
-    )
+    ExpressiveComposerPicker(groups, show, maxMenuHeight, onDismiss, submenuId)
 }
 
 @Composable

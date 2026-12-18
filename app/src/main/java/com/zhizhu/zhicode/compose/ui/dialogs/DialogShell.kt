@@ -22,18 +22,17 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardColors
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
 
-/** 所有 Miuix [OverlayDialog] 共用的外壳、按钮与紧凑文字样式。 */
+/** 所有弹窗共用的外壳、按钮与紧凑文字样式。 */
 
 /** 弹窗边距（UI 重构 S4：回归官方默认）。 */
 // 标准弹窗上下留白收紧一点；横向仍保留官方 12dp，避免手机屏上窗口显得过窄。
@@ -52,19 +51,19 @@ internal object ZhiDialogWidth {
 internal val DialogSheetOutsideMargin = DpSize(0.dp, 8.dp)
 
 @Composable
-internal fun ZhiSheetCardColors(): CardColors = CardDefaults.defaultColors(
-    color = MiuixTheme.colorScheme.secondaryContainer,
-    contentColor = MiuixTheme.colorScheme.onBackground,
+internal fun ZhiSheetCardColors(): CardColors = CardDefaults.cardColors(
+    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor = MaterialTheme.colorScheme.onBackground,
 )
 
 @Composable
 internal fun DialogShell(
     title: String,
-    titleColor: Color = MiuixTheme.colorScheme.onBackground,
+    titleColor: Color = MaterialTheme.colorScheme.onBackground,
     titleAction: (@Composable () -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
     prompt: (@Composable () -> Unit)? = null,
-    /** 把中间内容区包进 Miuix [Card]，用于设置/选项这类需要卡片分组的弹窗。 */
+    /** 把中间内容区包进卡片，用于设置和选项分组。 */
     groupBody: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
     fillBody: Boolean = false,
@@ -85,7 +84,7 @@ internal fun DialogShell(
             Text(
                 text = title,
                 color = titleColor,
-                fontSize = MiuixTheme.textStyles.title3.fontSize,
+                fontSize = MaterialTheme.typography.titleMedium.fontSize,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Start,
                 modifier = Modifier.weight(1f),
@@ -101,7 +100,6 @@ internal fun DialogShell(
             Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { prompt() }
         }
 
-        // The OverlayDialog window uses Miuix `background` as its sheet/dialog
         val middleModifier = Modifier.fillMaxWidth().weight(1f, fill = fillBody)
 
         val scrollableBody: @Composable () -> Unit = {
@@ -118,14 +116,12 @@ internal fun DialogShell(
         if (!groupBody) {
             Column(modifier = middleModifier.padding(top = 8.dp)) { scrollableBody() }
         } else {
-            // 显式给一层比弹窗底更明显的容器色：Miuix 的浅色方案里
             Card(
                 modifier = middleModifier.padding(top = 10.dp),
-                cornerRadius = ZhiRadius.card,
-                insideMargin = PaddingValues(0.dp),
-                colors = CardDefaults.defaultColors(
-                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MiuixTheme.colorScheme.onSurfaceContainerHigh,
+                shape = RoundedCornerShape(ZhiRadius.card),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
@@ -155,28 +151,26 @@ internal fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     // S4：圆角回归官方 ButtonDefaults 默认（16dp），不再覆写。
     Button(
         onClick = onClick,
         enabled = enabled,
-        colors = ButtonDefaults.buttonColorsPrimary(
-            color = scheme.primary,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = scheme.primary,
             contentColor = scheme.onPrimary,
         ),
         modifier = modifier,
     ) {
-        Text(text = text, fontSize = MiuixTheme.textStyles.body1.fontSize)
+        Text(text = text, fontSize = MaterialTheme.typography.bodyLarge.fontSize)
     }
 }
 
-/** 次要按钮：直接走 Miuix [TextButton] 的**默认配色** */
+/** 次要按钮。 */
 @Composable
 internal fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    // S4：圆角回归官方默认（16dp），不再覆写。
     TextButton(
-        text = text,
         onClick = onClick,
         modifier = modifier,
-    )
+    ) { Text(text = text, fontSize = MaterialTheme.typography.bodyLarge.fontSize) }
 }

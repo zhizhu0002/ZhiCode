@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.R
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 /** CC Switch 供应商图标资源规格。 */

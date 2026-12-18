@@ -36,10 +36,3 @@ object ZhiShape {
     val button: Dp = ZhiRadius.button
     val inner: Dp = ZhiRadius.inner
 }
-
-/** 玻璃模糊三档（Glass.kt 的调用约定） */
-object ZhiGlass {
-    const val TopBarAlpha: Float = 0.72f
-    const val FloatingBlur: Float = 24f
-    const val DialogBlur: Float = 48f
-}

@@ -61,10 +61,10 @@ import androidx.compose.ui.unit.TextUnit
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import java.util.LinkedHashMap
 
 @Composable
@@ -397,14 +397,13 @@ private fun CodeBlock(block: MdBlock.Code, fontSize: TextUnit) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = tokens.innerCorner,
-        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-        colors = CardDefaults.defaultColors(
-            color = tokens.containerHighest,
+        shape = RoundedCornerShape(tokens.innerCorner),
+        colors = CardDefaults.cardColors(
+            containerColor = tokens.containerHighest,
             contentColor = tokens.onSurface,
         ),
     ) {
-        Column {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             // 语言标记与「复制」同处一行：语言靠左（便于一眼看出是哪种代码）
             if (block.lang.isNotBlank() || block.body.isNotBlank()) {
                 Row(
