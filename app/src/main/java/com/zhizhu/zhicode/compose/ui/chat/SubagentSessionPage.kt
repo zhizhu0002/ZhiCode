@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -29,32 +30,53 @@ import com.zhizhu.zhicode.compose.model.SubagentView
 import com.zhizhu.zhicode.compose.model.ToolActivity
 import com.zhizhu.zhicode.compose.ui.core.ChatCards
 import com.zhizhu.zhicode.compose.ui.core.formatElapsed
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
+import com.zhizhu.zhicode.compose.ui.settings.SettingsSubPage
+import com.zhizhu.zhicode.compose.ui.skin.m3e.Material3ExpressivePageSet
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eChatCards
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eSubPageScaffold
+import com.zhizhu.zhicode.compose.ui.skin.miuix.chat.MiuixChatCards
 import org.json.JSONObject
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 子 Agent 的只读会话页，按普通对话的样式显示。 */
 @Composable
 internal fun SubagentSessionPage(activity: SubagentActivity?, view: SubagentView?, onBack: () -> Unit) {
     if (activity == null) return
+    val expressive = LocalZhiPageSet.current === Material3ExpressivePageSet
     val title = activity.agent.ifBlank { "子 Agent" }
     val elapsed = if (activity.elapsedMs > 0) " · ${formatElapsed(activity.elapsedMs)}" else ""
     val subtitle = listOf(activity.statusLabel, activity.progress.ifBlank { activity.output })
         .filter { it.isNotBlank() }.joinToString(" · ") + elapsed
-    val cards = M3eChatCards
+    val cards = if (expressive) M3eChatCards else MiuixChatCards
     val entries = view?.entries.orEmpty()
-    val scroll = rememberScrollState()
-    LaunchedEffect(entries.size) {
-        withFrameNanos { }
-        scroll.animateScrollTo(scroll.maxValue)
-    }
-    M3eSubPageScaffold(title = title, subtitle = subtitle, onBack = onBack) { padding, behavior ->
-        Column(
-            Modifier.fillMaxSize()
-                .nestedScroll(behavior.nestedScrollConnection)
-                .verticalScroll(scroll)
-                .padding(padding),
-        ) { SubagentSessionBody(activity, view, cards) }
+    if (expressive) {
+        val scroll = rememberScrollState()
+        LaunchedEffect(entries.size) {
+            withFrameNanos { }
+            scroll.animateScrollTo(scroll.maxValue)
+        }
+        M3eSubPageScaffold(title = title, subtitle = subtitle, onBack = onBack) { padding, behavior ->
+            Column(
+                Modifier.fillMaxSize()
+                    .nestedScroll(behavior.nestedScrollConnection)
+                    .verticalScroll(scroll)
+                    .padding(padding),
+            ) { SubagentSessionBody(activity, view, cards) }
+        }
+    } else {
+        val listState = rememberLazyListState()
+        // 正文是列表里的单个条目：把它底部超出视口的距离滚掉就是滚到底。
+        LaunchedEffect(entries.size) {
+            withFrameNanos { }
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull() ?: return@LaunchedEffect
+            (last.offset + last.size - listState.layoutInfo.viewportEndOffset).takeIf { it > 0 }?.let {
+                listState.animateScrollBy(it.toFloat())
+            }
+        }
+        SettingsSubPage(title = title, onBack = onBack, subtitle = subtitle, listState = listState) {
+            SubagentSessionBody(activity, view, cards)
+        }
     }
 }
 
@@ -103,7 +125,7 @@ private fun SubagentSessionBody(activity: SubagentActivity, view: SubagentView?,
     val items = remember(view, expandedTools, expandedGroups, thinkingOpen, activity.running) {
         view?.toChatItems(expandedTools, thinkingOpen, activity.running, expandedGroups).orEmpty()
     }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val muted = if (LocalZhiPageSet.current.isM3e) MaterialTheme.colorScheme.onSurfaceVariant else MiuixTheme.colorScheme.onSurfaceVariantSummary
     val streaming = activity.running
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),

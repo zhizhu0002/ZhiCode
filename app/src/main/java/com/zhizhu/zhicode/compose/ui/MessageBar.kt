@@ -19,7 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.ui.chat.ChatDockVisibility
 import kotlinx.coroutines.delay
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.FloatingToolbar
+import top.yukonga.miuix.kmp.basic.Text
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 @Composable

@@ -1,12 +1,9 @@
 package com.zhizhu.zhicode.compose.ui.panes
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,14 +34,17 @@ import com.zhizhu.zhicode.compose.ui.core.breadcrumbCrumbs
 import com.zhizhu.zhicode.compose.ui.WorkspaceTabRowHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
+import top.yukonga.miuix.kmp.basic.BreadcrumbBar
+import top.yukonga.miuix.kmp.basic.BreadcrumbItem
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.CheckboxLocation
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import java.io.File
 
 internal val FileRowMinHeight = 64.dp
@@ -75,7 +75,7 @@ internal fun FilePathBar(
             FileBreadcrumbBar(filePath, onNavigate, Modifier.weight(1f))
             trailing?.invoke(this)
         }
-        if (summary.isNotEmpty()) Text(summary, fontSize = MaterialTheme.typography.bodyMedium.fontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (summary.isNotEmpty()) Text(summary, fontSize = MiuixTheme.textStyles.body2.fontSize, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
@@ -87,23 +87,20 @@ internal fun fileCountSummary(entries: List<FileEntry>): String {
 @Composable
 internal fun FileBreadcrumbBar(filePath: String, onNavigate: (String) -> Unit, modifier: Modifier = Modifier) {
     val items = remember(filePath) { breadcrumbItems(filePath) }
-    Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        items.forEachIndexed { index, item ->
-            if (index > 0) Text("/", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                text = item.label,
-                color = if (index == items.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable { onNavigate(item.path) }.padding(horizontal = 4.dp, vertical = 2.dp),
-                maxLines = 1,
-            )
-        }
-    }
+    BreadcrumbBar(
+        items = items,
+        onItemClick = { index -> items.getOrNull(index)?.let { onNavigate(it.path) } },
+        highlightIndex = items.lastIndex,
+        modifier = modifier,
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+    )
 }
 
-private fun breadcrumbItems(filePath: String) = breadcrumbCrumbs(filePath)
+/** 文件页要的 Miuix 形状；路径切分在 `ui/core/Breadcrumb.kt`。 */
+private fun breadcrumbItems(filePath: String): List<BreadcrumbItem> =
+    breadcrumbCrumbs(filePath).map { BreadcrumbItem(it.path, it.label) }
 
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
 internal fun FileListRow(
     entry: FileEntry,
     onOpen: () -> Unit,
@@ -114,7 +111,7 @@ internal fun FileListRow(
     now: Long = System.currentTimeMillis(),
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     var dirCount by remember(entry.path, entry.modifiedAt) { mutableStateOf<Int?>(null) }
     if (entry.directory) LaunchedEffect(entry.path, entry.modifiedAt) {
         dirCount = withContext(Dispatchers.IO) { FileOps.childCount(File(entry.path)).takeIf { it >= 0 } }
@@ -129,36 +126,37 @@ internal fun FileListRow(
         )
     }
     if (selectionMode) {
-        Row(
-            modifier = modifier.fillMaxWidth().heightIn(min = FileRowMinHeight)
-                .clickable(onClick = onOpen).padding(horizontal = FileRowSidePadding, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            entryIcon()
-            Column(Modifier.weight(1f)) {
-                Text(entry.name, fontSize = MaterialTheme.typography.titleSmall.fontSize, fontWeight = FontWeight.Medium)
-                if (info.isNotEmpty()) Text(info, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = scheme.onSurfaceVariant)
-            }
-            Checkbox(checked = selected, onCheckedChange = { onOpen() })
-        }
+        CheckboxPreference(
+            title = entry.name,
+            summary = info.ifEmpty { null },
+            checked = selected,
+            onCheckedChange = { onOpen() },
+            checkboxLocation = CheckboxLocation.End,
+            startAction = { entryIcon() },
+            titleColor = BasicComponentDefaults.titleColor(color = scheme.onSurface),
+            summaryColor = BasicComponentDefaults.summaryColor(color = scheme.onSurfaceVariantSummary),
+            insideMargin = PaddingValues(horizontal = FileRowSidePadding, vertical = 10.dp),
+            modifier = modifier.fillMaxWidth().heightIn(min = FileRowMinHeight),
+        )
     } else {
-        Surface(
-            modifier = modifier.fillMaxWidth().heightIn(min = FileRowMinHeight)
-                .clip(RoundedCornerShape(ZhiRadius.inner)).combinedClickable(onClick = onOpen, onLongClick = onLongPress),
-            shape = RoundedCornerShape(ZhiRadius.inner),
-            color = Color.Transparent,
-            contentColor = scheme.onSurface,
+        Card(
+            onClick = onOpen,
+            onLongPress = onLongPress,
+            modifier = modifier.fillMaxWidth().heightIn(min = FileRowMinHeight),
+            cornerRadius = ZhiRadius.inner,
+            insideMargin = PaddingValues(horizontal = FileRowSidePadding, vertical = 10.dp),
+            colors = CardDefaults.defaultColors(color = Color.Transparent, contentColor = scheme.onSurface),
+            pressFeedbackType = PressFeedbackType.Sink,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 entryIcon()
                 Column(Modifier.weight(1f)) {
-                    Text(entry.name, fontSize = MaterialTheme.typography.titleSmall.fontSize, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (info.isNotEmpty()) Text(info, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                    Text(entry.name, fontSize = MiuixTheme.textStyles.title4.fontSize, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (info.isNotEmpty()) Text(info, fontSize = MiuixTheme.textStyles.footnote1.fontSize, color = scheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
                 }
                 when {
                     trailing != null -> trailing.invoke(this)
-                    entry.directory -> Icon(ZhiIcons.arrowRight, "打开 ${entry.name}", tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    entry.directory -> Icon(ZhiIcons.arrowRight, "打开 ${entry.name}", tint = scheme.onSurfaceVariantSummary, modifier = Modifier.size(16.dp))
                 }
             }
         }

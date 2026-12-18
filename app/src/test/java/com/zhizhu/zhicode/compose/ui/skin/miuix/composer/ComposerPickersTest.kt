@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.skin.m3e
+package com.zhizhu.zhicode.compose.ui.skin.miuix.composer
 
 import com.zhizhu.zhicode.compose.model.EffortLevel
 import com.zhizhu.zhicode.pi.PiModelConfig

@@ -7029,7 +7029,7 @@ class WorkspaceViewModel(
                     else -> _state.update { it.copy(message = "不支持的操作：${option.label}") }
                 }
             }
-            // 单个工具的动作**不经过这里**：那一行的 `⋯` 是独立下拉菜单
+            // 单个工具的动作**不经过这里**：那一行的 `⋯` 是 Miuix 下拉菜单
             ChoiceIntent.SESSION_ACTION -> {
                 val target = pendingSessionAction
                 pendingSessionAction = null

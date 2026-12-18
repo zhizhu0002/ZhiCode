@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.theme.ZhiRadius
 import com.zhizhu.zhicode.compose.theme.ZhiSpacing
 import kotlinx.coroutines.delay
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 
 @Composable

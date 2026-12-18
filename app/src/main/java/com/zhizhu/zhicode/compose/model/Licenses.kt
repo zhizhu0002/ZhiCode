@@ -128,6 +128,17 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
         detail = "纯 Java XZ/LZMA2 流式解压实现，用于解压 GitHub proot-distro 源提供的 Ubuntu 24.04 `.tar.xz` 根文件系统。",
     ),
     LicenseEntry(
+        name = "Miuix",
+        license = "Apache-2.0",
+        version = "0.9.4",
+        group = "界面框架",
+        author = "compose-miuix-ui",
+        homepage = "https://github.com/compose-miuix-ui/miuix",
+        detail = "整个界面的组件库与设计语言：ui / core / icons / preference / shader / " +
+            "squircle / nav / blur-android 八个 artifact。不修改、不内联源码，许可随构件分发。" +
+            "本工程的 OS3 渐变背景、磨砂玻璃、圆角方块与导航转场都由它提供。",
+    ),
+    LicenseEntry(
         name = "Jetpack Compose",
         license = "Apache-2.0",
         version = "随构架落版",
@@ -135,7 +146,7 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
         author = "Android Open Source Project",
         homepage = "https://developer.android.com/jetpack/compose",
         detail = "全部界面代码的基础：声明式 UI、状态快照、布局与绘制管线。" +
-            "由 Compose BOM 统一落版，本工程不直接钉版本号；Material 3 Expressive 提供界面组件。",
+            "由 Compose BOM 统一落版，本工程不直接钉版本号。",
     ),
     LicenseEntry(
         name = "AndroidX",
@@ -144,9 +155,18 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
         group = "界面框架",
         author = "Android Open Source Project",
         homepage = "https://developer.android.com/jetpack/androidx",
-        detail = "activity-compose（系统返回与 activity 结果通道）、navigation3-ui（设置页导航）、" +
+        detail = "activity-compose（返回手势与 activity 结果通道）、" +
             "lifecycle-viewmodel-compose 与 lifecycle-runtime-compose（状态与协程作用域）、" +
             "profileinstaller（把 baseline.prof 交给 ART）。均为 Apache-2.0。",
+    ),
+    LicenseEntry(
+        name = "AndroidLiquidGlass",
+        license = "Apache-2.0",
+        version = "源码移植",
+        group = "界面框架",
+        author = "Kyant0",
+        homepage = "https://github.com/Kyant0/AndroidLiquidGlass",
+        detail = "本工程的折射、饱和度和高光等液态玻璃效果基于该项目源码，使用 Miuix 的模糊管线。",
     ),
     LicenseEntry(
         name = "Rosemoe Sora Editor",
@@ -231,7 +251,7 @@ val THIRD_PARTY_LICENSES: List<LicenseEntry> = listOf(
         author = "DeepSeek",
         homepage = "https://github.com/deepseek-ai/deepseek-harness",
         detail = "侧边栏按工作区目录聚合会话列表及每组默认折叠保留最近 5 条的视觉结构参考，" +
-            "基于 Compose 独立实现，未复制其 TypeScript 或前端源码。",
+            "基于 Compose / Miuix 独立实现，未复制其 TypeScript 或前端源码。",
     ),
     LicenseEntry(
         name = "FlowReveal",

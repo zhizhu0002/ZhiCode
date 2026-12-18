@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 
 /** 当前皮肤的动效档位：进场走常规档，退场走快档。 */
 internal interface SkinMotion {
@@ -32,6 +33,19 @@ internal interface SkinMotion {
     val scaleEnterSpec: FiniteAnimationSpec<Float>
     val scaleExitSpec: FiniteAnimationSpec<Float>
     val pressSpec: AnimationSpec<Float>
+}
+
+private object MiuixSkinMotion : SkinMotion {
+    override val fadeInSpec get() = ZhiMotion.fadeInSpec
+    override val fadeOutSpec get() = ZhiMotion.fadeOutSpec
+    override val enterSpec get() = ZhiMotion.enterSpec
+    override val exitSpec get() = ZhiMotion.exitSpec
+    override val sizeSpec get() = ZhiMotion.sizeSpec
+    override val sizeExitSpec get() = ZhiMotion.sizeSpec
+    override val colorSpec get() = ZhiMotion.colorSpec
+    override val scaleEnterSpec get() = ZhiMotion.scaleEnterSpec
+    override val scaleExitSpec get() = ZhiMotion.scaleExitSpec
+    override val pressSpec get() = ZhiMotion.pressSpec
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -71,6 +85,7 @@ internal fun LazyItemScope.animatedItem(motion: SkinMotion): Modifier =
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun skinMotion(): SkinMotion {
+    if (!LocalZhiPageSet.current.isM3e) return MiuixSkinMotion
     val scheme = MaterialTheme.motionScheme
     return remember(scheme) { M3eSkinMotion(scheme) }
 }

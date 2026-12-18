@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,8 +57,9 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eIconBadge
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** iOS 风格设置页：搜索框、头像行、细分组，只放跳转不放控件。 */
 @Composable
@@ -72,7 +72,7 @@ internal fun IosSettingsPage(
     onNavigate: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val colors = LocalSkinTokens.current
     val topInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     var query by rememberSaveable { mutableStateOf("") }
@@ -103,12 +103,14 @@ internal fun IosSettingsPage(
         }
         item(key = "search") {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
+                InputField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onSearch = {},
+                    expanded = true,
+                    onExpandedChange = {},
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("搜索设置项") },
+                    label = "搜索设置项",
                 )
             }
         }
@@ -116,7 +118,7 @@ internal fun IosSettingsPage(
             item(key = "h-${group.title}") {
                 Text(
                     text = group.title,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariantSummary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 6.dp),
                 )
@@ -222,7 +224,7 @@ private fun iosSettingsGroups(
                     target = "theme",
                     icon = { ZhiIcons.theme },
                     plate = SettingsPlateColors.orange,
-                    summary = "深浅、调色板与界面缩放",
+                    summary = "深浅、调色板、模糊与界面缩放",
                 ),
                 IosRow(
                     title = "聊天与对话",
@@ -338,7 +340,7 @@ private fun IosSettingsRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val alpha = if (enabled) 1f else 0.38f
     Row(
         modifier = Modifier
@@ -364,7 +366,7 @@ private fun IosSettingsRow(
             if (!summary.isNullOrBlank()) {
                 Text(
                     text = summary,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariantSummary,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -375,7 +377,7 @@ private fun IosSettingsRow(
         if (badge != null) {
             Text(
                 text = badge,
-                color = scheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariantSummary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(end = 8.dp),
             )
@@ -383,7 +385,7 @@ private fun IosSettingsRow(
         Icon(
             painter = ZhiIcons.arrowRight,
             contentDescription = null,
-            tint = scheme.onSurfaceVariant,
+            tint = scheme.onSurfaceVariantSummary,
             modifier = Modifier.size(17.dp),
         )
     }

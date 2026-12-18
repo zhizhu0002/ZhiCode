@@ -5,15 +5,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.effects.pressSink
@@ -26,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -43,19 +39,23 @@ import com.zhizhu.zhicode.compose.ui.dialogs.DialogWideOutsideMargin
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.SecondaryButton
 import com.zhizhu.zhicode.compose.ui.dialogs.ZhiDialogWidth
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.shape.RoundedCornerShape
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SliderDefaults
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import java.math.BigDecimal
 
 /** 双栏时左栏是导航列表，摘要会把行挤成多行，统一不显示。 */
@@ -63,8 +63,7 @@ import java.math.BigDecimal
 internal fun splitAwareSummary(summary: String?): String? =
     if (LocalSplitPaneSettings.current) null else summary
 
-/** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card] */
-@Composable
+/** 分组 = [SettingsGroupHeader] 标题 + 圆角 [Card]，间距照官方 `SettingsPage` */@Composable
 internal fun SettingsGroup(
     /** 分组标题。 */
     title: String? = null,
@@ -76,18 +75,28 @@ internal fun SettingsGroup(
         SettingsGroupHeader(title, modifier = Modifier.padding(horizontal = horizontalPadding))
     }
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
-        shape = RoundedCornerShape(if (LocalSplitPaneSettings.current) MiSettingsSpec.CardCorner else ZhiRadius.card),
-        colors = CardDefaults.cardColors(containerColor = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.padding(horizontal = horizontalPadding),
+        cornerRadius = if (LocalSplitPaneSettings.current) MiSettingsSpec.CardCorner else ZhiRadius.card,
+        insideMargin = PaddingValues(0.dp),
+        colors = if (containerColor != null) {
+            CardDefaults.defaultColors(
+                color = containerColor,
+                contentColor = MiuixTheme.colorScheme.onSurface,
+            )
+        } else {
+            CardDefaults.defaultColors()
+        },
     ) {
         Column { content() }
     }
 }
 
-/** 分组标题。 */
+/** 分组标题。转发到 Miuix [SmallTitle]，强调色文字。 */
 @Composable
 internal fun SettingsGroupHeader(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(top = 8.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // 官方 SettingsPage 的组标题用 SmallTitle 默认色（onBackgroundVariant），
+    // 强调色整页刷满反而让"危险项"的 warn 色失去辨识度。
+    SmallTitle(text = text, modifier = modifier)
 }
 
 /** 枚举 / 选项型设置项。 */
@@ -102,19 +111,18 @@ internal fun SettingsChoice(
     icon: Painter? = null,
     plate: Color? = null,
 ) {
-    SettingsSelectRow(
-        title = title,
-        options = options,
+    OverlayDropdownPreference(
+        items = options,
         selectedIndex = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
-        onSelect = onSelect,
-        summary = summary,
-        warn = warn,
-        icon = icon,
-        plate = plate,
+        title = title,
+        summary = splitAwareSummary(summary),
+        summaryColor = hintColors(warn),
+        startAction = plateStartAction(icon, plate),
+        onSelectedIndexChange = { index -> options.getOrNull(index)?.let { onSelect(index) } },
     )
 }
 
-/** 数字型设置项。 */
+/** 数字型设置项，走 Miuix 滚轮选择器（[OverlaySpinnerPreference]）。 */
 @Composable
 internal fun SettingsNumber(
     title: String,
@@ -125,14 +133,22 @@ internal fun SettingsNumber(
     icon: Painter? = null,
     plate: Color? = null,
 ) {
-    SettingsSelectRow(
-        title = title,
-        options = options.map(Int::toString),
+    val enabled = options.isNotEmpty()
+    OverlaySpinnerPreference(
+        items = options.map { index ->
+            DropdownItem(
+                text = index.toString(),
+                selected = index == value,
+                onClick = { onValueChange(index) },
+            )
+        },
         selectedIndex = options.indexOf(value).coerceAtLeast(0),
-        onSelect = { index -> options.getOrNull(index)?.let(onValueChange) },
-        summary = summary,
-        icon = icon,
-        plate = plate,
+        title = title,
+        summary = splitAwareSummary(summary),
+        summaryColor = hintColors(warn = false),
+        startAction = plateStartAction(icon, plate),
+        maxHeight = 260.dp,
+        enabled = enabled,
     )
 }
 
@@ -191,13 +207,14 @@ internal fun SettingsToggle(
     icon: Painter? = null,
     plate: Color? = null,
 ) {
-    SettingsRow(
+    SwitchPreference(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         title = title,
         summary = splitAwareSummary(summary),
         summaryColor = hintColors(warn),
         startAction = plateStartAction(icon, plate),
-        onClick = { if (enabled) onCheckedChange(!checked) },
-        trailing = { Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) },
+        enabled = enabled,
     )
 }
 
@@ -209,7 +226,7 @@ internal fun SettingsValuePill(
     /** 非 null 时胶囊可点（打开精确输入弹窗）。 */
     onClick: (() -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier.then(
@@ -228,7 +245,7 @@ internal fun SettingsValuePill(
         Text(
             text = text,
             style = androidx.compose.ui.text.TextStyle(
-                fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
                 fontWeight = FontWeight.Medium,
                 fontFeatureSettings = "tnum",
             ),
@@ -261,7 +278,7 @@ internal fun SettingsSliderRow(
     /** 精确输入弹窗里输入值换算回真值的倍数，百分数传 `100f`。 */
     dialogScale: Float = 1f,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
 
     // 拖动中的临时值。null = 没有正在进行的拖动，此时显示外部真值。
     var draft by remember { mutableStateOf<Float?>(null) }
@@ -300,17 +317,22 @@ internal fun SettingsSliderRow(
             },
             valueRange = valueRange,
             steps = steps,
+            showKeyPoints = showKeyPoints,
+            keyPoints = keyPoints,
+            magnetThreshold = magnetThreshold,
+            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
             modifier = Modifier.fillMaxWidth(),
         )
     }
 
-    SettingsRow(
+    BasicComponent(
         title = title,
+        titleColor = BasicComponentDefaults.titleColor(color = scheme.onBackground),
         summary = splitAwareSummary(summary),
         summaryColor = hintColors(warn = false),
         startAction = plateStartAction(icon, plate),
-        trailing = endActions,
-        bottom = bottom,
+        endActions = endActions,
+        bottomAction = bottom,
     )
 
     if (dialogOpen) {
@@ -343,9 +365,16 @@ internal fun SettingsNumberDialog(
     var text by remember(show, initial) { mutableStateOf(initial.toString()) }
     val parsed = text.trim().toIntOrNull()
     val valid = parsed != null && parsed in range
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
 
-    if (show) Dialog(onDismissRequest = onDismiss) {
+    OverlayDialog(
+        show = show,
+        onDismissRequest = onDismiss,
+        largeScreen = true,
+        maxWidth = ZhiDialogWidth.Compact,
+        outsideMargin = DialogWideOutsideMargin,
+        insideMargin = DialogWideInsideMargin,
+    ) {
         DialogShell(
             title = title,
             actions = {
@@ -368,8 +397,8 @@ internal fun SettingsNumberDialog(
             if (summary != null) {
                 Text(
                     text = summary,
-                    color = scheme.onSurfaceVariant,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                    color = scheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -378,7 +407,7 @@ internal fun SettingsNumberDialog(
                 Text(
                     text = "请输入 ${range.first}–${range.last} 之间的整数",
                     color = scheme.error,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -396,12 +425,11 @@ internal fun SettingsEntry(
     icon: Painter? = null,
     plate: Color? = null,
 ) {
-    SettingsRow(
+    ArrowPreference(
         title = title,
         summary = splitAwareSummary(summary ?: valueText),
         startAction = plateStartAction(icon, plate),
         onClick = onClick,
-        trailing = { Text(valueText, color = MaterialTheme.colorScheme.onSurfaceVariant) },
     )
 }
 
@@ -412,10 +440,11 @@ internal fun SettingsReadOnly(
     valueText: String,
     swatch: Color? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    SettingsRow(
+    val scheme = MiuixTheme.colorScheme
+    BasicComponent(
         title = title,
         summary = valueText,
+        titleColor = BasicComponentDefaults.titleColor(color = scheme.onBackground),
         summaryColor = hintColors(warn = false),
         startAction = swatch?.let {
             {
@@ -445,13 +474,13 @@ internal fun SettingsTextField(
     plate: Color? = null,
 ) {
     SettingsTextDraft(value, onValueChange) { shown, onEdit ->
-        SettingsRow(
+        BasicComponent(
             title = title,
             summary = splitAwareSummary(summary),
             summaryColor = hintColors(warn = false),
             startAction = plateStartAction(icon, plate),
-            innerPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            bottom = {
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            bottomAction = {
                 ZhiTextField(
                     value = shown,
                     onValueChange = onEdit,
@@ -511,83 +540,21 @@ private fun plateStartAction(icon: Painter?, plate: Color?): (@Composable () -> 
     return { SettingsIconPlate(icon = icon, color = plate) }
 }
 
-/** 说明文字的颜色。 */
+/** 说明文字的颜色：[warn] 为真时用琥珀色，其余走 Miuix 的次级色。 */
 @Composable
-private fun hintColors(warn: Boolean) = if (warn) ZhiColors.amber() else MaterialTheme.colorScheme.onSurfaceVariant
+private fun hintColors(warn: Boolean) = BasicComponentDefaults.summaryColor(
+    color = if (warn) ZhiColors.amber() else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+)
 
 /** 供外观页脚注使用的纯说明文本（不属于任何设置行）。 */
 @Composable
 internal fun SettingsFootnote(text: String, modifier: Modifier = Modifier) {
-    SettingsRow(
+    BasicComponent(
         modifier = modifier,
         title = "",
         summary = text,
         summaryColor = hintColors(warn = false),
         startAction = null,
-        innerPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     )
-}
-
-@Composable
-private fun SettingsSelectRow(
-    title: String,
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    summary: String?,
-    warn: Boolean = false,
-    icon: Painter? = null,
-    plate: Color? = null,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        SettingsRow(
-            title = title,
-            summary = splitAwareSummary(summary),
-            summaryColor = hintColors(warn),
-            startAction = plateStartAction(icon, plate),
-            onClick = { expanded = true },
-            trailing = { Text(options.getOrNull(selectedIndex).orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 260.dp)) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = { expanded = false; onSelect(index) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(
-    title: String,
-    summary: String? = null,
-    modifier: Modifier = Modifier,
-    startAction: (@Composable () -> Unit)? = null,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
-    bottom: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-    innerPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-    summaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-) {
-    Column(
-        modifier = modifier.fillMaxWidth().then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-        ).padding(innerPadding),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            startAction?.invoke()
-            if (startAction != null) Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.bodyLarge)
-                if (!summary.isNullOrEmpty()) {
-                    Text(summary, style = MaterialTheme.typography.bodySmall, color = summaryColor)
-                }
-            }
-            trailing?.invoke(this)
-        }
-        bottom?.let { Box(Modifier.fillMaxWidth().padding(top = 12.dp)) { it() } }
-    }
 }

@@ -17,15 +17,23 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.model.WorkspaceTab
 import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.theme.LocalThemeSettings
+import com.zhizhu.zhicode.compose.theme.ZhiColors
+import com.zhizhu.zhicode.compose.theme.ZhiGlass
 import com.zhizhu.zhicode.compose.ui.debug.ZhiFrameTrace
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TooltipBox
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 限制顶栏品牌显示宽度并在超长时横向连续滚动。 */
 internal fun Modifier.brandSignatureMarquee(): Modifier = this
@@ -66,13 +74,35 @@ fun ZhiTopBar(
     selectedTab: WorkspaceTab = state.tab,
     pagerPage: Int? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     val brandTitle = LocalThemeSettings.current.resolvedTopBrand
 
     ZhiFrameTrace.countRecompose("TopBar")
-    val containerColor = scheme.surfaceContainer
+    val blurActive = glass.supported
+    val containerColor = if (blurActive) Color.Transparent else scheme.surfaceContainer
     Box(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (blurActive) {
+                Modifier.textureBlur(
+                    backdrop = glass.backdrop!!,
+                    shape = RectangleShape,
+                    blurRadius = ZhiGlass.FloatingBlur,
+                    colors = BlurDefaults.blurColors(
+                        blendColors = listOf(
+                            BlendColorEntry(
+                                color = if (ZhiColors.isDark()) {
+                                    scheme.surface.copy(alpha = ZhiGlass.TopBarAlpha)
+                                } else {
+                                    Color.White.copy(alpha = 0.78f)
+                                },
+                            ),
+                        ),
+                    ),
+                )
+            } else {
+                Modifier
+            },
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -99,14 +129,18 @@ fun ZhiTopBar(
                         modifier = Modifier.align(Alignment.Center),
                         alignment = Alignment.CenterHorizontally,
                     )
-                    ZhiIconButton(
-                        compact = 34.dp,
-                        icon = ZhiIcons.settings,
-                        description = "打开设置",
-                        onClick = onSettings,
-                        tint = scheme.onSurface,
+                    TooltipBox(
+                        text = "打开设置",
                         modifier = Modifier.align(Alignment.CenterEnd),
-                    )
+                    ) {
+                        ZhiIconButton(
+                            compact = 34.dp,
+                            icon = ZhiIcons.settings,
+                            description = "打开设置",
+                            onClick = onSettings,
+                            tint = scheme.onSurface,
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -116,26 +150,28 @@ fun ZhiTopBar(
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = if (state.composerBusy) "工作中 · ${state.modelLabel}" else state.modelLabel,
-                            color = if (state.composerBusy) scheme.primary else scheme.onSurfaceVariant,
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                            color = if (state.composerBusy) scheme.primary else scheme.onSurfaceVariantSummary,
+                            fontSize = MiuixTheme.textStyles.body2.fontSize,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                         )
                         Text(
                             text = state.deviceStatus,
-                            color = scheme.onSurfaceVariant,
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                            color = scheme.onSurfaceVariantSummary,
+                            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                             maxLines = 1,
                             modifier = Modifier.padding(start = 8.dp),
                         )
-                        ZhiIconButton(
-                            compact = 34.dp,
-                            icon = ZhiIcons.settings,
-                            description = "打开设置",
-                            onClick = onSettings,
-                            tint = scheme.onSurface,
-                        )
+                        TooltipBox(text = "打开设置") {
+                            ZhiIconButton(
+                                compact = 34.dp,
+                                icon = ZhiIcons.settings,
+                                description = "打开设置",
+                                onClick = onSettings,
+                                tint = scheme.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -147,7 +183,7 @@ fun ZhiTopBar(
                     pagerPage = pagerPage,
                 )
             }
-            if (state.composerBusy) ZhiIndeterminateBar() else ZhiHorizontalDivider(color = scheme.outlineVariant)
+            if (state.composerBusy) ZhiIndeterminateBar() else ZhiHorizontalDivider(color = scheme.dividerLine)
         }
     }
 }
@@ -159,12 +195,12 @@ private fun WorkspaceTitle(
     modifier: Modifier = Modifier,
     alignment: Alignment.Horizontal = Alignment.Start,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MiuixTheme.colorScheme
     Column(modifier = modifier, horizontalAlignment = alignment) {
         Text(
             text = brand,
             color = scheme.onSurface,
-            fontSize = MaterialTheme.typography.titleMedium.fontSize,
+            fontSize = MiuixTheme.textStyles.title3.fontSize,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
@@ -173,8 +209,8 @@ private fun WorkspaceTitle(
         if (!sessionTitle.isNullOrBlank()) {
             Text(
                 text = sessionTitle,
-                color = scheme.onSurfaceVariant,
-                fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                color = scheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.brandSignatureMarquee(),

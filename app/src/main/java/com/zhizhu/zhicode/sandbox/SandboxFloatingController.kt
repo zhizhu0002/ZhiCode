@@ -62,8 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.theme.ZhiAppTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object SandboxFloatingController {
 
@@ -81,8 +81,8 @@ object SandboxFloatingController {
     /** 边缘留白。贴到 0 会让圆角压在屏幕弧边上，看着像被裁掉了。 */
     private const val EDGE_DP = 8
 
-    /** 展开 / 收起动画的曲线。 */
-    private val FloatingEasing = androidx.compose.animation.core.FastOutSlowInEasing
+    /** 展开 / 收起动画的时长与曲线（与 Miuix 弹层同一档：220ms 进入、140ms 退出）。 */
+    private val MiuixEasing = androidx.compose.animation.core.FastOutSlowInEasing
 
     /** 展开时长 / 收起时长。收起快一点：用户点了"收起"是想马上让开视线。 */
     private const val ENTER_MS = 220
@@ -300,7 +300,7 @@ object SandboxFloatingController {
     @Composable
     private fun FloatingBar(pkg: String) {
         val context = androidx.compose.ui.platform.LocalContext.current
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MiuixTheme.colorScheme
         var expanded by remember { mutableStateOf(false) }
         var logText by remember { mutableStateOf<String?>(null) }
         var size by remember { mutableStateOf(IntSize.Zero) }
@@ -326,7 +326,7 @@ object SandboxFloatingController {
         val targetWidth = if (expanded) EXPANDED_WIDTH else COLLAPSED_WIDTH
         val animatedWidth by animateDpAsState(
             targetValue = targetWidth,
-            animationSpec = tween(durationMillis = if (expanded) ENTER_MS else EXIT_MS, easing = FloatingEasing),
+            animationSpec = tween(durationMillis = if (expanded) ENTER_MS else EXIT_MS, easing = MiuixEasing),
             label = "sandbox-bar-width",
         )
 
@@ -370,13 +370,13 @@ object SandboxFloatingController {
                         targetValue = if (expanded) 90f else 0f,
                         animationSpec = tween(
                             durationMillis = if (expanded) ENTER_MS else EXIT_MS,
-                            easing = FloatingEasing,
+                            easing = MiuixEasing,
                         ),
                         label = "sandbox-bar-glyph",
                     )
                     Text(
                         text = if (expanded) "×" else "IQ",
-                        color = scheme.onSurface,
+                        color = scheme.onSurfaceContainerHigh,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.graphicsLayer { rotationZ = glyphRotation },
@@ -386,14 +386,14 @@ object SandboxFloatingController {
                 // 展开/收起都走动画：宽度由上面的 animateDpAsState 负责
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = fadeIn(tween(ENTER_MS, easing = FloatingEasing)) +
+                    enter = fadeIn(tween(ENTER_MS, easing = MiuixEasing)) +
                         expandHorizontally(
-                            tween(ENTER_MS, easing = FloatingEasing),
+                            tween(ENTER_MS, easing = MiuixEasing),
                             expandFrom = Alignment.Start,
                         ),
-                    exit = fadeOut(tween(EXIT_MS, easing = FloatingEasing)) +
+                    exit = fadeOut(tween(EXIT_MS, easing = MiuixEasing)) +
                         shrinkHorizontally(
-                            tween(EXIT_MS, easing = FloatingEasing),
+                            tween(EXIT_MS, easing = MiuixEasing),
                             shrinkTowards = Alignment.Start,
                         ),
                 ) {
@@ -415,10 +415,10 @@ object SandboxFloatingController {
             // ── 日志面板（就地展开，不另起窗口）────────────────────
             AnimatedVisibility(
                 visible = logText != null,
-                enter = expandVertically(tween(ENTER_MS, easing = FloatingEasing), expandFrom = Alignment.Top) +
-                    fadeIn(tween(ENTER_MS, easing = FloatingEasing)),
-                exit = shrinkVertically(tween(EXIT_MS, easing = FloatingEasing), shrinkTowards = Alignment.Top) +
-                    fadeOut(tween(EXIT_MS, easing = FloatingEasing)),
+                enter = expandVertically(tween(ENTER_MS, easing = MiuixEasing), expandFrom = Alignment.Top) +
+                    fadeIn(tween(ENTER_MS, easing = MiuixEasing)),
+                exit = shrinkVertically(tween(EXIT_MS, easing = MiuixEasing), shrinkTowards = Alignment.Top) +
+                    fadeOut(tween(EXIT_MS, easing = MiuixEasing)),
             ) {
                 Box(
                     modifier = Modifier
@@ -432,7 +432,7 @@ object SandboxFloatingController {
                     SelectionContainer {
                         Text(
                             text = logText.orEmpty(),
-                            color = scheme.onSurface,
+                            color = scheme.onSurfaceContainer,
                             fontSize = 9.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.padding(8.dp),
@@ -460,11 +460,11 @@ object SandboxFloatingController {
         danger: Boolean = false,
         onClick: () -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MiuixTheme.colorScheme
         val color = when {
             danger -> scheme.error
             primary -> scheme.primary
-            else -> scheme.onSurface
+            else -> scheme.onSurfaceContainerHigh
         }
         Box(
             modifier = Modifier

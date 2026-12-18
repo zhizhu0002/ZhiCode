@@ -14,7 +14,7 @@ class ImeMotionTest {
 
     @Test
     fun fixedBottomBarIsReservedByBothScaffolds() {
-        for (page in listOf("m3e/M3eWorkspacePage.kt")) {
+        for (page in listOf("m3e/M3eWorkspacePage.kt", "miuix/WorkspacePage.kt")) {
             val source = File(uiRoot, "ui/skin/$page").readText()
             assertFalse(page, source.contains(".padding(bottom = bottomInset)"))
             assertTrue(page, source.contains("LocalBottomBarInset provides bottomInset"))
@@ -22,8 +22,11 @@ class ImeMotionTest {
         }
         for (consumer in listOf(
             "m3e/M3eChatContent.kt",
+            "miuix/ChatPage.kt",
             "m3e/M3eFilesPage.kt",
+            "miuix/FilesPage.kt",
             "m3e/M3eWorkspaceContentPages.kt",
+            "miuix/TerminalPage.kt",
         )) {
             val source = File(uiRoot, "ui/skin/$consumer").readText()
             assertTrue(consumer, source.contains("LocalBottomBarInset"))
@@ -60,9 +63,11 @@ class ImeMotionTest {
     @Test
     fun contextDialogTrigger_hidesKeyboardAndResyncsOnWindowFocusReturn() {
         val m3eComposer = File(uiRoot, "ui/skin/m3e/M3eComposer.kt").readText()
+        val miuixComposer = File(uiRoot, "ui/skin/miuix/composer/Composer.kt").readText()
         val mainActivity = File(uiRoot, "MainActivity.kt").readText()
 
         assertTrue("M3eComposer 需等待键盘收起后再展示上下文弹窗", m3eComposer.contains("rememberDialogOpenAfterIme("))
+        assertTrue("Composer 需等待键盘收起后再展示上下文弹窗", miuixComposer.contains("rememberDialogOpenAfterIme("))
         assertTrue("MainActivity 需在窗口重新获焦时同步 IME insets", mainActivity.contains("onWindowFocusChanged"))
     }
 }

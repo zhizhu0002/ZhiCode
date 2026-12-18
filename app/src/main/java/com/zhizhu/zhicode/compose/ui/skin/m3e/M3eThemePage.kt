@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,9 +62,12 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.settings.ThemeAssetError
 import com.zhizhu.zhicode.compose.ui.settings.rememberAppFontActions
+import com.zhizhu.zhicode.compose.ui.skin.miuix.ThemePreviewPhone
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import kotlin.math.roundToInt
 
-/** M3E 主题设置页，共享 ThemeSettings，可在三种页面组间切换。 */
+/** M3E 主题设置页，共享 ThemeSettings。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun M3eThemePage(
@@ -96,16 +98,18 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     onChange: ((ThemeSettings) -> ThemeSettings) -> Unit,
     forOobe: Boolean = false,
 ) {
+    val showSettingsStyle = !LegacyVisualPolicy.usesReducedVisuals()
+    if (forOobe && showSettingsStyle) settingsStyleItem(theme, onChange)
     item(key = "preview") {
         Spacer(Modifier.height(16.dp))
-        M3eThemePreviewPhone(
+        ThemePreviewPhone(
             theme = theme,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
         Spacer(Modifier.height(20.dp))
     }
 
-    if (!forOobe) settingsStyleItem(theme, onChange)
+    if (!forOobe && showSettingsStyle) settingsStyleItem(theme, onChange)
 
     item(key = "mode") {
         M3eSectionHeader("明暗外观")
@@ -129,7 +133,7 @@ internal fun LazyListScope.m3eThemeSettingsItems(
     item(key = "color") {
         M3eSectionHeader("颜色")
         M3eSegmentedColumn {
-            val count = 2
+            val count = if (theme.dynamicColor) 4 else 2
             M3eSwitchRow(
                 index = 0,
                 count = count,
@@ -148,6 +152,36 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                     onChange { it.copy(presetId = preset.id, customSeedArgb = null) }
                 },
             )
+            if (theme.dynamicColor) {
+                val paletteStyles = ThemePaletteStyle.entries
+                M3eChoiceRow(
+                    index = 2,
+                    count = count,
+                    title = "调色板风格",
+                    options = paletteStyles.map { it.name },
+                    selectedIndex = paletteStyles.indexOfFirst { it.name == theme.paletteStyle }.coerceAtLeast(0),
+                    onSelect = { index ->
+                        paletteStyles.getOrNull(index)?.let { style ->
+                            onChange { it.copy(paletteStyle = style.name) }
+                        }
+                    },
+                    icon = ZhiIcons.tune,
+                )
+                val specs = ThemeColorSpec.entries
+                M3eChoiceRow(
+                    index = 3,
+                    count = count,
+                    title = "颜色规范",
+                    options = specs.map { it.name },
+                    selectedIndex = specs.indexOfFirst { it.name == theme.colorSpec }.coerceAtLeast(0),
+                    onSelect = { index ->
+                        specs.getOrNull(index)?.let { spec ->
+                            onChange { it.copy(colorSpec = spec.name) }
+                        }
+                    },
+                    icon = ZhiIcons.theme,
+                )
+            }
         }
     }
 
@@ -216,10 +250,22 @@ internal fun LazyListScope.m3eThemeSettingsItems(
 
     item(key = "effects") {
         M3eSectionHeader("效果与缩放")
+        val shaderSupported = LegacyVisualPolicy.shaderEffectsEnabled()
         M3eSegmentedColumn {
             M3eSwitchRow(
                 index = 0,
-                count = 2,
+                count = 3,
+                title = "顶部与底部模糊",
+                summary = if (shaderSupported) "为导航栏与悬浮层启用背景模糊" else "Android 版本过低，不支持模糊效果（需 Android 13 及以上）",
+                warn = !shaderSupported,
+                checked = shaderSupported && theme.blurEnabled,
+                onCheckedChange = { on -> onChange { it.copy(blurEnabled = on) } },
+                enabled = shaderSupported,
+                icon = ZhiIcons.layers,
+            )
+            M3eSwitchRow(
+                index = 1,
+                count = 3,
                 title = "忽略刘海屏",
                 summary = "横竖屏都不为挖孔让出安全区，内容铺到刘海下方",
                 checked = theme.ignoreDisplayCutout,
@@ -227,8 +273,8 @@ internal fun LazyListScope.m3eThemeSettingsItems(
                 icon = ZhiIcons.runtime,
             )
             M3eSliderRow(
-                index = 1,
-                count = 2,
+                index = 2,
+                count = 3,
                 title = "页面缩放",
                 summary = "调整全局界面密度，不影响系统字体设置",
                 value = theme.uiScale,
@@ -393,69 +439,5 @@ private fun M3ePresetPaletteCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun M3eThemePreviewPhone(theme: ThemeSettings, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val pages = listOf("对话", "终端", "文件")
-
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pages.forEachIndexed { index, label ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().aspectRatio(0.48f),
-                        shape = RoundedCornerShape(20.dp),
-                        color = scheme.background,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
-                    ) {
-                        Column(Modifier.padding(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = theme.resolvedTopBrand,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Box(Modifier.size(6.dp).clip(CircleShape).background(scheme.primary))
-                            }
-                            if (theme.tabBarPositionValue == TabBarPosition.TOP) {
-                                Text(pages.joinToString("   "), style = MaterialTheme.typography.labelSmall)
-                            }
-                            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
-                                when (index) {
-                                    0 -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Box(Modifier.fillMaxWidth(0.7f).height(14.dp).align(Alignment.End).clip(CircleShape).background(scheme.primaryContainer))
-                                        Box(Modifier.fillMaxWidth(0.92f).height(24.dp).clip(RoundedCornerShape(8.dp)).background(scheme.surfaceContainer))
-                                    }
-                                    1 -> Column(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(scheme.surfaceContainerHighest).padding(4.dp)) {
-                                        Text("$ cd project", style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                                        Text("› build ok", style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                                    }
-                                    else -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        listOf("src", "build", "README").forEach { item ->
-                                            Text("▰  $item", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                        }
-                                    }
-                                }
-                            }
-                            if (theme.tabBarPositionValue == TabBarPosition.BOTTOM) {
-                                Text(pages.joinToString("   "), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                    Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-        }
-        Text(theme.preset.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
-        Text(
-            "${if (theme.dynamicColor) "系统动态色" else "预设色"} · " +
-                if (theme.tabBarPositionValue == TabBarPosition.BOTTOM) "底部导航" else "顶部标签",
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }

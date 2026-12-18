@@ -22,7 +22,7 @@ import com.zhizhu.zhicode.compose.model.WorkspaceUiState
 import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
 internal fun LandscapeChatWelcome(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {

@@ -109,7 +109,7 @@ fun M3eSettingsPage(
                         index = idx++,
                         count = generalCount,
                         title = "主题设置",
-                        valueText = "界面体系 · ${draft.themeMode.label} · 预设色 / 模糊 / 缩放",
+                        valueText = "${draft.themeMode.label} · 预设色 / 模糊 / 缩放",
                         icon = ZhiIcons.theme,
                         onClick = { onNavigate("theme") },
                     )

@@ -77,7 +77,7 @@
 
 ---
 
-## 平板三栏与主题布局
+## 平板三栏与双套界面体系
 
 ### 平板宽屏：导航、对话与文件/终端三栏同屏
 
@@ -85,13 +85,13 @@
 
 在横屏与平板宽度下，左侧导航可收起为图标栏，中间专注与 Agent 对话，右侧可随时展开项目文件或 Ubuntu 终端，打造贴近桌面 IDE 的移动端编码体验。
 
-### 横屏双栏设置与 Material 3 Expressive
+### 横屏双栏设置与多套主题风格
 
 <img src="docs/readme/themes-adaptive.png" alt="ZhiCode 横屏双栏设置与 Material 3 Expressive 浅色主题定制" width="100%">
 
 - **统一界面体系**：采用 **Material 3 Expressive** 组件、动效与动态颜色。
 - **双设置版式 & 精细排版**：设置页可选「分组卡片」或「iOS 风格」紧凑列表；聊天正文支持导入自定义 `ttf/otf/ttc` 字体、字号比例、LaTeX 公式渲染及代码块折叠控制。
-- **跨版本视觉自适应**：支持跟随系统深浅色、Monet 动态取色、多款强调色与按需「忽略刘海屏」；Android 7.0–10 自动启用精简动效。
+- **跨版本视觉自适应**：支持跟随系统深浅色、Monet 动态取色、多款强调色与按需「忽略刘海屏」；Android 7.0–10 自动启用精简动效，流光与高级模糊适配 Android 13+。
 
 ---
 
@@ -157,7 +157,7 @@ ZhiCode 自有代码采用 [Apache-2.0 许可](LICENSE)。分发时请随附 [LI
 - **IQ Code**：ZhiCode 的上游项目，早期 Agent 引擎、协议、工具与沙箱宿主由此发展而来。[上游仓库](https://github.com/iqisge-gif/IQ-Code-Android) · [MIT 许可](THIRD-PARTY-LICENSES/IQ-Code-MIT.txt)
 - **Termux、PRoot、Ubuntu、Node.js、Pi、`talloc` 与 `libandroid-shmem`**：提供终端、Linux 用户空间、共享内存兼容与 Agent 运行时。[来源及许可](NOTICE)
 - **BlackBox、Dobby 与 Shizuku**：提供 Android 虚拟化、底层调试与系统 shell 接入能力。[BlackBox](https://github.com/ALEX5402/NewBlackbox) · [Dobby](https://github.com/jmpews/Dobby) · [Shizuku](https://github.com/RikkaApps/Shizuku)
-- **Sora Editor、TextMate 与 Material Symbols**：提供代码编辑器、语法资源与图标。[Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate 资源署名](app/src/main/assets/sora/textmate/NOTICE.md) · [完整致谢](NOTICE)
+- **Miuix、Sora Editor、TextMate 与 Material Symbols**：提供界面组件、编辑器、语法资源与图标。[Miuix](https://github.com/compose-miuix-ui/miuix) · [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate 资源署名](app/src/main/assets/sora/textmate/NOTICE.md) · [完整致谢](NOTICE)
 - **GitHub Actions Setup Node.js**：为 CI 中的 Pi 会话回归测试提供 Node.js。[源码及 MIT 许可](https://github.com/actions/setup-node)
 - **WorkBuddy Hub Android**：提供 WorkBuddy OAuth 登录、模型目录解析、积分与签到及本地转发协议实现。[源码](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT 许可](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
 - **@magpie-community/opencode-trae-auth**：提供 Trae CN / Global 浏览器 OAuth 登录、设备绑定刷新、额度签到及协议转换参考。[源码](https://github.com/magpie-community/plugins/tree/main/packages/trae) · [MIT 许可](THIRD-PARTY-LICENSES/opencode-trae-auth-MIT.txt)
