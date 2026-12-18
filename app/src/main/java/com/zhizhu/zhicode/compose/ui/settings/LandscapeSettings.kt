@@ -37,9 +37,9 @@ import com.zhizhu.zhicode.compose.ui.SettingsKey
 import com.zhizhu.zhicode.compose.ui.ZhiVerticalDivider
 import com.zhizhu.zhicode.compose.ui.buildAppBackStack
 import com.zhizhu.zhicode.compose.ui.core.LocalSkinTokens
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.nav.core.NavKey
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.navigation3.runtime.NavKey
 
 /** 当前打开的设置子页，深层优先（许可/隐私先于「关于」）。 */
 internal fun currentSettingsSubPage(state: WorkspaceUiState): NavKey? = when {
@@ -137,7 +137,7 @@ internal fun LandscapeSettingsScaffold(
         // 右栏铺不透明底色并裁切，避免转场时下层页面盖住左栏。
         Box(
             Modifier.weight(1f).fillMaxHeight()
-                .background(MiuixTheme.colorScheme.surface)
+                .background(MaterialTheme.colorScheme.surface)
                 .clipToBounds(),
         ) {
             CompositionLocalProvider(LocalSplitPaneSettings provides true) { content() }

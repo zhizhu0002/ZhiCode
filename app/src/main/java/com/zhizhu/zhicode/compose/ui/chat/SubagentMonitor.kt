@@ -51,8 +51,6 @@ import com.zhizhu.zhicode.compose.ui.ZhiIcons
 import com.zhizhu.zhicode.compose.ui.ZhiMotion
 import com.zhizhu.zhicode.compose.ui.effects.ZhiSquircle
 import com.zhizhu.zhicode.compose.ui.floatingHorizontalInset
-import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val SubagentMonitorInset = 54.dp
 
@@ -68,15 +66,13 @@ internal fun SubagentMonitor(
     if (live.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     BackHandler(enabled = expanded) { expanded = false }
-    val expressive = LocalZhiPageSet.current.isM3e
     val material = MaterialTheme.colorScheme
-    val miuix = MiuixTheme.colorScheme
-    val surface = if (expressive) material.surfaceContainerHigh else miuix.surfaceContainerHigh
-    val ink = if (expressive) material.onSurface else miuix.onSurface
-    val muted = if (expressive) material.onSurfaceVariant else miuix.onSurfaceVariantSummary
-    val accent = if (expressive) material.primary else miuix.primary
-    val body = if (expressive) MaterialTheme.typography.bodyMedium else MiuixTheme.textStyles.body2
-    val small = if (expressive) MaterialTheme.typography.bodySmall else MiuixTheme.textStyles.footnote1
+    val surface = material.surfaceContainerHigh
+    val ink = material.onSurface
+    val muted = material.onSurfaceVariant
+    val accent = material.primary
+    val body = MaterialTheme.typography.bodyMedium
+    val small = MaterialTheme.typography.bodySmall
     val border = if (glass.supported) glass.edgeHighlight() else muted.copy(alpha = 0.24f)
     val shape = ZhiSquircle(ZhiRadius.floating)
     val running = live.count { it.status == "running" }

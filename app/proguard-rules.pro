@@ -2,7 +2,7 @@
 #
 # 原则：这里**只写开 R8 之后真的会坏的东西**。
 #
-# Compose / AndroidX / MiuiX 不需要在这里重复声明，它们要么自带 consumer 规则，
+# Compose / AndroidX 不需要在这里重复声明，它们要么自带 consumer 规则，
 # 要么本来就不靠反射。往这里堆"以防万一"的 -keep 只会让 R8 白干。
 #
 # 判断方法：构建后翻 app/build/outputs/mapping/release/mapping.txt，看某个类

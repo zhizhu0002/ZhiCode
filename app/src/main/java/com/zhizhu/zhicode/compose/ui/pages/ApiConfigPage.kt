@@ -255,7 +255,6 @@ internal fun ApiConfigPage(
     SettingsPageStack(
         path = path,
         onBack = handleBack,
-        canSwipeBack = !isFormDirty,
     ) { key ->
         when (key.id) {
             "api.list" -> ProviderSubPage(

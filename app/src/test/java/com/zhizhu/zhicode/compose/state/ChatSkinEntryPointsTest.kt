@@ -10,7 +10,7 @@ class ChatSkinEntryPointsTest {
         .first { it.isDirectory }
 
     @Test
-    fun bothSkinsUseTheSameComposerAndHistoryActions() {
+    fun expressiveChatUsesSharedComposerAndHistoryActions() {
         val callbacks = listOf(
             "onSend = { viewModel.sendFromComposerText(textState) }",
             "onSendWithoutReply = { viewModel.sendWithoutReplyFromComposerText(textState) }",
@@ -20,15 +20,11 @@ class ChatSkinEntryPointsTest {
             "onSendQueuedNow = viewModel::sendQueuedNow",
             "onMessageActions = viewModel::showMessageActions",
         )
-        for (page in listOf("skin/miuix/ChatPage.kt", "skin/m3e/M3eChatContent.kt")) {
-            assertUses(page, callbacks)
-        }
+        assertUses("skin/m3e/M3eChatContent.kt", callbacks)
         for (sidebar in listOf("WorkspaceLayouts.kt", "skin/m3e/M3eSidebar.kt")) {
             assertUses(sidebar, listOf("onOpenSession = viewModel::openSession", "onNewSessionInWorkspace = viewModel::newSessionInWorkspace"))
         }
-        for (composer in listOf("skin/miuix/composer/Composer.kt", "skin/m3e/M3eComposer.kt")) {
-            assertUses(composer, listOf("val sendBlock = state.sessionSendBlockReason", "val canSend = hasSendText && sendBlock == null"))
-        }
+        assertUses("skin/m3e/M3eComposer.kt", listOf("val sendBlock = state.sessionSendBlockReason", "val canSend = hasSendText && sendBlock == null"))
     }
 
     private fun assertUses(path: String, callbacks: List<String>) {

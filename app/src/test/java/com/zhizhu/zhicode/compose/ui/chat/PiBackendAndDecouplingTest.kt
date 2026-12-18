@@ -13,20 +13,15 @@ class PiBackendAndDecouplingTest {
     ).first { it.isDirectory }
 
     @Test
-    fun `m3e chat content does not depend on miuix chat package and hosts inline docks`() {
+    fun `m3e chat content hosts inline docks`() {
         val m3e = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/skin/m3e/M3eChatContent.kt").readText()
-        assertFalse(m3e.contains("skin.miuix.chat"))
         assertTrue(m3e.contains("ConversationList("))
         assertTrue(m3e.contains("PlanApprovalDock("))
         assertTrue(m3e.contains("QuestionDock("))
 
-        val miuix = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/skin/miuix/ChatPage.kt").readText()
-        assertTrue(miuix.contains("PlanApprovalDock("))
-        assertTrue(miuix.contains("QuestionDock("))
-
-        val overlayHost = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/OverlayHost.kt").readText()
-        assertFalse(overlayHost.contains("PlanApprovalOverlay("))
-        assertTrue(overlayHost.contains("isInlineDock"))
+        val m3eOverlays = File(rootDir(), "java/com/zhizhu/zhicode/compose/ui/skin/m3e/M3eOverlays.kt").readText()
+        assertFalse(m3eOverlays.contains("PlanApprovalOverlay("))
+        assertTrue(m3eOverlays.contains("isInlineDock"))
     }
 
     @Test

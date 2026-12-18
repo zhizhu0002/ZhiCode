@@ -63,7 +63,7 @@ Open any local repository, let Pi Agent inspect code, edit files, and review dif
 | **Extensions &amp; Search** | Built-in **Pi npm plugin market** (`keywords:pi-package`) · **MCP** server manager · Project/User **Skills** · Role cards &amp; `AGENTS.md` injection · Web search providers (Tavily, Exa, Brave, Perplexity, SearXNG) |
 | **Local Dev Environment** | PRoot **Ubuntu 24.04 LTS** + **Node.js** + **Pi CLI** · Termux terminal view · Sora TextMate editor · SAF document integration (`ZhiDocumentsProvider`) |
 | **Virtualization &amp; Debug** | Embedded **BlackBox** runtime to launch &amp; screenshot APKs without installation · **Hide Root** &amp; floating log overlay · Process/module/SO base inspection &amp; memory R/W · **Frida Gadget** bridge · Optional **Shizuku (UID 2000)** &amp; Root shell |
-| **Security &amp; Theming** | API keys encrypted via **Android Keystore (AES-GCM)** · Dual native UI skins (**Material 3 Expressive** &amp; **Miuix**) · Grouped card / iOS-compact settings · Monet dynamic colors &amp; custom fonts |
+| **Security &amp; Theming** | API keys encrypted via **Android Keystore (AES-GCM)** · Native **Material 3 Expressive** UI · Grouped card / iOS-compact settings · Monet dynamic colors &amp; custom fonts |
 
 ---
 
@@ -77,7 +77,7 @@ Open any local repository, let Pi Agent inspect code, edit files, and review dif
 
 ---
 
-## Tablet Workspace & Dual UI Skins
+## Tablet Workspace & Theme Layout
 
 ### Wide Three-Pane IDE on Tablets
 
@@ -85,13 +85,13 @@ Open any local repository, let Pi Agent inspect code, edit files, and review dif
 
 On tablets and wide landscape displays, ZhiCode adapts into a three-pane workspace: a collapsible navigation rail on the left, live agent conversation in the center, and project files or the Ubuntu terminal docked on the right.
 
-### Dual-Pane Landscape Settings & Theme Studio
+### Dual-Pane Landscape Settings & Material 3 Expressive
 
 <img src="docs/readme/themes-adaptive.png" alt="ZhiCode dual-pane landscape settings and Material 3 Expressive Light theme settings" width="100%">
 
-- **Two Native UI Systems**: Switch seamlessly between **Material 3 Expressive** (spring motion &amp; segmented rounded cards) and **Miuix** (HyperOS-style components &amp; real-time blur).
+- **Unified UI System**: Material 3 Expressive components, motion, and dynamic colors.
 - **Two Settings Layouts &amp; Typography**: Choose classic grouped cards or an iOS-style compact list; customize chat `ttf/otf/ttc` fonts, text scale, LaTeX math rendering, and code block wrapping.
-- **Cross-Version Polish**: Supports System/Light/Dark themes, Monet dynamic palettes, accent presets, cutout override, simplified animations on Android 7.0–10, and shader glow/blur on Android 13+.
+- **Cross-Version Polish**: Supports System/Light/Dark themes, Monet dynamic palettes, accent presets, cutout override, and simplified animations on Android 7.0–10.
 
 ---
 
@@ -110,7 +110,7 @@ Requires **Android 7.0 (API 24)** or newer (`arm64-v8a` only):
 ### 2. First-Run Setup
 
 1. **Permissions &amp; Linux Runtime**: Grant required permissions and pick a mirror (Tsinghua TUNA, USTC, or GitHub Releases) to deploy Ubuntu 24.04, Node.js, and Pi. Enable Shizuku or Root only if needed.
-2. **UI Skin &amp; Model Provider**: Choose **MD3 Expressive** or **Miuix**, then sign in with a subscription account, pick a preset, or configure a custom Base URL and model ID.
+2. **Appearance &amp; Model Provider**: Choose a light, dark, or system theme and adjust the accent color as needed, then sign in with a subscription account, pick a preset, or configure a custom Base URL and model ID.
 3. **Open a Workspace**: Accept the User Agreement &amp; Privacy Policy, add a project directory from the sidebar, and try a safe read-only prompt:
 
 ```text
@@ -137,7 +137,7 @@ cd ZhiCode
 
 | Path | Responsibility |
 | --- | --- |
-| [`app/`](app) | Kotlin / Jetpack Compose UI (MD3E &amp; Miuix), Java Agent engine, Pi integration, model protocols, Termux terminal &amp; sandbox host |
+| [`app/`](app) | Kotlin / Jetpack Compose and Material 3 Expressive UI, Java Agent engine, Pi integration, model protocols, Termux terminal &amp; sandbox host |
 | [`Bcore/`](Bcore) | Android virtualization runtime based on BlackBox |
 | [`black-reflection/`](black-reflection) &amp; [`compiler/`](compiler) | Reflection library and compile-time annotation processor for Bcore |
 
@@ -157,7 +157,7 @@ ZhiCode's own source code is licensed under [Apache-2.0](LICENSE). Redistributio
 - **IQ Code**: Upstream project from which early Agent engine, protocols, tools, and sandbox host evolved. [Repository](https://github.com/iqisge-gif/IQ-Code-Android) · [MIT License](THIRD-PARTY-LICENSES/IQ-Code-MIT.txt)
 - **Termux, PRoot, Ubuntu, Node.js, Pi, `talloc`, and `libandroid-shmem`**: Terminal emulation, Linux userland, shared-memory compatibility, and Agent runtime. [Sources &amp; Licenses](NOTICE)
 - **BlackBox, Dobby &amp; Shizuku**: Android virtualization, low-level hooking, and system shell access. [BlackBox](https://github.com/ALEX5402/NewBlackbox) · [Dobby](https://github.com/jmpews/Dobby) · [Shizuku](https://github.com/RikkaApps/Shizuku)
-- **Miuix, Sora Editor, TextMate &amp; Material Symbols**: UI components, code editor, syntax grammars, and icons. [Miuix](https://github.com/compose-miuix-ui/miuix) · [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate Attribution](app/src/main/assets/sora/textmate/NOTICE.md) · [Full NOTICE](NOTICE)
+- **Sora Editor, TextMate &amp; Material Symbols**: Code editor, syntax grammars, and icons. [Sora Editor](https://github.com/Rosemoe/sora-editor) · [TextMate Attribution](app/src/main/assets/sora/textmate/NOTICE.md) · [Full NOTICE](NOTICE)
 - **GitHub Actions Setup Node.js**: Provides Node.js for Pi session regression tests in CI. [Source &amp; MIT License](https://github.com/actions/setup-node)
 - **WorkBuddy Hub Android**: Reference for WorkBuddy OAuth login, model catalog parsing, credits/check-in, and local relay protocol. [Source](https://github.com/xc3qaq/WorkBuddy-Hub-Android) · [MIT License](THIRD-PARTY-LICENSES/WorkBuddy-Hub-Android-MIT.txt)
 - **@magpie-community/opencode-trae-auth**: Reference for Trae CN/Global browser OAuth, device refresh, quota check-in, and protocol translation. [Source](https://github.com/magpie-community/plugins/tree/main/packages/trae) · [MIT License](THIRD-PARTY-LICENSES/opencode-trae-auth-MIT.txt)

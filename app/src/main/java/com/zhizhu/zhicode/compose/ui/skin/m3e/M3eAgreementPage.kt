@@ -1,4 +1,4 @@
-package com.zhizhu.zhicode.compose.ui.skin.miuix
+package com.zhizhu.zhicode.compose.ui.skin.m3e
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,19 +7,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zhizhu.zhicode.compose.ui.dialogs.PrimaryButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 首次启动的协议页：独立一屏，同意后才进入流光特效。 */
 @Composable
-fun AgreementPage(onAccept: () -> Unit) {
-    val scheme = MiuixTheme.colorScheme
+fun M3eAgreementPage(onAccept: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Scaffold(
         containerColor = scheme.surface,
         bottomBar = {
@@ -39,17 +39,17 @@ fun AgreementPage(onAccept: () -> Unit) {
                 bottom = padding.calculateBottomPadding() + 8.dp,
             ),
         ) {
-            item(key = "agreement") { AgreementBody() }
+            item(key = "agreement") { M3eAgreementBody() }
         }
     }
 }
 
 /** 协议正文：只负责读，动作由底部按钮承担。 */
 @Composable
-internal fun AgreementBody() {
-    val scheme = MiuixTheme.colorScheme
-    val body = MiuixTheme.textStyles.body2
-    val title = MiuixTheme.textStyles.title3
+internal fun M3eAgreementBody() {
+    val scheme = MaterialTheme.colorScheme
+    val body = MaterialTheme.typography.bodyMedium
+    val title = MaterialTheme.typography.headlineSmall
     val sections = listOf(
         "用户义务" to listOf(
             "使用本软件需自行承担网络服务及其他相关费用。",
@@ -72,17 +72,17 @@ internal fun AgreementBody() {
         ),
     )
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("ZhiCode 用户协议与隐私政策", color = scheme.onBackground, style = title)
+        Text("ZhiCode 用户协议与隐私政策", color = scheme.onSurface, style = title)
         Text(
             text = "开始使用前请阅读以下条款。",
-            color = scheme.onSurfaceVariantSummary,
+            color = scheme.onSurfaceVariant,
             style = body,
             modifier = Modifier.padding(top = 8.dp),
         )
         sections.forEach { (heading, lines) ->
             Text(
                 text = heading,
-                color = scheme.onBackground,
+                color = scheme.onSurface,
                 fontWeight = FontWeight.Medium,
                 style = body,
                 modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
@@ -90,7 +90,7 @@ internal fun AgreementBody() {
             lines.forEach { line ->
                 Text(
                     text = "· $line",
-                    color = scheme.onSurfaceVariantSummary,
+                    color = scheme.onSurfaceVariant,
                     style = body,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )

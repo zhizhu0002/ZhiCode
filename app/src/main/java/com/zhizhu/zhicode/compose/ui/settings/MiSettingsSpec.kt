@@ -4,7 +4,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 横屏双栏设置的尺寸，取自小米平板设置 15.03.1211.10 的 miuix 偏好规格。 */
+/** 横屏双栏设置的尺寸，参考小米平板设置 15.03.1211.10。 */
 internal object MiSettingsSpec {
     /** 导航行与偏好行高度。 */
     val RowHeight = 56.dp

@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Scaffold
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +62,7 @@ internal fun SoraEditor(
             contentAlignment = Alignment.Center,
         ) {
             if (content == null) {
-                InfiniteProgressIndicator()
+                CircularProgressIndicator()
             } else {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),

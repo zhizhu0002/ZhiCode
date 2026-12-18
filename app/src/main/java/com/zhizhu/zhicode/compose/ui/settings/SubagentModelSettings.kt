@@ -60,8 +60,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import androidx.compose.material3.Text
+import com.zhizhu.zhicode.compose.ui.dialogs.ZhiOverlayDialog as OverlayDialog
 import java.io.IOException
 
 @Composable
@@ -206,7 +206,6 @@ private fun SubagentInstallDialog(
             maxWidth = ZhiDialogWidth.Compact,
             outsideMargin = DialogWideOutsideMargin,
             insideMargin = DialogWideInsideMargin,
-            renderInRootScaffold = false,
         ) {
             DialogShell(
                 title = title,
@@ -314,7 +313,6 @@ private fun SubagentModelPicker(
             maxWidth = ZhiDialogWidth.Regular,
             outsideMargin = DialogWideOutsideMargin,
             insideMargin = DialogWideInsideMargin,
-            renderInRootScaffold = false,
         ) {
             DialogShell(
                 title = "子 Agent 模型",

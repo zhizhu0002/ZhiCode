@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhizhu.zhicode.compose.ui.ZhiHorizontalDivider
 import com.zhizhu.zhicode.compose.ui.ZhiIconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 
 @Composable
 fun PaneHeader(
@@ -33,7 +33,7 @@ fun PaneHeader(
     /** 行尾的多个动作。 */
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -48,14 +48,14 @@ fun PaneHeader(
             Text(
                 text = title,
                 color = scheme.onBackground,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                 fontWeight = FontWeight.SemiBold,
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    color = scheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                    color = scheme.onSurfaceVariant,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     modifier = Modifier.padding(start = ZhiSpace.s),
                 )
             }

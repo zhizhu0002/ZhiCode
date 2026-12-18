@@ -3,15 +3,6 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      miuix-blur-android 在自己的清单里声明 minSdk 33（它整个库都依赖 RuntimeShader），
-      而本工程 minSdk = 24，不禁用会让清单合并失败。
-      官方文档给的正是这条路径：用 overrideLibrary 放开，然后在**代码里**用
-      `isRuntimeShaderSupported()` 门控，保证低版本设备上完全不进入 blur 代码路径。
-      见 ui/Glass.kt。
-    -->
-    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
-
-    <!--
       本应用实际需要的权限集：
       - INTERNET            模型 API / WebSearch / WebFetch
       - WAKE_LOCK           保活与 Agent 运行期唤醒锁
@@ -99,7 +90,7 @@
             - ProfileInstallerInitializer   调度 baseline profile 写入
           这些在沙箱宿主里既无必要，也会让启动期多出一条不受控的 IO/线程路径。
 
-          安全性已核实：本工程源码、Miuix 全部 7 个 artifact 都不引用
+          安全性已核实：本工程源码不引用
           EmojiCompat / ProcessLifecycleOwner（Compose 的 EmojiCompat 用法有 isConfigured() 门控），
           摘掉后只是不再做 emoji span 处理，不影响功能。
         -->

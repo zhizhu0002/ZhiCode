@@ -44,9 +44,8 @@ import com.zhizhu.zhicode.compose.state.WorkspaceViewModel
 import com.zhizhu.zhicode.compose.theme.ZhiColors
 import com.zhizhu.zhicode.compose.ui.pages.LocalZhiPageSet
 import com.zhizhu.zhicode.compose.ui.skin.m3e.M3eFileSelectionToolbar
-import com.zhizhu.zhicode.compose.ui.skin.miuix.FileSelectionToolbar
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
+import androidx.compose.animation.core.FastOutSlowInEasing
 
 @Composable
 internal fun WideWorkspace(
@@ -67,10 +66,9 @@ internal fun WideWorkspace(
     val pageSet = LocalZhiPageSet.current
     val chatState = rememberSaveableStateHolder()
     val sidebarState = rememberSaveableStateHolder()
-    val isM3e = pageSet.isM3e
-    val panelColor = if (isM3e) MaterialTheme.colorScheme.surfaceContainerLow else ZhiColors.panelSurface()
-    val ink = if (isM3e) MaterialTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurface
-    val divider = if (isM3e) MaterialTheme.colorScheme.outlineVariant else ink.copy(alpha = 0.12f)
+    val panelColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val ink = MaterialTheme.colorScheme.onSurface
+    val divider = MaterialTheme.colorScheme.outlineVariant
     val toggleSidebar: () -> Unit = {
         if (geometry.canPinSidebar) {
             preferExpanded = !expanded
@@ -111,7 +109,7 @@ internal fun WideWorkspace(
             targetValue = (if (expanded) ExpandedSidebarDp else SidebarRailDp).dp,
             animationSpec = androidx.compose.animation.core.tween(
                 durationMillis = ZhiMotion.EXIT_MILLIS,
-                easing = top.yukonga.miuix.kmp.anim.DecelerateEasing(1.5f),
+                easing = FastOutSlowInEasing,
             ),
             label = "sidebarWidth",
         )
@@ -195,9 +193,8 @@ private fun LandscapeHeader(
     toolPane: Boolean = false,
     showToolSwitches: Boolean = true,
 ) {
-    val m3e = LocalZhiPageSet.current.isM3e
-    val ink = if (m3e) MaterialTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurface
-    val secondary = if (m3e) MaterialTheme.colorScheme.onSurfaceVariant else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val ink = MaterialTheme.colorScheme.onSurface
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (toolPane) {
             LandscapeIcon(ZhiIcons.back, "返回对话", { viewModel.selectTab(WorkspaceTab.CHAT) })
@@ -221,36 +218,22 @@ private fun LandscapeHeader(
 
 @Composable
 private fun LandscapeGlyph(icon: Painter, ink: androidx.compose.ui.graphics.Color) {
-    if (LocalZhiPageSet.current.isM3e) androidx.compose.material3.Icon(icon, null, Modifier.size(20.dp), tint = ink)
-    else top.yukonga.miuix.kmp.basic.Icon(icon, null, Modifier.size(20.dp), tint = ink)
+    androidx.compose.material3.Icon(icon, null, Modifier.size(20.dp), tint = ink)
 }
 
 @Composable
 private fun LandscapeIcon(icon: Painter, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    if (LocalZhiPageSet.current.isM3e) {
-        androidx.compose.material3.IconButton(onClick, modifier.size(48.dp)) {
-            androidx.compose.material3.Icon(icon, label, Modifier.size(20.dp))
-        }
-    } else {
-        ZhiIconButton(icon, label, onClick, modifier)
+    androidx.compose.material3.IconButton(onClick, modifier.size(48.dp)) {
+        androidx.compose.material3.Icon(icon, label, Modifier.size(20.dp))
     }
 }
 
 @Composable
 private fun LandscapeFileTools(state: WorkspaceUiState, viewModel: WorkspaceViewModel) {
     Box(Modifier.fillMaxWidth().padding(bottom = LocalBottomBarInset.current)) {
-        if (LocalZhiPageSet.current.isM3e) {
-            M3eFileSelectionToolbar(true, state.fileEntries, state.fileSelection,
-                viewModel::attachSelectedEntries, viewModel::renameSelectedEntry, viewModel::deleteSelectedEntries,
-                viewModel::copySelectedEntries, viewModel::moveSelectedEntries, state.fileClipboard.size, state.fileClipboardMove,
-                viewModel::pasteFilesIntoCurrentDirectory, viewModel::toggleSelectAllFiles, viewModel::clearFileSelection)
-        } else {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                FileSelectionToolbar(true, state.fileEntries, state.fileSelection, NoGlass,
-                    viewModel::attachSelectedEntries, viewModel::renameSelectedEntry, viewModel::deleteSelectedEntries,
-                    viewModel::copySelectedEntries, viewModel::moveSelectedEntries, state.fileClipboard.size, state.fileClipboardMove,
-                    viewModel::pasteFilesIntoCurrentDirectory, viewModel::toggleSelectAllFiles, viewModel::clearFileSelection)
-            }
-        }
+        M3eFileSelectionToolbar(true, state.fileEntries, state.fileSelection,
+            viewModel::attachSelectedEntries, viewModel::renameSelectedEntry, viewModel::deleteSelectedEntries,
+            viewModel::copySelectedEntries, viewModel::moveSelectedEntries, state.fileClipboard.size, state.fileClipboardMove,
+            viewModel::pasteFilesIntoCurrentDirectory, viewModel::toggleSelectAllFiles, viewModel::clearFileSelection)
     }
 }

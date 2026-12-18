@@ -29,6 +29,6 @@ class SettingsStyleTest {
         val ios = ThemeSettings().copy(settingsStyle = SETTINGS_STYLE_IOS)
         assertEquals(SETTINGS_STYLE_IOS, ios.settingsStyle)
         // 切换版式不应动到别的字段。
-        assertEquals(ThemeSettings().pageSetId, ios.pageSetId)
+        assertEquals(ThemeSettings(), ios.copy(settingsStyle = SETTINGS_STYLE_CLASSIC))
     }
 }

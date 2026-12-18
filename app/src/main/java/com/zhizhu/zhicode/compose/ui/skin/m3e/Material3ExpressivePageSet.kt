@@ -11,6 +11,7 @@ import com.zhizhu.zhicode.compose.data.SETTINGS_STYLE_IOS
 import com.zhizhu.zhicode.compose.data.ThemeSettings
 import com.zhizhu.zhicode.compose.editor.EditorViewModel
 import com.zhizhu.zhicode.compose.model.ExtensionSummary
+import com.zhizhu.zhicode.compose.model.ApiConfigState
 import com.zhizhu.zhicode.compose.model.MemoryState
 import com.zhizhu.zhicode.compose.model.RoleCardsState
 import com.zhizhu.zhicode.compose.model.SearchServicesState
@@ -25,8 +26,9 @@ import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSet
 import com.zhizhu.zhicode.compose.ui.settings.IosSearchDefaults
 import com.zhizhu.zhicode.compose.ui.settings.IosSettingsPage
 import com.zhizhu.zhicode.compose.ui.settings.SettingsStyleCrossfade
+import com.zhizhu.zhicode.compose.ui.pages.ApiConfigPage
 
-/** M3E 主题页面组，与 MiuixPageSet 并列注册。 */
+/** Material 3 Expressive 页面组。 */
 object Material3ExpressivePageSet : ZhiPageSet {
 
     override val id: String = com.zhizhu.zhicode.compose.ui.pages.M3E_PAGE_SET_ID
@@ -129,6 +131,43 @@ object Material3ExpressivePageSet : ZhiPageSet {
             onDismiss = viewModel::closePrompts,
             onChange = viewModel::setPromptSlot,
             onReset = viewModel::resetPromptSlot,
+        )
+    }
+
+    @Composable
+    override fun ApiConfig(config: ApiConfigState?, viewModel: WorkspaceViewModel) {
+        ApiConfigPage(
+            config = config,
+            onDismiss = viewModel::closeApiConfig,
+            onNew = viewModel::newApiProfile,
+            onEdit = viewModel::editApiProfile,
+            onSelect = viewModel::selectApiProfile,
+            onDelete = viewModel::deleteApiProfile,
+            onDraftChange = viewModel::updateApiProfileDraft,
+            onSave = viewModel::saveApiProfile,
+            onCancelForm = viewModel::cancelApiProfileForm,
+            onApplyPreset = viewModel::applyApiPreset,
+            onFetchDraftModels = viewModel::fetchDraftModelCatalog,
+            onUpdateContextAndPrompt = viewModel::updateContextAndPromptFromApiConfig,
+            onOpenPrompts = viewModel::openPrompts,
+            onUpdateFreeModels = viewModel::updateFreeModels,
+            onStartSubscription = viewModel::startPiSubscriptionLogin,
+            onCancelSubscription = viewModel::cancelPiSubscriptionLogin,
+            onOpenSubscriptionBrowser = viewModel::openPiSubscriptionBrowser,
+            onSubmitSubscriptionCode = viewModel::submitPiSubscriptionCode,
+            onLogoutSubscription = viewModel::logoutPiSubscription,
+            onOpenWorkBuddyRealm = viewModel::openWorkBuddyRealmPicker,
+            onStartWorkBuddyLogin = viewModel::startWorkBuddyLogin,
+            onCancelWorkBuddy = viewModel::cancelWorkBuddyLogin,
+            onOpenWorkBuddyBrowser = viewModel::openWorkBuddyBrowser,
+            onRefreshWorkBuddyBalance = viewModel::refreshWorkBuddyBalance,
+            onCheckinWorkBuddy = viewModel::checkinWorkBuddy,
+            onOpenTraeRealm = viewModel::openTraeRealmPicker,
+            onStartTraeLogin = viewModel::startTraeLogin,
+            onCancelTrae = viewModel::cancelTraeLogin,
+            onOpenTraeBrowser = viewModel::openTraeBrowser,
+            onRefreshTraeBalance = viewModel::refreshTraeBalance,
+            onCheckinTrae = viewModel::checkinTrae,
         )
     }
 

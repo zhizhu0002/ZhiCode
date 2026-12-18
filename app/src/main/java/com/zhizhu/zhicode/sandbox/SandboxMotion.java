@@ -22,14 +22,13 @@ import android.view.animation.PathInterpolator;
  * 沙盒只用得到下面三个方法。搬整套等于把一个 UI 框架塞进 guest 侧，
  * 而 guest 侧要的是**最小、最不可能崩**的一段代码 —— 它跑在别人的应用进程里。
  *
- * <p>曲线与时长沿用 Miuix 的强调档（cubic-bezier(0.2, 0, 0, 1)），
- * 这样悬浮条的手感与主界面一致，而不是另造一套。
+ * <p>动画使用强调曲线，与主界面保持一致。
  */
 final class SandboxMotion {
 
     private SandboxMotion() {}
 
-    /** Miuix 强调曲线：起步快、收尾稳。 */
+    /** 强调曲线。 */
     private static final Interpolator EMPHASIZED =
             new PathInterpolator(0.2f, 0f, 0f, 1f);
 

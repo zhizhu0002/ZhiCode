@@ -118,7 +118,7 @@ internal fun M3eWorkspacePage(
             }
     }
 
-    M3eMiuixPopupBridge {
+    M3eOverlayScope {
         val workspaceScaffold: @Composable () -> Unit = {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -285,7 +285,7 @@ internal fun M3eWorkspacePage(
                         )
                     }
 
-                    ZhiOverlayHost(state = state, viewModel = viewModel, glassMain = glassMain)
+                    ZhiOverlayHost(state = state, viewModel = viewModel)
 
                     if (com.zhizhu.zhicode.compose.BuildConfig.DEBUG && state.debugOverlayEnabled) {
                         ZhiDebugHud(

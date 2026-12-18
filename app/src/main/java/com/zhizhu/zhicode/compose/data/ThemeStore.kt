@@ -8,8 +8,6 @@ import com.zhizhu.zhicode.compose.theme.UI_SCALE_DEFAULT
 import com.zhizhu.zhicode.compose.theme.ZhiThemeMode
 import com.zhizhu.zhicode.compose.theme.clampUiScale
 import com.zhizhu.zhicode.compose.theme.presetById
-import com.zhizhu.zhicode.compose.ui.pages.MIUIX_PAGE_SET_ID
-import com.zhizhu.zhicode.compose.ui.pages.ZhiPageSets
 
 /** 聊天正文字体族。 */
 enum class ChatFontFamily(val label: String) {
@@ -43,17 +41,12 @@ fun normalizeSettingsStyle(raw: String?): String =
 
 data class ThemeSettings(
     val mode: ThemeMode = ThemeMode.SYSTEM,
-    /** 是否用 Monet（种子色生成整套色板）。关闭时沿用工程既有的固定色板。 */
+    /** 是否使用系统动态色板。 */
     val dynamicColor: Boolean = false,
     val presetId: String = THEME_PRESETS.first().id,
     /** 自定义强调色（ARGB）。为空表示"用预设的种子色"。 */
     val customSeedArgb: Long? = null,
-    val paletteStyle: String = "TonalSpot",
-    val colorSpec: String = "Spec2021",
-    val blurEnabled: Boolean = true,
     val floatingBar: Boolean = true,
-    val liquidGlass: Boolean = true,
-    val edgeSwipeBack: Boolean = true,
     /** 是否忽略刘海屏。 */
     val ignoreDisplayCutout: Boolean = false,
     /* 「预测性返回手势」字段已删除，理由见类头注释。 */
@@ -80,9 +73,6 @@ data class ThemeSettings(
     val codeCollapse: Boolean = false,
     /** 代码块是否显示行号。 */
     val codeLineNumbers: Boolean = false,
-    // ---- 界面主题组 ----
-    /** 界面主题组 id（一个主题 = 一组 page.kt）。 */
-    val pageSetId: String = MIUIX_PAGE_SET_ID,
     /** 设置页版式，默认沿用原有分组卡片。 */
     val settingsStyle: String = SETTINGS_STYLE_CLASSIC,
     /** 顶部自定义品牌签名；空串时显示默认 "ZhiCode"。 */
@@ -117,8 +107,6 @@ data class ThemeSettings(
         get() = BottomBarStyle.entries.firstOrNull { it.name == bottomBarStyle }
             ?: BottomBarStyle.DEFAULT
 
-    /** 液态玻璃是否**真的**生效。 */
-    val liquidGlassEffective: Boolean get() = liquidGlass && floatingBar
 }
 
 internal object ThemeStore {
@@ -127,11 +115,7 @@ internal object ThemeStore {
     private const val DYNAMIC = PREFIX + "dynamic_color"
     private const val PRESET = PREFIX + "preset_id"
     private const val CUSTOM_SEED = PREFIX + "custom_seed_argb"
-    private const val PALETTE = PREFIX + "palette_style"
-    private const val SPEC = PREFIX + "color_spec"
-    private const val BLUR = PREFIX + "blur_enabled"
     private const val FLOATING_BAR = PREFIX + "floating_bar"
-    private const val LIQUID_GLASS = PREFIX + "liquid_glass"
     private const val EDGE_SWIPE = PREFIX + "edge_swipe_back"
     private const val IGNORE_CUTOUT = PREFIX + "ignore_display_cutout"
     private const val UI_SCALE = PREFIX + "ui_scale"
@@ -151,6 +135,8 @@ internal object ThemeStore {
     private const val SETTINGS_STYLE = PREFIX + "settings_style"
 
     private const val LEGACY_MOCHI_GLASS = PREFIX + "mochi_glass"
+    private const val LEGACY_PALETTE_STYLE = PREFIX + "palette_style"
+    private const val LEGACY_COLOR_SPEC = PREFIX + "color_spec"
     private const val TOP_BRAND_SIGNATURE = PREFIX + "top_brand_signature"
 
     private const val APP_FONT_PATH = PREFIX + "app_font_path"
@@ -172,10 +158,20 @@ internal object ThemeStore {
         val prefs = runCatching {
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         }.getOrNull() ?: return ThemeSettings()
-        val savedPageSet = prefs.getString(PAGE_SET, null)
-        val pageSetId = ZhiPageSets.byId(savedPageSet).id
-        if ((savedPageSet != null && savedPageSet != pageSetId) || prefs.contains(LEGACY_MOCHI_GLASS)) {
-            prefs.edit().putString(PAGE_SET, pageSetId).remove(LEGACY_MOCHI_GLASS).apply()
+        if (prefs.contains(PAGE_SET) || prefs.contains(LEGACY_PALETTE_STYLE) ||
+            prefs.contains(LEGACY_COLOR_SPEC) || prefs.contains(LEGACY_MOCHI_GLASS) ||
+            prefs.contains(PREFIX + "blur_enabled") || prefs.contains(PREFIX + "liquid_glass") ||
+            prefs.contains(EDGE_SWIPE)
+        ) {
+            prefs.edit()
+                .remove(PAGE_SET)
+                .remove(LEGACY_PALETTE_STYLE)
+                .remove(LEGACY_COLOR_SPEC)
+                .remove(LEGACY_MOCHI_GLASS)
+                .remove(PREFIX + "blur_enabled")
+                .remove(PREFIX + "liquid_glass")
+                .remove(EDGE_SWIPE)
+                .apply()
         }
         return ThemeSettings(
             // 深浅三态继续用**老键**（`ApiSettingsStore` 的 `theme_mode`）：
@@ -185,12 +181,7 @@ internal object ThemeStore {
             presetId = prefs.getString(PRESET, "")?.takeIf { it.isNotBlank() } ?: THEME_PRESETS.first().id,
             // 0 表示"没有自定义"（合法颜色的 ARGB 永远非 0）。
             customSeedArgb = prefs.getLong(CUSTOM_SEED, 0L).takeIf { it != 0L },
-            paletteStyle = prefs.getString(PALETTE, "")?.takeIf { it.isNotBlank() } ?: "TonalSpot",
-            colorSpec = prefs.getString(SPEC, "")?.takeIf { it.isNotBlank() } ?: "Spec2021",
-            blurEnabled = prefs.getBoolean(BLUR, true),
             floatingBar = prefs.getBoolean(FLOATING_BAR, true),
-            liquidGlass = prefs.getBoolean(LIQUID_GLASS, true),
-            edgeSwipeBack = prefs.getBoolean(EDGE_SWIPE, true),
             ignoreDisplayCutout = prefs.getBoolean(IGNORE_CUTOUT, false),
             uiScale = clampUiScale(prefs.getFloat(UI_SCALE, UI_SCALE_DEFAULT)),
             chatFont = prefs.getString(CHAT_FONT, "")?.takeIf { it.isNotBlank() }
@@ -206,7 +197,6 @@ internal object ThemeStore {
             codeWrap = prefs.getBoolean(CODE_WRAP, false),
             codeCollapse = prefs.getBoolean(CODE_COLLAPSE, false),
             codeLineNumbers = prefs.getBoolean(CODE_LINE_NUMBERS, false),
-            pageSetId = pageSetId,
             settingsStyle = normalizeSettingsStyle(prefs.getString(SETTINGS_STYLE, null)),
             topBrandSignature = prefs.getString(TOP_BRAND_SIGNATURE, "")?.trim() ?: "",
             appFontPath = prefs.getString(APP_FONT_PATH, "") ?: "",
@@ -226,12 +216,7 @@ internal object ThemeStore {
                 .putBoolean(DYNAMIC, settings.dynamicColor)
                 .putString(PRESET, settings.presetId)
                 .putLong(CUSTOM_SEED, settings.customSeedArgb ?: 0L)
-                .putString(PALETTE, settings.paletteStyle)
-                .putString(SPEC, settings.colorSpec)
-                .putBoolean(BLUR, settings.blurEnabled)
                 .putBoolean(FLOATING_BAR, settings.floatingBar)
-                .putBoolean(LIQUID_GLASS, settings.liquidGlass)
-                .putBoolean(EDGE_SWIPE, settings.edgeSwipeBack)
                 .putBoolean(IGNORE_CUTOUT, settings.ignoreDisplayCutout)
                 .putFloat(UI_SCALE, clampUiScale(settings.uiScale))
                 .putString(CHAT_FONT, settings.chatFont)
@@ -244,7 +229,6 @@ internal object ThemeStore {
                 .putBoolean(CODE_WRAP, settings.codeWrap)
                 .putBoolean(CODE_COLLAPSE, settings.codeCollapse)
                 .putBoolean(CODE_LINE_NUMBERS, settings.codeLineNumbers)
-                .putString(PAGE_SET, ZhiPageSets.byId(settings.pageSetId).id)
                 .putString(SETTINGS_STYLE, normalizeSettingsStyle(settings.settingsStyle))
                 .putString(TOP_BRAND_SIGNATURE, settings.topBrandSignature.trim())
                 .putString(APP_FONT_PATH, settings.appFontPath)
